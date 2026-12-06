@@ -65,7 +65,7 @@ private fun errorText(e: ActivityError) = when (e) {
 }
 
 @Composable
-fun ActivityEditorScreen(vm: MainViewModel, id: Long, initialDate: LocalDate, onClose: () -> Unit) {
+fun ActivityEditorScreen(vm: MainViewModel, id: Long, initialDate: LocalDate, onClose: () -> Unit, initialStart: Int = -1, initialEnd: Int = -1) {
     val scope = rememberCoroutineScope()
     val now by vm.now.collectAsStateWithLifecycle()
     val isNew = id == 0L
@@ -76,9 +76,9 @@ fun ActivityEditorScreen(vm: MainViewModel, id: Long, initialDate: LocalDate, on
     var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(initialDate) }
     var start by remember {
-        mutableStateOf(if (initialDate == now.toLocalDate()) minOf((now.hour + 1) * 60, 23 * 60) else 8 * 60)
+        mutableStateOf(if (initialStart >= 0) initialStart else if (initialDate == now.toLocalDate()) minOf((now.hour + 1) * 60, 23 * 60) else 8 * 60)
     }
-    var end by remember { mutableStateOf(minOf(start + 60, MINUTES_PER_DAY)) }
+    var end by remember { mutableStateOf(if (initialEnd > initialStart && initialStart >= 0) initialEnd else minOf(start + 60, MINUTES_PER_DAY)) }
     var category by remember { mutableStateOf(ActivityCategory.OTHER) }
     var status by remember { mutableStateOf(ActivityStatus.PENDING) }
 

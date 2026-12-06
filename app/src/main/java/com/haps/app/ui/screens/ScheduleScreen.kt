@@ -31,7 +31,7 @@ import com.haps.app.util.fa
 import java.time.LocalDate
 
 @Composable
-fun ScheduleScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit, onAdd: (LocalDate) -> Unit) {
+fun ScheduleScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit, onAdd: (LocalDate) -> Unit, onAddRange: (LocalDate, Int, Int) -> Unit) {
     val date by vm.selectedDate.collectAsStateWithLifecycle()
     val state by vm.selectedState.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
@@ -54,7 +54,7 @@ fun ScheduleScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit, 
             StateContainer(state) { day ->
                 Column(Modifier.fillMaxSize()) {
                     Text(
-                        if (day.activities.isEmpty()) "فعالیتی برای این روز ثبت نشده؛ با دکمهٔ + یکی اضافه کن."
+                        if (day.activities.isEmpty()) "فعالیتی ثبت نشده؛ روی خط زمانی نگه دار و بکش تا بازه را انتخاب کنی."
                         else "${day.activities.size.fa()} فعالیت · ${day.progress.percent.fa()}٪ انجام‌شده",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -64,6 +64,7 @@ fun ScheduleScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit, 
                         nowMinute = if (isToday) now.hour * 60 + now.minute else null,
                         scrollState = scroll,
                         onActivityClick = onOpenActivity,
+                        onCreateRange = { s, e -> onAddRange(date, s, e) },
                     )
                 }
             }

@@ -3,6 +3,8 @@ package com.haps.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -37,6 +51,7 @@ import com.haps.app.util.formatMinutes
 private val HOUR_HEIGHT = 64.dp
 private val LABEL_WIDTH = 46.dp
 private val TOP_PAD = 12.dp
+private const val SNAP = 15
 
 /** Full 00:00–24:00 timeline. Overlapping activities are laid out side by side. */
 @Composable
@@ -45,10 +60,25 @@ fun DayTimeline(
     nowMinute: Int?,
     scrollState: ScrollState,
     onActivityClick: (ActivityEntity) -> Unit,
+    onCreateRange: (startMinute: Int, endMinute: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
-    Column(modifier.fillMaxSize().verticalScroll(scrollState)) {
+    val density = LocalDensity.current
+    val hourPx = with(density) { HOUR_HEIGHT.toPx() }
+    val topPx = with(density) { TOP_PAD.toPx() }
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val onCreate by rememberUpdatedState(onCreateRange)
+    var anchor by remember { mutableIntStateOf(-1) }
+    var current by remember { mutableIntStateOf(-1) }
+    var viewportPx by remember { mutableIntStateOf(0) }
+
+    fun minuteAt(y: Float): Int = (((y - topPx) / hourPx * 60f) / SNAP).toInt().times(SNAP).coerceIn(0, 1440 - SNAP)
+    fun selStart() = minOf(anchor, current)
+    fun selEnd() = minOf(maxOf(anchor, current) + SNAP, 1440)
+
+    Column(modifier.fillMaxSize().onSizeChanged { viewportPx = it.height }.verticalScroll(scrollState)) {
         Box(Modifier.fillMaxWidth().height(HOUR_HEIGHT * 24 + TOP_PAD * 2)) {
             for (h in 0..24) {
                 Row(Modifier.offset(y = HOUR_HEIGHT * h).fillMaxWidth().height(TOP_PAD * 2), verticalAlignment = Alignment.CenterVertically) {
@@ -62,6 +92,30 @@ fun DayTimeline(
 
             BoxWithConstraints(Modifier.fillMaxSize().padding(start = LABEL_WIDTH + 4.dp, end = 10.dp)) {
                 val laneAreaWidth = maxWidth
+                // Long-press + drag on empty space selects a time range (like Google Calendar).
+                Box(
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        val edge = 72.dp.toPx()
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { off ->
+                                anchor = minuteAt(off.y); current = anchor
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                current = minuteAt(change.position.y)
+                                val vy = change.position.y - scrollState.value
+                                if (vy < edge) scope.launch { scrollState.scrollBy(-24f) }
+                                else if (vy > viewportPx - edge) scope.launch { scrollState.scrollBy(24f) }
+                            },
+                            onDragEnd = {
+                                if (anchor >= 0) onCreate(selStart(), selEnd())
+                                anchor = -1; current = -1
+                            },
+                            onDragCancel = { anchor = -1; current = -1 },
+                        )
+                    },
+                )
                 TimelineLayout.lanes(activities).forEach { p ->
                     val a = p.activity
                     val laneW = laneAreaWidth / p.laneCount
@@ -69,6 +123,19 @@ fun DayTimeline(
                     val h = (HOUR_HEIGHT * ((a.endMinute - a.startMinute) / 60f)).coerceAtLeast(26.dp)
                     ActivityBlock(a, showTime = h >= 48.dp, onClick = { onActivityClick(a) },
                         modifier = Modifier.offset(x = laneW * p.lane, y = top).width(laneW - 3.dp).height(h - 2.dp))
+                }
+                if (anchor >= 0) {
+                    val s0 = selStart(); val e0 = selEnd()
+                    Surface(
+                        modifier = Modifier.offset(y = TOP_PAD + HOUR_HEIGHT * (s0 / 60f)).fillMaxWidth().height(HOUR_HEIGHT * ((e0 - s0) / 60f)),
+                        shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                    ) {
+                        Text(
+                            "${formatMinutes(s0)} – ${formatMinutes(e0)}", modifier = Modifier.padding(8.dp),
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 if (nowMinute != null) {
                     val y = TOP_PAD + HOUR_HEIGHT * (nowMinute / 60f)

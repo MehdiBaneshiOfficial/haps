@@ -48,7 +48,7 @@ private val tabs = listOf(
 )
 
 private const val EDITOR = "editor"
-private const val EDITOR_ROUTE = "$EDITOR?id={id}&date={date}"
+private const val EDITOR_ROUTE = "$EDITOR?id={id}&date={date}&start={start}&end={end}"
 
 private fun NavHostController.goTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -56,8 +56,8 @@ private fun NavHostController.goTab(route: String) = navigate(route) {
     restoreState = true
 }
 
-private fun NavHostController.openEditor(id: Long, date: LocalDate) =
-    navigate("$EDITOR?id=$id&date=${date.toEpochDay()}") { launchSingleTop = true }
+private fun NavHostController.openEditor(id: Long, date: LocalDate, start: Int = -1, end: Int = -1) =
+    navigate("$EDITOR?id=$id&date=${date.toEpochDay()}&start=$start&end=$end") { launchSingleTop = true }
 
 @Composable
 fun HapsRoot(vm: MainViewModel) {
@@ -94,7 +94,7 @@ fun HapsRoot(vm: MainViewModel) {
                 )
             }
             composable("schedule") {
-                ScheduleScreen(vm, onOpenActivity = { a -> nav.openEditor(a.id, a.date) }, onAdd = { d -> nav.openEditor(0, d) })
+                ScheduleScreen(vm, onOpenActivity = { a -> nav.openEditor(a.id, a.date) }, onAdd = { d -> nav.openEditor(0, d) }, onAddRange = { d, s, e -> nav.openEditor(0, d, s, e) })
             }
             composable("goals") { GoalsScreen(vm) }
             composable("history") { HistoryScreen(vm, onOpenActivity = { a -> nav.openEditor(a.id, a.date) }) }
@@ -104,11 +104,14 @@ fun HapsRoot(vm: MainViewModel) {
                 arguments = listOf(
                     navArgument("id") { type = NavType.LongType; defaultValue = 0L },
                     navArgument("date") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("start") { type = NavType.IntType; defaultValue = -1 },
+                    navArgument("end") { type = NavType.IntType; defaultValue = -1 },
                 ),
             ) { e ->
                 val id = e.arguments?.getLong("id") ?: 0L
                 val day = e.arguments?.getLong("date") ?: 0L
-                ActivityEditorScreen(vm, id, if (day == 0L) now.toLocalDate() else LocalDate.ofEpochDay(day), onClose = { nav.popBackStack() })
+                ActivityEditorScreen(vm, id, if (day == 0L) now.toLocalDate() else LocalDate.ofEpochDay(day), onClose = { nav.popBackStack() },
+                    initialStart = e.arguments?.getInt("start") ?: -1, initialEnd = e.arguments?.getInt("end") ?: -1)
             }
         }
     }
