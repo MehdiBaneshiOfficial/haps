@@ -21,10 +21,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
+import com.haps.app.util.formatDuration
 import com.haps.app.util.formatMinutes
 
 @Composable
-fun ActivityRow(a: ActivityEntity, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+fun ActivityRow(a: ActivityEntity, onClick: () -> Unit, actualMinutes: Int? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -37,7 +38,8 @@ fun ActivityRow(a: ActivityEntity, onClick: () -> Unit, trailing: (@Composable (
                 textDecoration = if (a.status == ActivityStatus.SKIPPED) TextDecoration.LineThrough else null,
             )
             Text(
-                "${formatMinutes(a.startMinute)} – ${formatMinutes(a.endMinute)} · ${a.category.label()}",
+                "${formatMinutes(a.startMinute)} – ${formatMinutes(a.endMinute)} · ${a.category.label()}" +
+                    if (actualMinutes != null && actualMinutes > 0) " · واقعی ${formatDuration(actualMinutes)}" else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

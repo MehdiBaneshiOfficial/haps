@@ -8,7 +8,17 @@ import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.DailyGoalEntity
 import com.haps.app.data.DayData
+import com.haps.app.data.PlanActual
+import com.haps.app.data.RangeData
+import com.haps.app.data.RecurrenceRuleEntity
+import com.haps.app.data.TimeEntryEntity
+import com.haps.app.domain.CalendarGrid
 import com.haps.app.domain.DaySummary
+import com.haps.app.reminders.Reminders
+import com.haps.app.timer.TimerController
+import com.haps.app.timer.TimerSession
+import com.haps.app.data.ActivityCategory
+import com.haps.app.util.LocalSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -66,6 +77,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val historyDate = MutableStateFlow(LocalDate.now())
     val historyState = dayState(historyDate)
 
+    val day24Date = MutableStateFlow(LocalDate.now())
+    val statsWeek = MutableStateFlow(false)
+
+    init {
+        // Recurring activities are generated lazily around whatever the user is looking at.
+        viewModelScope.launch { today.collect { repo.materialize(it.minusDays(1), it.plusDays(60)) } }
+        viewModelScope.launch { selectedDate.collect { repo.materialize(it.minusDays(35), it.plusDays(35)) } }
+        viewModelScope.launch { historyDate.collect { repo.materialize(it.minusDays(35), it.plusDays(35)) } }
+        viewModelScope.launch { day24Date.collect { repo.materialize(it.minusDays(35), it.plusDays(35)) } }
+
+        // Reminders are re-armed whenever upcoming activities or the reminder settings change.
+        viewModelScope.launch {
+            today.flatMapLatest { t -> repo.observeActivitiesRange(t.minusDays(1), t.plusDays(7)) }
+                .collect { Reminders.reschedule(app) }
+        }
+        viewModelScope.launch {
+            combine(LocalSettings.reminderEnabled, LocalSettings.reminderLead) { e, l -> e to l }
+                .collect { Reminders.reschedule(app) }
+        }
+    }
+
+    /** Real time logged for the selected / history day (timer sessions). */
+    val selectedEntries: StateFlow<List<TimeEntryEntity>> = selectedDate
+        .flatMapLatest { repo.observeEntriesForDay(it) }
+        .stateIn(viewModelScope, share, emptyList())
+
+    val historyEntries: StateFlow<List<TimeEntryEntity>> = historyDate
+        .flatMapLatest { repo.observeEntriesForDay(it) }
+        .stateIn(viewModelScope, share, emptyList())
+
+    /** Epoch days around the selected day that have activities (dots in the calendar). */
+    val calendarMarks: StateFlow<Set<Long>> = selectedDate
+        .flatMapLatest { d -> repo.observeActivityDays(d.minusDays(45), d.plusDays(45)) }
+        .stateIn(viewModelScope, share, emptySet())
+
+    val day24State: StateFlow<UiState<PlanActual>> =
+        day24Date.flatMapLatest { d ->
+            repo.observePlanActual(d)
+                .map<PlanActual, UiState<PlanActual>> { UiState.Success(it) }
+                .onStart { emit(UiState.Loading) }
+                .catch { emit(UiState.Error(it.message ?: "خطای نامشخص")) }
+        }.stateIn(viewModelScope, share, UiState.Loading)
+
+    /** Hour statistics of the history day, or of its Saturday-first week. */
+    val stats: StateFlow<UiState<RangeData>> =
+        combine(historyDate, statsWeek) { d, week -> d to week }
+            .flatMapLatest { (d, week) ->
+                val from = if (week) CalendarGrid.weekStart(d) else d
+                val to = if (week) from.plusDays(6) else d
+                repo.observeRange(from, to)
+                    .map<RangeData, UiState<RangeData>> { UiState.Success(it) }
+                    .onStart { emit(UiState.Loading) }
+                    .catch { emit(UiState.Error(it.message ?: "خطای نامشخص")) }
+            }.stateIn(viewModelScope, share, UiState.Loading)
+
+    val snap: StateFlow<Int> = LocalSettings.snap
+    val timer: StateFlow<TimerSession?> = TimerController.session
+
     val summaries: StateFlow<UiState<List<DaySummary>>> =
         today.flatMapLatest { t ->
             repo.observeSummaries(t.minusDays(89), t)
@@ -89,6 +158,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteActivity(id: Long, onDone: () -> Unit) = launch { repo.deleteActivity(id); onDone() }
+    fun moveActivity(id: Long, startMinute: Int, endMinute: Int) = launch { repo.moveActivity(id, startMinute, endMinute) }
+
+    // Recurring series
+    suspend fun getRule(id: Long) = repo.getRule(id)
+
+    fun createSeries(rule: RecurrenceRuleEntity, horizon: LocalDate, onDone: () -> Unit) = launch {
+        repo.createRule(rule, horizon); onDone()
+    }
+
+    fun saveSeriesEdit(activity: ActivityEntity, rule: RecurrenceRuleEntity, horizon: LocalDate, onDone: () -> Unit) = launch {
+        repo.saveSeriesEdit(activity, rule, horizon); onDone()
+    }
+
+    fun deleteSeriesFrom(id: Long, onDone: () -> Unit) = launch { repo.deleteSeriesFrom(id); onDone() }
+
+    // Timer
+    fun startTimer(activityId: Long?, title: String, category: ActivityCategory, plannedMinutes: Int) =
+        TimerController.start(getApplication<Application>(), activityId, title, category, plannedMinutes)
+
+    /** Ends the timer (its real time is logged); [markDone] also completes the linked activity. */
+    fun stopTimer(markDone: Boolean = false) {
+        val ended = TimerController.stop(getApplication<Application>())
+        val id = ended?.activityId
+        if (markDone && id != null) launch { repo.setActivityStatus(id, ActivityStatus.COMPLETED) }
+    }
+
+    fun deleteEntry(id: Long) = launch { repo.deleteEntry(id) }
     fun setStatus(id: Long, status: ActivityStatus) = launch { repo.setActivityStatus(id, status) }
 
     // Goals

@@ -2,6 +2,7 @@ package com.haps.app.util
 
 import android.icu.text.SimpleDateFormat
 import android.icu.util.ULocale
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
@@ -18,6 +19,24 @@ object PersianDate {
         val fmt = synchronized(cache) { cache.getOrPut(pattern) { SimpleDateFormat(pattern, locale) } }
         val instant = date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant()
         return synchronized(fmt) { fmt.format(Date.from(instant)) }
+    }
+
+    private fun calendar(date: LocalDate): android.icu.util.Calendar =
+        android.icu.util.Calendar.getInstance(locale).apply {
+            timeInMillis = date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }
+
+    fun daysInMonth(date: LocalDate): Int = calendar(date).getActualMaximum(android.icu.util.Calendar.DAY_OF_MONTH)
+
+    /** First day of the Jalali month containing [date]. */
+    fun monthStart(date: LocalDate): LocalDate =
+        date.minusDays((calendar(date).get(android.icu.util.Calendar.DAY_OF_MONTH) - 1).toLong())
+
+    /** [date] moved by [months] Jalali months; the day is clamped to the target month's length. */
+    fun addMonths(date: LocalDate, months: Int): LocalDate {
+        val c = calendar(date)
+        c.add(android.icu.util.Calendar.MONTH, months)
+        return Instant.ofEpochMilli(c.timeInMillis).atZone(ZoneId.systemDefault()).toLocalDate()
     }
 
     fun full(date: LocalDate) = format(date, "EEEE d MMMM yyyy")

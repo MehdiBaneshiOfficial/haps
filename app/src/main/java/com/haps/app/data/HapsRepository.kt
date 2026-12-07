@@ -1,11 +1,15 @@
 package com.haps.app.data
 
+import androidx.room.withTransaction
 import com.haps.app.domain.DailyProgress
+import com.haps.app.domain.DaySlice
+import com.haps.app.domain.RecurrenceEngine
 import com.haps.app.domain.DaySummary
 import com.haps.app.domain.GoalProgress
 import com.haps.app.domain.ProgressCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 data class DayData(
@@ -16,8 +20,16 @@ data class DayData(
     val goalProgress: GoalProgress,
 )
 
-class HapsRepository(db: HapsDatabase) {
+/** One day, planned (activities) next to what really happened (time entries). */
+data class PlanActual(val date: LocalDate, val activities: List<ActivityEntity>, val entries: List<TimeEntryEntity>)
+
+/** Activities and time entries over a date range (used for daily / weekly statistics). */
+data class RangeData(val from: LocalDate, val to: LocalDate, val activities: List<ActivityEntity>, val entries: List<TimeEntryEntity>)
+
+class HapsRepository(private val db: HapsDatabase) {
     private val activityDao = db.activityDao()
+    private val ruleDao = db.ruleDao()
+    private val entryDao = db.timeEntryDao()
     private val goalDao = db.goalDao()
     private val prefDao = db.preferenceDao()
 
@@ -50,17 +62,152 @@ class HapsRepository(db: HapsDatabase) {
             }
         }
 
+    fun observePlanActual(date: LocalDate): Flow<PlanActual> =
+        combine(
+            activityDao.observeByDate(date.toEpochDay()),
+            entryDao.observeByDate(date.toEpochDay()),
+        ) { activities, entries -> PlanActual(date, activities, entries) }
+
+    fun observeRange(from: LocalDate, to: LocalDate): Flow<RangeData> =
+        combine(
+            activityDao.observeRange(from.toEpochDay(), to.toEpochDay()),
+            entryDao.observeRange(from.toEpochDay(), to.toEpochDay()),
+        ) { activities, entries -> RangeData(from, to, activities, entries) }
+
+    fun observeActivitiesRange(from: LocalDate, to: LocalDate): Flow<List<ActivityEntity>> =
+        activityDao.observeRange(from.toEpochDay(), to.toEpochDay())
+
+    /** Epoch days that have at least one activity (calendar dots). */
+    fun observeActivityDays(from: LocalDate, to: LocalDate): Flow<Set<Long>> =
+        activityDao.observeDaysWithActivities(from.toEpochDay(), to.toEpochDay()).map { it.toSet() }
+
+    suspend fun pendingActivities(from: LocalDate, to: LocalDate) =
+        activityDao.pendingInRange(from.toEpochDay(), to.toEpochDay())
+
     suspend fun getActivity(id: Long) = activityDao.getById(id)
+
+    suspend fun moveActivity(id: Long, startMinute: Int, endMinute: Int) = activityDao.updateTimes(id, startMinute, endMinute)
 
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =
         activityDao.findOverlapping(date.toEpochDay(), start, end, excludeId)
 
-    suspend fun saveActivity(activity: ActivityEntity) {
-        if (activity.id == 0L) activityDao.insert(activity) else activityDao.update(activity)
+    /**
+     * Saves an activity. Moving a rule occurrence to another day detaches it from the series
+     * (the old day is skipped), so the series can never re-create it or collide with it.
+     */
+    suspend fun saveActivity(activity: ActivityEntity) = db.withTransaction {
+        if (activity.id == 0L) {
+            activityDao.insert(activity)
+        } else {
+            val old = activityDao.getById(activity.id)
+            var toSave = activity
+            if (old?.ruleId != null && old.dateEpochDay != activity.dateEpochDay) {
+                ruleDao.getById(old.ruleId)?.let { ruleDao.update(RecurrenceEngine.withSkip(it, old.dateEpochDay)) }
+                toSave = activity.copy(ruleId = null, ruleOverride = false)
+            }
+            activityDao.update(toSave)
+        }
+        Unit
     }
 
-    suspend fun deleteActivity(id: Long) = activityDao.deleteById(id)
+    /** Deleting one occurrence of a series skips that day so it is not generated again. */
+    suspend fun deleteActivity(id: Long) = db.withTransaction {
+        val a = activityDao.getById(id)
+        if (a?.ruleId != null) {
+            ruleDao.getById(a.ruleId)?.let { ruleDao.update(RecurrenceEngine.withSkip(it, a.dateEpochDay)) }
+        }
+        activityDao.deleteById(id)
+    }
+
     suspend fun setActivityStatus(id: Long, status: ActivityStatus) = activityDao.updateStatus(id, status.name)
+
+    // ----- Recurrence -----
+
+    fun observeRules(): Flow<List<RecurrenceRuleEntity>> = ruleDao.observeAll()
+
+    suspend fun getRule(id: Long) = ruleDao.getById(id)
+
+    /** Creates the missing occurrences of every rule in [from]..[to]. Safe to call repeatedly. */
+    suspend fun materialize(from: LocalDate, to: LocalDate) {
+        val rules = ruleDao.getAll()
+        if (rules.isEmpty()) return
+        db.withTransaction { rules.forEach { materializeRule(it, from.toEpochDay(), to.toEpochDay()) } }
+    }
+
+    private suspend fun materializeRule(rule: RecurrenceRuleEntity, fromDay: Long, toDay: Long) {
+        val wanted = RecurrenceEngine.occurrences(rule, fromDay, toDay)
+        if (wanted.isEmpty()) return
+        val have = activityDao.daysForRule(rule.id, fromDay, toDay).toSet()
+        val missing = wanted.filter { it !in have }.map { RecurrenceEngine.toActivity(rule, it) }
+        if (missing.isNotEmpty()) activityDao.insertIgnore(missing)
+    }
+
+    /** Creates a series and its first occurrences up to [horizon]. Returns the rule id. */
+    suspend fun createRule(rule: RecurrenceRuleEntity, horizon: LocalDate): Long = db.withTransaction {
+        val id = ruleDao.insert(rule.copy(id = 0))
+        materializeRule(rule.copy(id = id), rule.fromEpochDay, horizon.toEpochDay())
+        id
+    }
+
+    /**
+     * "All days": applies [rule] to its not-yet-customized pending occurrences from [fromDay] on, removes those
+     * that no longer match the weekdays, and creates new ones up to [horizon]. Past days and edited days stay.
+     */
+    suspend fun updateRuleFrom(rule: RecurrenceRuleEntity, fromDay: Long, horizon: LocalDate) = db.withTransaction {
+        ruleDao.update(rule)
+        val editable = activityDao.futureForRule(rule.id, fromDay)
+            .filter { !it.ruleOverride && it.status == ActivityStatus.PENDING }
+        val (keep, drop) = editable.partition { RecurrenceEngine.occursOn(rule, it.dateEpochDay) }
+        if (drop.isNotEmpty()) activityDao.deleteByIds(drop.map { it.id })
+        keep.forEach { activityDao.update(RecurrenceEngine.applyRule(it, rule)) }
+        materializeRule(rule, fromDay, horizon.toEpochDay())
+    }
+
+    /**
+     * "All days" edit from an occurrence: saves this occurrence as a normal (non-override) one and applies [rule]
+     * to every later untouched occurrence.
+     */
+    suspend fun saveSeriesEdit(activity: ActivityEntity, rule: RecurrenceRuleEntity, horizon: LocalDate) = db.withTransaction {
+        activityDao.update(activity.copy(ruleOverride = false))
+        updateRuleFrom(rule, activity.dateEpochDay, horizon)
+    }
+
+    /** "This and following days": ends the series at this occurrence and deletes the occurrence itself. */
+    suspend fun deleteSeriesFrom(id: Long) = db.withTransaction {
+        val a = activityDao.getById(id) ?: return@withTransaction
+        val ruleId = a.ruleId
+        if (ruleId != null) stopRuleFrom(ruleId, a.dateEpochDay)
+        activityDao.deleteById(id)
+    }
+
+    /** Ends the series before [fromDay]; pending, untouched future occurrences are removed. */
+    suspend fun stopRuleFrom(ruleId: Long, fromDay: Long) = db.withTransaction {
+        val rule = ruleDao.getById(ruleId) ?: return@withTransaction
+        ruleDao.update(rule.copy(untilEpochDay = fromDay - 1))
+        val drop = activityDao.futureForRule(ruleId, fromDay).filter { !it.ruleOverride && it.status == ActivityStatus.PENDING }
+        if (drop.isNotEmpty()) activityDao.deleteByIds(drop.map { it.id })
+    }
+
+    /** Deletes the series definition. Already generated activities stay as ordinary one-off activities. */
+    suspend fun deleteRuleKeepingActivities(ruleId: Long) = db.withTransaction {
+        activityDao.detachRule(ruleId)
+        ruleDao.deleteById(ruleId)
+    }
+
+    // ----- Actual time (what really happened) -----
+
+    fun observeEntries(from: LocalDate, to: LocalDate): Flow<List<TimeEntryEntity>> =
+        entryDao.observeRange(from.toEpochDay(), to.toEpochDay())
+
+    fun observeEntriesForDay(date: LocalDate): Flow<List<TimeEntryEntity>> = entryDao.observeByDate(date.toEpochDay())
+
+    suspend fun logTime(activityId: Long?, title: String, category: ActivityCategory, slices: List<DaySlice>) {
+        if (slices.isEmpty()) return
+        entryDao.insertAll(slices.map { TimeEntryEntity(activityId = activityId, title = title, category = category,
+            dateEpochDay = it.epochDay, startMinute = it.startMinute, endMinute = it.endMinute) })
+    }
+
+    suspend fun deleteEntry(id: Long) = entryDao.deleteById(id)
 
     suspend fun saveGoal(goal: DailyGoalEntity) {
         if (goal.id == 0L) goalDao.insert(goal) else goalDao.update(goal)

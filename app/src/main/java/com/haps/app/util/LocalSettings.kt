@@ -1,0 +1,50 @@
+package com.haps.app.util
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Small device-local settings that services and receivers must read without the database
+ * (timeline snap, reminders, timer sound). Initialized once in HapsApp.onCreate.
+ */
+object LocalSettings {
+    private lateinit var sp: SharedPreferences
+
+    private val _snap = MutableStateFlow(15)
+    private val _reminderEnabled = MutableStateFlow(true)
+    private val _reminderLead = MutableStateFlow(5)
+    private val _timerSound = MutableStateFlow(true)
+
+    /** Timeline snap in minutes (5 or 15). */
+    val snap: StateFlow<Int> = _snap
+    val reminderEnabled: StateFlow<Boolean> = _reminderEnabled
+    /** Minutes before an activity starts at which the reminder fires. */
+    val reminderLead: StateFlow<Int> = _reminderLead
+    val timerSound: StateFlow<Boolean> = _timerSound
+
+    fun init(context: Context) {
+        sp = context.applicationContext.getSharedPreferences("haps_local", Context.MODE_PRIVATE)
+        _snap.value = sp.getInt(KEY_SNAP, 15).takeIf { it == 5 || it == 15 } ?: 15
+        _reminderEnabled.value = sp.getBoolean(KEY_REMINDER, true)
+        _reminderLead.value = sp.getInt(KEY_LEAD, 5).coerceIn(0, 60)
+        _timerSound.value = sp.getBoolean(KEY_SOUND, true)
+    }
+
+    fun setSnap(v: Int) { sp.edit().putInt(KEY_SNAP, v).apply(); _snap.value = v }
+    fun setReminderEnabled(v: Boolean) { sp.edit().putBoolean(KEY_REMINDER, v).apply(); _reminderEnabled.value = v }
+    fun setReminderLead(v: Int) { sp.edit().putInt(KEY_LEAD, v).apply(); _reminderLead.value = v }
+    fun setTimerSound(v: Boolean) { sp.edit().putBoolean(KEY_SOUND, v).apply(); _timerSound.value = v }
+
+    /** Epoch millis of the last reminder check, so the same reminder is never posted twice. */
+    var lastReminderMillis: Long
+        get() = sp.getLong(KEY_LAST_REMINDER, 0L)
+        set(v) { sp.edit().putLong(KEY_LAST_REMINDER, v).apply() }
+
+    private const val KEY_SNAP = "snap"
+    private const val KEY_REMINDER = "reminder_enabled"
+    private const val KEY_LEAD = "reminder_lead"
+    private const val KEY_SOUND = "timer_sound"
+    private const val KEY_LAST_REMINDER = "last_reminder"
+}

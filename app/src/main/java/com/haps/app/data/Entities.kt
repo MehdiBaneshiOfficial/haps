@@ -1,17 +1,21 @@
 package com.haps.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import java.time.LocalDate
 
-enum class ActivityCategory { STUDY, WORK, EXERCISE, REST, PERSONAL, OTHER }
+enum class ActivityCategory { STUDY, WORK, EXERCISE, SLEEP, REST, PERSONAL, OTHER }
 
 enum class ActivityStatus { PENDING, COMPLETED, SKIPPED }
 
 /** Minutes are measured from 00:00; [endMinute] may be 1440 (= 24:00). */
-@Entity(tableName = "activities", indices = [Index("dateEpochDay")])
+@Entity(
+    tableName = "activities",
+    indices = [Index("dateEpochDay"), Index(value = ["ruleId", "dateEpochDay"], unique = true)],
+)
 data class ActivityEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -21,8 +25,46 @@ data class ActivityEntity(
     val endMinute: Int,
     val category: ActivityCategory = ActivityCategory.OTHER,
     val status: ActivityStatus = ActivityStatus.PENDING,
+    /** Set when this row was generated from a [RecurrenceRuleEntity]. */
+    val ruleId: Long? = null,
+    /** True when the user edited this single occurrence, so rule-wide edits must not overwrite it. */
+    @ColumnInfo(defaultValue = "0") val ruleOverride: Boolean = false,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
+}
+
+/**
+ * Weekly repeat rule. Occurrences are materialized into [ActivityEntity] rows (see HapsRepository.materialize)
+ * so status, progress and statistics work on real rows.
+ * [weekdayMask]: bit (DayOfWeek.value - 1) per weekday. [skipDays]: comma-separated epoch days removed from the series.
+ */
+@Entity(tableName = "recurrence_rules")
+data class RecurrenceRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val description: String = "",
+    val startMinute: Int,
+    val endMinute: Int,
+    val category: ActivityCategory = ActivityCategory.OTHER,
+    val weekdayMask: Int,
+    val fromEpochDay: Long,
+    /** Inclusive last day of the series; null = open-ended. */
+    val untilEpochDay: Long? = null,
+    val skipDays: String = "",
+)
+
+/** What actually happened (timer sessions or manual logs). Split at midnight, so one row never crosses a day. */
+@Entity(tableName = "time_entries", indices = [Index("dateEpochDay"), Index("activityId")])
+data class TimeEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val activityId: Long? = null,
+    val title: String,
+    val category: ActivityCategory = ActivityCategory.OTHER,
+    val dateEpochDay: Long,
+    val startMinute: Int,
+    val endMinute: Int,
+) {
+    val minutes: Int get() = endMinute - startMinute
 }
 
 @Entity(tableName = "daily_goals", indices = [Index("dateEpochDay")])

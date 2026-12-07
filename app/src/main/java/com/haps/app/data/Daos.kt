@@ -27,8 +27,33 @@ interface ActivityDao {
     @Insert suspend fun insert(activity: ActivityEntity): Long
     @Update suspend fun update(activity: ActivityEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(activities: List<ActivityEntity>)
+
+    @Query("SELECT dateEpochDay FROM activities WHERE ruleId = :ruleId AND dateEpochDay BETWEEN :from AND :to")
+    suspend fun daysForRule(ruleId: Long, from: Long, to: Long): List<Long>
+
+    @Query("SELECT * FROM activities WHERE ruleId = :ruleId AND dateEpochDay >= :fromDay")
+    suspend fun futureForRule(ruleId: Long, fromDay: Long): List<ActivityEntity>
+
+    @Query("DELETE FROM activities WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE activities SET ruleId = NULL, ruleOverride = 0 WHERE ruleId = :ruleId")
+    suspend fun detachRule(ruleId: Long)
+
     @Query("DELETE FROM activities WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM activities WHERE dateEpochDay BETWEEN :from AND :to AND status = 'PENDING'")
+    suspend fun pendingInRange(from: Long, to: Long): List<ActivityEntity>
+
+    @Query("SELECT DISTINCT dateEpochDay FROM activities WHERE dateEpochDay BETWEEN :from AND :to")
+    fun observeDaysWithActivities(from: Long, to: Long): Flow<List<Long>>
+
+    /** Drag-move / resize. A series occurrence becomes an override so rule-wide edits leave it alone. */
+    @Query("UPDATE activities SET startMinute = :start, endMinute = :end, ruleOverride = CASE WHEN ruleId IS NULL THEN 0 ELSE 1 END WHERE id = :id")
+    suspend fun updateTimes(id: Long, start: Int, end: Int)
 
     @Query("UPDATE activities SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
@@ -59,4 +84,36 @@ interface PreferenceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(pref: UserPreferenceEntity)
+}
+
+@Dao
+interface RuleDao {
+    @Query("SELECT * FROM recurrence_rules ORDER BY startMinute, id")
+    fun observeAll(): Flow<List<RecurrenceRuleEntity>>
+
+    @Query("SELECT * FROM recurrence_rules")
+    suspend fun getAll(): List<RecurrenceRuleEntity>
+
+    @Query("SELECT * FROM recurrence_rules WHERE id = :id")
+    suspend fun getById(id: Long): RecurrenceRuleEntity?
+
+    @Insert suspend fun insert(rule: RecurrenceRuleEntity): Long
+    @Update suspend fun update(rule: RecurrenceRuleEntity)
+
+    @Query("DELETE FROM recurrence_rules WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface TimeEntryDao {
+    @Query("SELECT * FROM time_entries WHERE dateEpochDay = :day ORDER BY startMinute, id")
+    fun observeByDate(day: Long): Flow<List<TimeEntryEntity>>
+
+    @Query("SELECT * FROM time_entries WHERE dateEpochDay BETWEEN :from AND :to ORDER BY dateEpochDay, startMinute")
+    fun observeRange(from: Long, to: Long): Flow<List<TimeEntryEntity>>
+
+    @Insert suspend fun insertAll(entries: List<TimeEntryEntity>)
+
+    @Query("DELETE FROM time_entries WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

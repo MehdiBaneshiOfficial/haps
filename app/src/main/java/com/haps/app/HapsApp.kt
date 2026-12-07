@@ -3,7 +3,31 @@ package com.haps.app
 import android.app.Application
 import com.haps.app.data.HapsDatabase
 import com.haps.app.data.HapsRepository
+import com.haps.app.reminders.Reminders
+import com.haps.app.timer.TimerController
+import com.haps.app.util.LocalSettings
+import com.haps.app.util.Notifications
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** Lets a notification tap tell the UI which screen to open. */
+object AppIntents {
+    val target = MutableStateFlow<String?>(null)
+}
 
 class HapsApp : Application() {
     val repository: HapsRepository by lazy { HapsRepository(HapsDatabase.create(this)) }
+
+    /** For work that must outlive screens (writing a finished timer, arming reminders). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        LocalSettings.init(this)
+        TimerController.init(this)
+        Notifications.createChannels(this)
+        Reminders.reschedule(this)
+    }
 }

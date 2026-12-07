@@ -55,6 +55,7 @@ fun ActivityCategory.label() = when (this) {
     ActivityCategory.STUDY -> "مطالعه"
     ActivityCategory.WORK -> "کار"
     ActivityCategory.EXERCISE -> "ورزش"
+    ActivityCategory.SLEEP -> "خواب"
     ActivityCategory.REST -> "استراحت"
     ActivityCategory.PERSONAL -> "شخصی"
     ActivityCategory.OTHER -> "سایر"
@@ -64,6 +65,7 @@ fun ActivityCategory.color(): Color = when (this) {
     ActivityCategory.STUDY -> Color(0xFF3B82F6)
     ActivityCategory.WORK -> Color(0xFF7C5CFF)
     ActivityCategory.EXERCISE -> Color(0xFF22A55B)
+    ActivityCategory.SLEEP -> Color(0xFFC2457A)
     ActivityCategory.REST -> Color(0xFF0EA5C6)
     ActivityCategory.PERSONAL -> Color(0xFFF08A24)
     ActivityCategory.OTHER -> Color(0xFF8B94A8)

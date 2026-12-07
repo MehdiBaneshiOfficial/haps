@@ -103,6 +103,7 @@ fun ActivityEditorScreen(vm: MainViewModel, id: Long, initialDate: LocalDate, on
         id = original?.id ?: 0L, title = title.trim(), description = description.trim(),
         dateEpochDay = date.toEpochDay(), startMinute = start, endMinute = end,
         category = category, status = status,
+        ruleId = original?.ruleId, ruleOverride = original?.ruleId != null,
     )
 
     fun commit() = vm.saveActivity(build(), onClose)

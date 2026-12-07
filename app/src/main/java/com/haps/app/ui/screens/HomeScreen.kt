@@ -48,9 +48,12 @@ fun HomeScreen(
     onAddActivity: () -> Unit,
     onOpenSchedule: () -> Unit,
     onOpenGoals: () -> Unit,
+    onOpenTimer: () -> Unit,
+    onOpenDay24: () -> Unit,
 ) {
     val state by vm.todayState.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
+    val timer by vm.timer.collectAsStateWithLifecycle()
     val nowMinute = now.hour * 60 + now.minute
 
     StateContainer(state) { day ->
@@ -82,6 +85,20 @@ fun HomeScreen(
                                 StatPill("ردشده", p.skipped, Color(0xFFF08A24))
                             }
                         }
+                    }
+                }
+            }
+            item {
+                HapsCard(Modifier.fillMaxWidth(), onClick = onOpenTimer) {
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (timer != null) "تایمر در حال اجراست" else "تایمر", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                timer?.title ?: "برای یک فعالیت یا به‌صورت آزاد شروع کن؛ زمان واقعی ثبت می‌شود.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            )
+                        }
+                        TextButton(onClick = onOpenDay24) { Text("۲۴ ساعت من") }
                     }
                 }
             }

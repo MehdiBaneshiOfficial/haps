@@ -37,3 +37,15 @@ fun datesEndingAt(end: LocalDate, count: Int): List<LocalDate> =
 
 fun strip(center: LocalDate, radius: Int = 3): List<LocalDate> =
     (-radius..radius).map { center.plusDays(it.toLong()) }
+
+/** "۲ ساعت و ۱۵ دقیقه", "۴۵ دقیقه", "۱ ساعت". */
+fun formatDuration(minutes: Int): String {
+    val m = minutes.coerceAtLeast(0)
+    val h = m / 60
+    val r = m % 60
+    return when {
+        h == 0 -> "${r.fa()} دقیقه"
+        r == 0 -> "${h.fa()} ساعت"
+        else -> "${h.fa()} ساعت و ${r.fa()} دقیقه"
+    }
+}

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.data.ActivityEntity
+import com.haps.app.domain.CategoryStats
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.UiState
 import com.haps.app.ui.components.ActivityRow
@@ -39,16 +40,18 @@ import com.haps.app.util.persianDayName
 import java.time.LocalDate
 
 @Composable
-fun HistoryScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit) {
+fun HistoryScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit, onOpenDay24: () -> Unit) {
     val date by vm.historyDate.collectAsStateWithLifecycle()
     val state by vm.historyState.collectAsStateWithLifecycle()
     val summaries by vm.summaries.collectAsStateWithLifecycle()
+    val entries by vm.historyEntries.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     val today = now.toLocalDate()
 
     Column(Modifier.padding(top = 4.dp)) {
         DateStrip(date, today, onSelect = { vm.historyDate.value = it })
         StateContainer(state) { day ->
+            val actual = CategoryStats.actualByActivity(entries)
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
                     HapsCard(Modifier.fillMaxWidth()) {
@@ -66,6 +69,7 @@ fun HistoryScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit) {
                         }
                     }
                 }
+                item { StatsCard(vm, onOpenDay24) }
                 item {
                     HapsCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
@@ -73,7 +77,7 @@ fun HistoryScreen(vm: MainViewModel, onOpenActivity: (ActivityEntity) -> Unit) {
                             if (day.activities.isEmpty()) {
                                 EmptyState("فعالیتی نبود", "برای این روز فعالیتی ثبت نشده است.")
                             } else day.activities.forEach { a ->
-                                ActivityRow(a, onClick = { onOpenActivity(a) }) { StatusBadge(a.status) }
+                                ActivityRow(a, onClick = { onOpenActivity(a) }, actualMinutes = actual[a.id]) { StatusBadge(a.status) }
                             }
                         }
                     }
