@@ -1,7 +1,7 @@
 # Haps (هاپس)
 
-Offline-first Persian (RTL, Jalali) daily planner for Android — Kotlin, Jetpack Compose, Material 3, Room.
-Package: `com.haps.app` · minSdk 26 · v0.2.0
+Offline-first Persian (RTL, Jalali) daily planner for Android — Kotlin, Jetpack Compose (own "clay" theme on top of Material 3), Room.
+Package: `com.haps.app` · minSdk 26 · v0.3.0
 
 ## Build
 The APK is built by GitHub Actions (`.github/workflows/android.yml`): unit tests → `assembleDebug` → artifact `haps-debug-apk`.
@@ -17,18 +17,17 @@ Daily progress = completed ÷ total activities (skipped stay in the total; empty
 - `time_entries` — what actually happened (timer / manual logs), split at midnight.
 - Room migration `1 -> 2` keeps all existing data.
 
-## Features (v0.2)
-- **Timeline** – 24 h, pinch-zoom, 5/15-minute snap (Settings), long-press a block and drag to move, drag its bottom grip to resize,
-  long-press empty space and drag to create. Overlapping blocks sit side by side. A thin bar beside the hours shows real timer time.
-- **Jalali calendar** – week strip or month grid (Saturday first), month/week navigation, dots on days with activities.
-- **Quick editor** – bottom sheet: title, colour/category (incl. sleep), start/end, weekly repeat days. Editing or deleting an
-  occurrence of a series asks: only this day, or all days (delete: this day, or this and following days).
-- **Timer** – foreground service with ongoing notification (chronometer + stop), start / almost-done / done sounds
-  (exact alarms, work in Doze), ring with remaining time. Stopping writes the real duration to `time_entries` (split at midnight).
-  The running timer survives process death (SharedPreferences) and is restored on app start.
-- **Reminders** – AlarmManager: only the next reminder is armed; re-armed on data/settings change, boot, update and clock change.
-- **My 24 hours** – plan ring (outer) vs real ring (inner), per-category planned/real time, untracked gaps, delete wrong entries.
-- **Statistics (History)** – per category hours for the day or Saturday-first week: completed ÷ planned (skipped stay in planned) plus real time.
+## UI (v0.3 — one screen, like Diban)
+The whole app is a single screen; there are no tabs.
+- **Header**: previous / next · title · day-night switch · zoom-out button (tap the title works too).
+- **One view you zoom between**: day (24 h timeline) → month (grid, each day filled by its done ÷ planned) → year (12 mini months). Tap a day or month to zoom in; Back zooms out. Swipe sideways = next / previous.
+- **Create**: tap an empty spot on the timeline (1 h block) or long-press + drag for an exact range. **Move / resize**: long-press a block and drag / drag its bottom grip. **Done**: the small circle on a block. **Pinch** to zoom the hours.
+- **Editor** (bottom sheet, nothing else): title · colour · from / to · weekly repeat (+ "this day only / all days" for a series) · done · start timer · delete.
+- **Timer**: start from the editor; a slim bar shows it at the bottom; tap it for the big ring; stop (logs the real time, split at midnight) or stop + done. Notification, sounds and reminders work as before.
+- Removed from the UI (data is kept, nothing is migrated or deleted): Home dashboard, Goals, History / statistics, "My 24 hours", Settings screen, free timer. Defaults stay: 15-minute snap, reminder 5 min before, timer sounds on.
+
+## Data & logic (unchanged from v0.2)
+Daily progress = completed ÷ total; weekly repeat rules are materialized lazily (now also over the whole month / year being viewed); real time is logged in `time_entries`; Room schema v2.
 
 ## Notes
 - `ActivityCategory.SLEEP` was added (stored by name, no migration needed).

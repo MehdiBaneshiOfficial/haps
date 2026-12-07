@@ -1,12 +1,12 @@
 package com.haps.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -20,12 +20,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.haps.app.ui.theme.Clay
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -85,11 +88,12 @@ fun DayTimeline(
     snap: Int,
     onHourHeightChange: (Float) -> Unit,
     onActivityClick: (ActivityEntity) -> Unit,
+    onToggleDone: (ActivityEntity) -> Unit,
     onActivityTimeChange: (ActivityEntity, Int, Int) -> Unit,
     onCreateRange: (startMinute: Int, endMinute: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val lineColor = Clay.c.ac.copy(alpha = 0.18f)
     val density = LocalDensity.current
     val hourH = hourHeightDp.dp
     val hourPx = with(density) { hourH.toPx() }
@@ -135,7 +139,7 @@ fun DayTimeline(
                 Row(Modifier.offset(y = hourH * h).fillMaxWidth().height(TOP_PAD * 2), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         h.fa(), modifier = Modifier.width(LABEL_WIDTH), textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall, color = Clay.c.sub,
                     )
                     HorizontalDivider(Modifier.weight(1f).padding(end = 8.dp), color = lineColor)
                 }
@@ -156,6 +160,11 @@ fun DayTimeline(
                 // Long-press + drag on empty space selects a time range (like Google Calendar).
                 Box(
                     Modifier.fillMaxSize().pointerInput(hourPx, snap) {
+                        detectTapGestures(onTap = { off ->
+                            val s0 = minuteAt(off.y).coerceAtMost(1440 - 60)
+                            onCreate(s0, minOf(s0 + 60, 1440))
+                        })
+                    }.pointerInput(hourPx, snap) {
                         val edge = 72.dp.toPx()
                         detectDragGesturesAfterLongPress(
                             onDragStart = { off ->
@@ -184,11 +193,12 @@ fun DayTimeline(
                     val e = live?.end ?: a.endMinute
                     val laneW = laneAreaWidth / p.laneCount
                     val top = TOP_PAD + hourH * (s / 60f)
-                    val h = (hourH * ((e - s) / 60f)).coerceAtLeast(26.dp)
+                    val h = (hourH * ((e - s) / 60f)).coerceAtLeast(30.dp)
                     ActivityBlock(
                         a = a, startMinute = s, endMinute = e, showTime = h >= 48.dp, dragging = live != null,
                         hourPx = hourPx, snap = snap,
                         onClick = { onActivityClick(a) },
+                        onToggle = { onToggleDone(a) },
                         onDragStart = {
                             drag = DragInfo(a.id, a.startMinute, a.endMinute)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -205,22 +215,21 @@ fun DayTimeline(
                 }
                 if (anchor >= 0) {
                     val s0 = selStart(); val e0 = selEnd()
-                    Surface(
-                        modifier = Modifier.offset(y = TOP_PAD + hourH * (s0 / 60f)).fillMaxWidth().height(hourH * ((e0 - s0) / 60f)),
-                        shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                    Box(
+                        modifier = Modifier.offset(y = TOP_PAD + hourH * (s0 / 60f)).fillMaxWidth().height(hourH * ((e0 - s0) / 60f))
+                            .background(Clay.c.ac.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
                     ) {
                         Text(
-                            "${formatMinutes(s0)} – ${formatMinutes(e0)}", modifier = Modifier.padding(8.dp),
-                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                            "${formatMinutes(s0)} – ${formatMinutes(e0)}", modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.labelLarge, color = Clay.c.tx,
                         )
                     }
                 }
                 if (nowMinute != null) {
                     val y = TOP_PAD + hourH * (nowMinute / 60f)
                     Box(Modifier.offset(y = y - 4.dp).fillMaxWidth().height(8.dp), Alignment.CenterStart) {
-                        HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.error)
-                        Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+                        HorizontalDivider(thickness = 2.dp, color = Clay.c.danger)
+                        Box(Modifier.size(8.dp).background(Clay.c.danger, CircleShape))
                     }
                 }
             }
@@ -229,8 +238,8 @@ fun DayTimeline(
 }
 
 /**
- * One activity block. Long-press + drag moves it; the grip at its bottom edge resizes it.
- * Times shown and reported while dragging are already snapped and clamped to the day.
+ * One activity block (soft pastel, no borders). Long-press + drag moves it; the grip at its bottom edge resizes it;
+ * the small circle at its end marks it done. Times shown and reported while dragging are already snapped.
  */
 @Composable
 private fun ActivityBlock(
@@ -242,24 +251,26 @@ private fun ActivityBlock(
     hourPx: Float,
     snap: Int,
     onClick: () -> Unit,
+    onToggle: () -> Unit,
     onDragStart: () -> Unit,
     onDragChange: (start: Int, end: Int) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
     modifier: Modifier,
 ) {
-    val c = a.category.color()
     val done = a.status == ActivityStatus.COMPLETED
     val skipped = a.status == ActivityStatus.SKIPPED
     val length = a.endMinute - a.startMinute
     val changeCb by rememberUpdatedState(onDragChange)
+    val shape = RoundedCornerShape(16.dp)
 
     fun deltaMinutes(accPx: Float): Int = (accPx / hourPx * 60f / snap).roundToInt() * snap
 
-    Box(modifier) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxSize().pointerInput(a.id, a.startMinute, a.endMinute, hourPx, snap) {
+    Box(
+        modifier.clip(shape)
+            .background(a.category.pastel().copy(alpha = if (skipped) 0.45f else 1f))
+            .then(if (dragging) Modifier.background(Color.White.copy(alpha = 0.25f)) else Modifier)
+            .pointerInput(a.id, a.startMinute, a.endMinute, hourPx, snap) {
                 var acc = 0f
                 detectDragGesturesAfterLongPress(
                     onDragStart = { acc = 0f; onDragStart() },
@@ -272,24 +283,32 @@ private fun ActivityBlock(
                     onDragEnd = onDragEnd,
                     onDragCancel = onDragCancel,
                 )
-            },
-            shape = RoundedCornerShape(10.dp),
-            color = c.copy(alpha = if (skipped) 0.08f else if (done) 0.26f else 0.16f),
-            border = BorderStroke(
-                if (dragging) 2.5.dp else if (a.status == ActivityStatus.PENDING) 1.5.dp else 1.dp,
-                c.copy(alpha = if (skipped) 0.35f else 0.9f),
-            ),
+            }
+            .clickable(onClick = onClick),
+    ) {
+        // Done = a soft white veil over the pastel.
+        if (done) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.45f)))
+        Column(Modifier.padding(start = 36.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)) {
+            Text(
+                a.title, maxLines = if (showTime) 2 else 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge, color = OnPastel,
+                textDecoration = if (skipped || done) TextDecoration.LineThrough else null,
+            )
+            if (showTime || dragging) Text(
+                "${formatMinutes(startMinute)} – ${formatMinutes(endMinute)}",
+                style = MaterialTheme.typography.labelSmall, color = OnPastel.copy(alpha = 0.65f), maxLines = 1,
+            )
+        }
+        // Tap target for "done" (the visible circle is smaller than the touch area).
+        Box(
+            Modifier.align(Alignment.TopStart).size(38.dp).clip(CircleShape).clickable(onClick = onToggle),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Text(
-                    (if (done) "✓ " else "") + a.title, maxLines = if (showTime) 2 else 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (skipped) TextDecoration.LineThrough else null,
-                )
-                if (showTime || dragging) Text(
-                    "${formatMinutes(startMinute)} – ${formatMinutes(endMinute)} · ${a.category.label()}",
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                )
+            Box(
+                Modifier.size(20.dp).background(if (done) OnPastel.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.55f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (done) Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
         }
         // Resize grip.
@@ -311,7 +330,7 @@ private fun ActivityBlock(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.width(22.dp).height(3.dp).background(c.copy(alpha = 0.7f), RoundedCornerShape(2.dp)))
+            Box(Modifier.width(22.dp).height(3.dp).background(OnPastel.copy(alpha = 0.3f), RoundedCornerShape(2.dp)))
         }
     }
 }

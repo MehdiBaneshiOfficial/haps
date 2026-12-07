@@ -19,6 +19,7 @@ import com.haps.app.timer.TimerController
 import com.haps.app.timer.TimerSession
 import com.haps.app.data.ActivityCategory
 import com.haps.app.util.LocalSettings
+import com.haps.app.util.PersianDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -77,6 +78,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val historyDate = MutableStateFlow(LocalDate.now())
     val historyState = dayState(historyDate)
 
+    /** Zoom level of the single planner screen: 0 = day, 1 = month, 2 = year. */
+    val level = MutableStateFlow(0)
+
     val day24Date = MutableStateFlow(LocalDate.now())
     val statsWeek = MutableStateFlow(false)
 
@@ -85,6 +89,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { today.collect { repo.materialize(it.minusDays(1), it.plusDays(60)) } }
         viewModelScope.launch { selectedDate.collect { repo.materialize(it.minusDays(35), it.plusDays(35)) } }
         viewModelScope.launch { historyDate.collect { repo.materialize(it.minusDays(35), it.plusDays(35)) } }
+        // Month / year views need their whole range materialized.
+        viewModelScope.launch {
+            combine(selectedDate, level) { d, l -> viewRange(d, l) }.distinctUntilChanged()
+                .collect { (a, b) -> repo.materialize(a, b) }
+        }
         viewModelScope.launch { day24Date.collect { repo.materialize(it.minusDays(35), it.plusDays(35)) } }
 
         // Reminders are re-armed whenever upcoming activities or the reminder settings change.
@@ -97,6 +106,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .collect { Reminders.reschedule(app) }
         }
     }
+
+    /** Activities of the whole month / year around the selected day (progress in the month and year grids). */
+    val overview: StateFlow<List<ActivityEntity>> =
+        combine(selectedDate, level) { d, l -> viewRange(d, l) }.distinctUntilChanged()
+            .flatMapLatest { (a, b) -> repo.observeActivitiesRange(a, b) }
+            .stateIn(viewModelScope, share, emptyList())
 
     /** Real time logged for the selected / history day (timer sessions). */
     val selectedEntries: StateFlow<List<TimeEntryEntity>> = selectedDate
@@ -194,6 +209,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
+    }
+
+    private fun viewRange(d: LocalDate, level: Int): Pair<LocalDate, LocalDate> = when (level) {
+        0 -> d to d
+        1 -> PersianDate.monthStart(d).let { it to it.plusDays(PersianDate.daysInMonth(d) - 1L) }
+        else -> PersianDate.yearStart(d).let { it to PersianDate.addMonths(it, 12).minusDays(1) }
     }
 
     companion object {

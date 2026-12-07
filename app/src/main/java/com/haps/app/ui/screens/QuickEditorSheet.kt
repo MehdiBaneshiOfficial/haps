@@ -2,35 +2,26 @@ package com.haps.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,11 +34,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -56,39 +52,36 @@ import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.RecurrenceRuleEntity
-import com.haps.app.domain.ActivityError
 import com.haps.app.domain.ActivityValidator
 import com.haps.app.domain.MINUTES_PER_DAY
 import com.haps.app.domain.Weekdays
 import com.haps.app.ui.MainViewModel
-import com.haps.app.ui.components.color
-import com.haps.app.ui.components.label
-import com.haps.app.util.PersianDate
+import com.haps.app.ui.components.Swatch
+import com.haps.app.ui.components.clay
+import com.haps.app.ui.components.inset
+import com.haps.app.ui.components.pastel
+import com.haps.app.ui.theme.Clay
 import com.haps.app.util.formatMinutes
 import com.haps.app.util.persianDayInitial
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-/** What the quick editor opens: [id] 0 = new activity. [start]/[end] are -1 when not preselected. */
+/** What the editor opens: [id] 0 = new activity. [start]/[end] are -1 when not preselected. */
 data class EditorRequest(val id: Long, val date: LocalDate, val start: Int = -1, val end: Int = -1)
 
 private const val SERIES_HORIZON_DAYS = 60L
 
-private fun errorText(e: ActivityError) = when (e) {
-    ActivityError.EMPTY_TITLE -> "عنوان فعالیت را وارد کن."
-    ActivityError.TIME_OUT_OF_RANGE -> "زمان باید بین ۰۰:۰۰ و ۲۴:۰۰ باشد."
-    ActivityError.END_NOT_AFTER_START -> "زمان پایان باید بعد از زمان شروع باشد."
-}
-
 /**
- * Quick editor as a bottom sheet: title, category colour, start / end, weekly repeat days.
- * For an occurrence of a weekly series it asks whether the edit is for this day only or for all days.
+ * The one and only editor: title, colour, from / to, weekly repeat. Nothing else.
+ * For an occurrence of a weekly series it asks (inline) whether the edit is for this day only or for all days.
+ * Overlaps are allowed (the timeline shows them side by side), so there is no blocking warning.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val c = Clay.c
     val now by vm.now.collectAsStateWithLifecycle()
+    val timer by vm.timer.collectAsStateWithLifecycle()
     val isNew = req.id == 0L
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -105,16 +98,16 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         )
     }
     var end by remember { mutableIntStateOf(if (req.end > req.start && req.start >= 0) req.end else minOf(start + 60, MINUTES_PER_DAY)) }
-    var category by remember { mutableStateOf(ActivityCategory.OTHER) }
+    var category by remember { mutableStateOf(ActivityCategory.WORK) }
     var status by remember { mutableStateOf(ActivityStatus.PENDING) }
     var mask by remember { mutableIntStateOf(0) }
     var applyAll by remember { mutableStateOf(false) }
 
-    var error by remember { mutableStateOf<String?>(null) }
+    var shake by remember { mutableStateOf(false) }
     var pickStart by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
-    var conflicts by remember { mutableStateOf<List<ActivityEntity>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
 
     LaunchedEffect(req.id) {
         if (!isNew) {
@@ -127,17 +120,24 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
             loaded = true
         }
     }
+    LaunchedEffect(loaded) {
+        if (loaded && isNew) {
+            delay(300)
+            runCatching { focus.requestFocus() }
+        }
+    }
 
     val inSeries = original?.ruleId != null && rule != null
 
     fun build() = ActivityEntity(
-        id = original?.id ?: 0L, title = title.trim(), description = description.trim(),
+        id = original?.id ?: 0L, title = title.trim(), description = description,
         dateEpochDay = date.toEpochDay(), startMinute = start, endMinute = end,
         category = category, status = status,
         ruleId = original?.ruleId, ruleOverride = original?.ruleId != null && !(inSeries && applyAll),
     )
 
-    fun commit() {
+    fun save() {
+        if (ActivityValidator.validate(title, start, end) != null || (inSeries && applyAll && mask == 0)) { shake = true; return }
         val a = build()
         val horizon = date.plusDays(SERIES_HORIZON_DAYS)
         val r = rule
@@ -161,184 +161,182 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         }
     }
 
-    fun save() {
-        val err = ActivityValidator.validate(title, start, end)
-        if (err != null) { error = errorText(err); return }
-        if (inSeries && applyAll && mask == 0) { error = "حداقل یک روز هفته را برای تکرار انتخاب کن."; return }
-        error = null
-        scope.launch {
-            val found = vm.findOverlaps(date, start, end, original?.id ?: 0L)
-            if (found.isEmpty()) commit() else conflicts = found
-        }
-    }
-
     ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = c.bg,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         if (!loaded) return@ModalBottomSheet
-        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
-            Text(
-                if (isNew) "فعالیت جدید" else "ویرایش فعالیت", style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (inSeries) {
-                    Text("این فعالیت بخشی از یک برنامهٔ هفتگی است. تغییر برای:", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !applyAll, onClick = { applyAll = false }, label = { Text("فقط همین روز") })
-                        FilterChip(selected = applyAll, onClick = { applyAll = true }, label = { Text("همهٔ روزها") })
-                    }
-                }
-
-                OutlinedTextField(
-                    title, { title = it; error = null }, label = { Text("عنوان") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), isError = error != null && title.isBlank(),
-                )
-
-                Text("رنگ / دسته", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActivityCategory.entries.forEach { c -> CategoryDot(c, selected = category == c) { category = c } }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { pickStart = true }, modifier = Modifier.weight(1f)) { Text("شروع  ${formatMinutes(start)}") }
-                    OutlinedButton(onClick = { pickEnd = true }, modifier = Modifier.weight(1f)) { Text("پایان  ${formatMinutes(end)}") }
-                }
-                if (end != MINUTES_PER_DAY) TextButton(onClick = { end = MINUTES_PER_DAY; error = null }) { Text("پایان در ۲۴:۰۰") }
-
-                if (!(inSeries && applyAll)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { date = date.minusDays(1) }) { @Suppress("DEPRECATION") Icon(Icons.Filled.ArrowForward, contentDescription = "روز قبل") }
-                        Text(
-                            "${PersianDate.format(date, "EEEE")}، ${PersianDate.format(date, "d MMMM yyyy")}",
-                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+        Column(
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Title
+            BasicTextField(
+                value = title, onValueChange = { title = it; shake = false },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.tx),
+                cursorBrush = SolidColor(c.ac),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().inset(16.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (title.isEmpty()) Text(
+                            "اسم برنامه (مثلاً زبان)", style = MaterialTheme.typography.bodyLarge,
+                            color = if (shake) c.danger else c.sub,
                         )
-                        IconButton(onClick = { date = date.plusDays(1) }) { @Suppress("DEPRECATION") Icon(Icons.Filled.ArrowBack, contentDescription = "روز بعد") }
+                        inner()
                     }
-                }
+                },
+            )
 
-                if (isNew || (inSeries && applyAll)) {
+            // Colour
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                ActivityCategory.entries.forEach { cat -> Swatch(cat.pastel(), category == cat, { category = cat }) }
+            }
+
+            // From / to
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimeBox("از", start, end <= start, Modifier.weight(1f)) { pickStart = true }
+                TimeBox("تا", end, end <= start, Modifier.weight(1f)) { pickEnd = true }
+            }
+
+            // Series scope (only for an occurrence of a weekly series)
+            if (inSeries) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Pill("فقط همین روز", !applyAll, Modifier.weight(1f)) { applyAll = false }
+                    Pill("همهٔ روزها", applyAll, Modifier.weight(1f)) { applyAll = true }
+                }
+            }
+
+            // Weekly repeat
+            if (isNew || (inSeries && applyAll)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (isNew) "تکرار هفتگی (اختیاری)" else "روزهای تکرار",
-                        style = MaterialTheme.typography.labelLarge,
+                        "تکرار هفتگی", style = MaterialTheme.typography.labelMedium,
+                        color = if (shake && mask == 0 && inSeries) c.danger else c.sub,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Weekdays.persianOrder.forEach { d ->
-                            FilterChip(
-                                selected = Weekdays.contains(mask, d),
-                                onClick = { mask = Weekdays.toggle(mask, d); error = null },
-                                label = { Text(persianDayInitial(d)) },
-                            )
+                            Pill(persianDayInitial(d), Weekdays.contains(mask, d), Modifier.weight(1f)) { mask = Weekdays.toggle(mask, d) }
                         }
+                        Pill("هر روز", mask == Weekdays.ALL, Modifier.weight(1.9f)) { mask = if (mask == Weekdays.ALL) 0 else Weekdays.ALL }
                     }
                 }
-
-                OutlinedTextField(
-                    description, { description = it }, label = { Text("توضیحات (اختیاری)") },
-                    minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (!isNew) {
-                    Text("وضعیت", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActivityStatus.entries.forEach { s ->
-                            FilterChip(selected = status == s, onClick = { status = s }, label = { Text(s.label()) })
-                        }
-                    }
-                }
-
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-            Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = ::save, modifier = Modifier.weight(1f)) { Text("ذخیره") }
-                if (!isNew) OutlinedButton(onClick = { confirmDelete = true }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+
+            // Done / timer (existing activities only)
+            if (!isNew) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val done = status == ActivityStatus.COMPLETED
+                    Pill(if (done) "انجام شد ✓" else "انجام شد", done, Modifier.weight(1f)) {
+                        status = if (done) ActivityStatus.PENDING else ActivityStatus.COMPLETED
+                    }
+                    val running = timer?.activityId == req.id
+                    val canStart = date == now.toLocalDate() && !done
+                    if (running) {
+                        Pill("توقف تایمر", false, Modifier.weight(1f)) { vm.stopTimer(); onClose() }
+                    } else if (canStart) {
+                        Pill("▶ شروع تایمر", false, Modifier.weight(1f)) {
+                            vm.startTimer(req.id, title.trim().ifBlank { "برنامه" }, category, (end - start).coerceAtLeast(1))
+                            onClose()
+                        }
+                    }
+                }
+            }
+
+            // Actions
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!isNew) {
+                    Box(
+                        Modifier.weight(1f).height(48.dp).clay(16.dp, 4.dp).clip(RoundedCornerShape(16.dp))
+                            .clickable { if (inSeries) confirmDelete = true else vm.deleteActivity(req.id, onClose) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("حذف", style = MaterialTheme.typography.titleSmall, color = c.danger) }
+                }
+                Box(
+                    Modifier.weight(if (isNew) 1f else 2f).height(48.dp).clip(RoundedCornerShape(16.dp))
+                        .background(c.ac).clickable(onClick = ::save),
+                    contentAlignment = Alignment.Center,
+                ) { Text("ذخیره", style = MaterialTheme.typography.titleSmall, color = Color.White) }
             }
         }
     }
 
-    if (pickStart) TimeDialog("زمان شروع", start, onDismiss = { pickStart = false }) { start = it; error = null; pickStart = false }
-    if (pickEnd) TimeDialog("زمان پایان", end, onDismiss = { pickEnd = false }) { end = it; error = null; pickEnd = false }
-
-    if (conflicts.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { conflicts = emptyList() },
-            title = { Text("همپوشانی زمانی") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("این بازه با فعالیت‌های زیر هم‌زمان است. هیچ‌کدام تغییر یا حذف نمی‌شوند:")
-                    conflicts.forEach { Text("• ${it.title} (${formatMinutes(it.startMinute)}–${formatMinutes(it.endMinute)})", style = MaterialTheme.typography.bodySmall) }
-                }
-            },
-            confirmButton = { TextButton(onClick = { conflicts = emptyList(); commit() }) { Text("ذخیره با همپوشانی") } },
-            dismissButton = { TextButton(onClick = { conflicts = emptyList() }) { Text("تغییر زمان") } },
-        )
-    }
+    if (pickStart) TimeDialog("شروع", start, onDismiss = { pickStart = false }) { start = it; shake = false; pickStart = false }
+    if (pickEnd) TimeDialog("پایان", end, allow24 = true, onDismiss = { pickEnd = false }) { end = it; shake = false; pickEnd = false }
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("حذف فعالیت؟") },
-            text = {
-                Text(
-                    if (inSeries) "«${title}» بخشی از یک برنامهٔ هفتگی است. فقط همین روز حذف شود یا از همین روز به بعد؟"
-                    else "«${title}» برای همیشه حذف می‌شود.",
-                )
-            },
+            containerColor = c.bg,
+            title = { Text("این برنامه تکرارشونده است", color = c.tx) },
+            text = null,
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = { confirmDelete = false; vm.deleteActivity(req.id, onClose) }) {
-                        Text(if (inSeries) "فقط همین روز" else "حذف", color = MaterialTheme.colorScheme.error)
+                        Text("فقط همین روز", color = c.danger)
                     }
-                    if (inSeries) TextButton(onClick = { confirmDelete = false; vm.deleteSeriesFrom(req.id, onClose) }) {
-                        Text("این روز و روزهای بعد", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { confirmDelete = false; vm.deleteSeriesFrom(req.id, onClose) }) {
+                        Text("این روز و روزهای بعد", color = c.danger)
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("انصراف") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("انصراف", color = c.sub) } },
         )
     }
 }
 
-/** A colour swatch standing for a category (the colour palette of the editor). */
+/** A sunken box showing a label and a time; tap to change. */
 @Composable
-private fun CategoryDot(category: ActivityCategory, selected: Boolean, onClick: () -> Unit) {
-    Column(
-        Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+private fun TimeBox(label: String, minute: Int, bad: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = Clay.c
+    Row(
+        modifier.height(50.dp).inset(16.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(36.dp).clip(CircleShape).background(category.color()),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
-        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.sub)
         Text(
-            category.label(), style = MaterialTheme.typography.labelSmall,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            formatMinutes(minute), modifier = Modifier.weight(1f), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.titleMedium, color = if (bad) c.danger else c.tx,
         )
+    }
+}
+
+/** Small toggle button: raised when off, accent when on. */
+@Composable
+private fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = Clay.c
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier.height(40.dp).then(if (on) Modifier.background(c.ac, shape) else Modifier.clay(14.dp, 3.dp)).clip(shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx, maxLines = 1)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeDialog(title: String, initialMinute: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+private fun TimeDialog(title: String, initialMinute: Int, allow24: Boolean = false, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val c = Clay.c
     val state = rememberTimePickerState(
         initialHour = (initialMinute / 60).coerceAtMost(23), initialMinute = initialMinute % 60, is24Hour = true,
     )
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp, color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(IntrinsicSize.Min)) {
+        Surface(shape = RoundedCornerShape(28.dp), color = c.bg, modifier = Modifier.width(IntrinsicSize.Min)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, color = c.tx, modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp))
                 TimePicker(state = state)
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("انصراف") }
-                    TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("تأیید") }
+                    if (allow24) TextButton(onClick = { onConfirm(MINUTES_PER_DAY) }) { Text("۲۴:۰۰", color = c.sub) }
+                    TextButton(onClick = onDismiss) { Text("انصراف", color = c.sub) }
+                    TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("تأیید", color = c.ac) }
                 }
             }
         }

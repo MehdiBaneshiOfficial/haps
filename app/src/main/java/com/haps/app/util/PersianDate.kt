@@ -39,8 +39,16 @@ object PersianDate {
         return Instant.ofEpochMilli(c.timeInMillis).atZone(ZoneId.systemDefault()).toLocalDate()
     }
 
+    /** Jalali month number 1..12. */
+    fun monthOfYear(date: LocalDate): Int = calendar(date).get(android.icu.util.Calendar.MONTH) + 1
+
+    /** 1 Farvardin of the Jalali year containing [date]. */
+    fun yearStart(date: LocalDate): LocalDate = addMonths(monthStart(date), -(monthOfYear(date) - 1))
+
     fun full(date: LocalDate) = format(date, "EEEE d MMMM yyyy")
     fun dayMonth(date: LocalDate) = format(date, "d MMMM")
     fun monthYear(date: LocalDate) = format(date, "MMMM yyyy")
     fun dayNumber(date: LocalDate) = format(date, "d")
+    fun year(date: LocalDate) = format(date, "yyyy")
+    fun monthName(date: LocalDate) = format(date, "MMMM")
 }
