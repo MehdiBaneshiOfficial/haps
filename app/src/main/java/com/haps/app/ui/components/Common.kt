@@ -7,7 +7,7 @@ import com.haps.app.data.ActivityCategory
 fun ActivityCategory.color(): Color = when (this) {
     ActivityCategory.STUDY -> Color(0xFF1CB0F6)
     ActivityCategory.WORK -> Color(0xFF4F5BFF)
-    ActivityCategory.EXERCISE -> Color(0xFF58CC02)
+    ActivityCategory.EXERCISE -> Color(0xFF1E8E47)
     ActivityCategory.SLEEP -> Color(0xFF5B6B8C)
     ActivityCategory.REST -> Color(0xFF06B6D4)
     ActivityCategory.PERSONAL -> Color(0xFFFFB020)

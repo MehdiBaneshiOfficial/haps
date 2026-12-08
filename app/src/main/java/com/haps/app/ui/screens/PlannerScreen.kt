@@ -215,10 +215,6 @@ private fun DayBody(vm: MainViewModel, date: LocalDate, today: LocalDate, nowHou
     Column(Modifier.fillMaxSize()) {
         if (day != null) {
             val p = day.progress
-            com.haps.app.ui.components.DayStrip(
-                day.activities, if (isToday) now.hour * 60 + now.minute else null,
-                Modifier.padding(horizontal = 6.dp).padding(bottom = 8.dp),
-            )
             Text(
                 if (p.total == 0) "هنوز برنامه‌ای نیست" else "${p.completed.fa()} از ${p.total.fa()} انجام شد",
                 style = MaterialTheme.typography.bodySmall, color = c.sub,

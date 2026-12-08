@@ -68,16 +68,6 @@ const val MAX_HOUR_DP = 160f
 private val LABEL_WIDTH = 46.dp
 private val TOP_PAD = 12.dp
 
-private class Phase(val from: Int, val to: Int, val label: String, val color: Color, val kind: HapsIconKind)
-
-private val PHASES = listOf(
-    Phase(0, 5, "بامداد", Color(0xFF5B6B8C), HapsIconKind.MOON),
-    Phase(5, 12, "صبح", Color(0xFFFFC800), HapsIconKind.SUN),
-    Phase(12, 17, "بعدازظهر", Color(0xFF1CB0F6), HapsIconKind.SUN),
-    Phase(17, 21, "عصر", Color(0xFFFF9600), HapsIconKind.SUN),
-    Phase(21, 24, "شب", Color(0xFF5B6B8C), HapsIconKind.MOON),
-)
-
 /** A block being dragged: the live (not yet saved) times. */
 private data class DragInfo(val id: Long, val start: Int, val end: Int)
 
@@ -146,21 +136,6 @@ fun DayTimeline(
             .verticalScroll(scrollState),
     ) {
         Box(Modifier.fillMaxWidth().height(hourH * 24 + TOP_PAD * 2)) {
-            // Parts of the day: a soft tint + a small sun / moon, so the day has a shape you can feel.
-            PHASES.forEach { ph ->
-                Box(
-                    Modifier.offset(y = TOP_PAD + hourH * ph.from).fillMaxWidth().height(hourH * (ph.to - ph.from))
-                        .background(ph.color.copy(alpha = 0.09f)),
-                ) {
-                    Row(
-                        Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        HapsIcon(ph.kind, ph.color, iconSize = 16.dp)
-                        Text(ph.label, style = MaterialTheme.typography.labelSmall, color = ph.color)
-                    }
-                }
-            }
             // The part of today that has already passed fades back.
             if (nowMinute != null) {
                 Box(
@@ -344,7 +319,7 @@ private fun ActivityBlock(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(22.dp).background(if (done) Color(0xFF58CC02) else Color.White.copy(alpha = 0.85f), CircleShape),
+                Modifier.size(22.dp).background(if (done) Color(0xFF1E8E47) else Color.White.copy(alpha = 0.85f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (done) Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)

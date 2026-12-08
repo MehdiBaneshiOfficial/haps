@@ -18,7 +18,7 @@ Daily progress = completed ÷ total activities (skipped stay in the total; empty
 - Room migration `1 -> 2` keeps all existing data.
 
 ## UI (v0.4 — Home + planner tabs; planner below is unchanged)
-Day feel (v0.12): custom code-drawn icon set (HapsIcons.kt, no emoji), DayStrip (24h bar + words), timeline phase tints (sun/moon), past-hours veil, now chip.
+Day feel (v0.12): custom code-drawn icon set (HapsIcons.kt, no emoji), past-hours veil + now chip on the timeline. Palette v0.13: deep green 1E8E47 + coloured service tiles.
 Palette (v0.11): brand colour is now Duolingo green 58CC02 (edge 58A700); blue 1CB0F6 stays as study category colour.
 Bottom bar (v0.10, floating pill with shadow): Duolingo-style emoji icons + labels, active tab in blue-outlined box.
 Stats (v0.9): category overview + per-category report (totals, daily bars, tap a day for exact spans, sleep bedtime/wake averages); editor has labelled category picker.

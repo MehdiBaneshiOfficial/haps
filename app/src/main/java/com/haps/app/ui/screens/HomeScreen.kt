@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,10 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         val p = day?.progress
         Row(
             Modifier.fillMaxWidth().clayAccent(24.dp, 5.dp).clip(RoundedCornerShape(24.dp))
+                .drawBehind {
+                    drawCircle(Color.White.copy(alpha = 0.10f), 70.dp.toPx(), Offset(size.width * 0.10f, -8f))
+                    drawCircle(Color.White.copy(alpha = 0.07f), 52.dp.toPx(), Offset(size.width * 0.38f, size.height + 12f))
+                }
                 .clickable { onOpenPlanner(0) }.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -106,14 +112,14 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
 
         Text("خدمات هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ServiceTile(Modifier.weight(1f), HapsIconKind.PLAN, "برنامه‌ریز روزانه", "خط زمان ۲۴ ساعته", true) { onOpenPlanner(0) }
-            ServiceTile(Modifier.weight(1f), HapsIconKind.PLAN, "تقویم ماه و سال", "نمای کلی پیشرفت", true) { onOpenPlanner(1) }
+            ServiceTile(Modifier.weight(1f), HapsIconKind.PLAN, "برنامه‌ریز روزانه", "خط زمان ۲۴ ساعته", true, Color(0xFF1E8E47)) { onOpenPlanner(0) }
+            ServiceTile(Modifier.weight(1f), HapsIconKind.PLAN, "تقویم ماه و سال", "نمای کلی پیشرفت", true, Color(0xFF1CB0F6)) { onOpenPlanner(1) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ServiceTile(Modifier.weight(1f), HapsIconKind.TIMER, "تایمر تمرکز", "از روی هر کار شروع کن", true) { onOpenPlanner(0) }
-            ServiceTile(Modifier.weight(1f), HapsIconKind.COACH, "مربی هوشمند", "آفلاین و شخصی · به‌زودی", false) {}
+            ServiceTile(Modifier.weight(1f), HapsIconKind.TIMER, "تایمر تمرکز", "از روی هر کار شروع کن", true, Color(0xFFE8A400)) { onOpenPlanner(0) }
+            ServiceTile(Modifier.weight(1f), HapsIconKind.COACH, "مربی هوشمند", "آفلاین و شخصی · به‌زودی", false, Color(0xFF8B5CF6)) {}
         }
-        ServiceTile(Modifier.fillMaxWidth(), HapsIconKind.STATS, "آمار و بینش", "ببین وقتت کجا می‌رود", true) { onOpenStats() }
+        ServiceTile(Modifier.fillMaxWidth(), HapsIconKind.STATS, "آمار و بینش", "ببین وقتت کجا می‌رود", true, Color(0xFFFF6B4A)) { onOpenStats() }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -126,7 +132,7 @@ private fun WideCard(icon: HapsIconKind, label: String, title: String, action: S
             .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconBubble(icon, true)
+        IconBubble(icon, true, c.ac)
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = c.sub)
             Text(title, style = MaterialTheme.typography.titleSmall, color = c.tx, maxLines = 1)
@@ -139,14 +145,14 @@ private fun WideCard(icon: HapsIconKind, label: String, title: String, action: S
 }
 
 @Composable
-private fun ServiceTile(modifier: Modifier, icon: HapsIconKind, title: String, sub: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ServiceTile(modifier: Modifier, icon: HapsIconKind, title: String, sub: String, enabled: Boolean, accent: Color, onClick: () -> Unit) {
     val c = Clay.c
     Column(
         modifier.alpha(if (enabled) 1f else 0.6f).clay(20.dp, 5.dp).clip(RoundedCornerShape(20.dp))
             .clickable(enabled = enabled, onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        IconBubble(icon, enabled)
+        IconBubble(icon, enabled, accent)
         Column {
             Text(title, style = MaterialTheme.typography.titleSmall, color = c.tx)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = c.sub)
@@ -155,9 +161,9 @@ private fun ServiceTile(modifier: Modifier, icon: HapsIconKind, title: String, s
 }
 
 @Composable
-private fun IconBubble(icon: HapsIconKind, on: Boolean) {
+private fun IconBubble(icon: HapsIconKind, on: Boolean, accent: Color) {
     val c = Clay.c
-    Box(Modifier.size(42.dp).background(if (on) c.tint2 else c.tint, CircleShape), contentAlignment = Alignment.Center) {
-        HapsIcon(icon, if (on) c.ac else c.sub, iconSize = 22.dp)
+    Box(Modifier.size(44.dp).background(accent.copy(alpha = if (on) 0.16f else 0.10f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+        HapsIcon(icon, accent, iconSize = 24.dp)
     }
 }
