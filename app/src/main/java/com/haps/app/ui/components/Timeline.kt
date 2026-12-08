@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +67,16 @@ const val MAX_HOUR_DP = 160f
 
 private val LABEL_WIDTH = 46.dp
 private val TOP_PAD = 12.dp
+
+private class Phase(val from: Int, val to: Int, val label: String, val color: Color, val kind: HapsIconKind)
+
+private val PHASES = listOf(
+    Phase(0, 5, "بامداد", Color(0xFF5B6B8C), HapsIconKind.MOON),
+    Phase(5, 12, "صبح", Color(0xFFFFC800), HapsIconKind.SUN),
+    Phase(12, 17, "بعدازظهر", Color(0xFF1CB0F6), HapsIconKind.SUN),
+    Phase(17, 21, "عصر", Color(0xFFFF9600), HapsIconKind.SUN),
+    Phase(21, 24, "شب", Color(0xFF5B6B8C), HapsIconKind.MOON),
+)
 
 /** A block being dragged: the live (not yet saved) times. */
 private data class DragInfo(val id: Long, val start: Int, val end: Int)
@@ -135,6 +146,28 @@ fun DayTimeline(
             .verticalScroll(scrollState),
     ) {
         Box(Modifier.fillMaxWidth().height(hourH * 24 + TOP_PAD * 2)) {
+            // Parts of the day: a soft tint + a small sun / moon, so the day has a shape you can feel.
+            PHASES.forEach { ph ->
+                Box(
+                    Modifier.offset(y = TOP_PAD + hourH * ph.from).fillMaxWidth().height(hourH * (ph.to - ph.from))
+                        .background(ph.color.copy(alpha = 0.09f)),
+                ) {
+                    Row(
+                        Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        HapsIcon(ph.kind, ph.color, iconSize = 16.dp)
+                        Text(ph.label, style = MaterialTheme.typography.labelSmall, color = ph.color)
+                    }
+                }
+            }
+            // The part of today that has already passed fades back.
+            if (nowMinute != null) {
+                Box(
+                    Modifier.offset(y = TOP_PAD).fillMaxWidth().height(hourH * (nowMinute / 60f))
+                        .background(Clay.c.bg.copy(alpha = 0.5f)),
+                )
+            }
             for (h in 0..24) {
                 Row(Modifier.offset(y = hourH * h).fillMaxWidth().height(TOP_PAD * 2), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -230,6 +263,11 @@ fun DayTimeline(
                     Box(Modifier.offset(y = y - 4.dp).fillMaxWidth().height(8.dp), Alignment.CenterStart) {
                         HorizontalDivider(thickness = 2.dp, color = Clay.c.danger)
                         Box(Modifier.size(8.dp).background(Clay.c.danger, CircleShape))
+                        Text(
+                            formatMinutes(nowMinute), Modifier.align(Alignment.CenterEnd).background(Clay.c.danger, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall, color = Color.White,
+                        )
                     }
                 }
             }

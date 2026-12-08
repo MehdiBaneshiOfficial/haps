@@ -33,9 +33,3 @@ fun ActivityCategory.label(): String = when (this) {
     ActivityCategory.SLEEP -> "خواب"; ActivityCategory.REST -> "استراحت"; ActivityCategory.PERSONAL -> "شخصی"
     ActivityCategory.OTHER -> "سایر"
 }
-
-fun ActivityCategory.emoji(): String = when (this) {
-    ActivityCategory.STUDY -> "📚"; ActivityCategory.WORK -> "💼"; ActivityCategory.EXERCISE -> "🏃"
-    ActivityCategory.SLEEP -> "😴"; ActivityCategory.REST -> "☕"; ActivityCategory.PERSONAL -> "⭐"
-    ActivityCategory.OTHER -> "📌"
-}

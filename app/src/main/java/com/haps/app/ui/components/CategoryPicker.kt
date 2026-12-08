@@ -34,10 +34,13 @@ fun CategoryPicker(selected: ActivityCategory, onSelect: (ActivityCategory) -> U
                             .clip(RoundedCornerShape(14.dp)).clickable { onSelect(cat) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            "${cat.emoji()} ${cat.label()}", style = MaterialTheme.typography.labelMedium,
-                            color = if (on) OnPastel else c.tx, maxLines = 1,
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            HapsIcon(cat.iconKind(), if (on) cat.color() else c.sub, iconSize = 20.dp)
+                            Text(
+                                cat.label(), style = MaterialTheme.typography.labelSmall,
+                                color = if (on) OnPastel else c.tx, maxLines = 1,
+                            )
+                        }
                     }
                 }
                 repeat(4 - rowItems.size) { Box(Modifier.weight(1f)) }

@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haps.app.ui.theme.Clay
 
-private val TABS = listOf("🏠" to "خانه", "🗓️" to "برنامه", "📊" to "آمار")
+private val TABS = listOf(HapsIconKind.HOME to "خانه", HapsIconKind.PLAN to "برنامه", HapsIconKind.STATS to "آمار")
 
 /** Duolingo-style bottom bar: big colourful icon + small label; the active tab sits in a blue-outlined pale-blue box. */
 @Composable
@@ -44,7 +44,7 @@ fun HapsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
                         .clickable { onSelect(i) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(icon, fontSize = 26.sp, modifier = Modifier.alpha(if (on) 1f else 0.6f))
+                    HapsIcon(icon, if (on) c.ac else c.sub, iconSize = 26.dp)
                     Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) c.ac else c.sub)
                 }
             }

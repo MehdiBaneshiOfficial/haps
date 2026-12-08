@@ -60,7 +60,7 @@ class ClayPalette(
     val tint2: Color,   // stronger soft fill (selected container)
     val tx: Color,      // ink (near-black navy)
     val sub: Color,     // secondary text
-    val ac: Color,      // the one brand blue
+    val ac: Color,      // the one brand colour (Duolingo green)
     val acEdge: Color,  // darker blue for the bottom lip of accent buttons
     val line: Color,    // card outline + bottom lip of neutral surfaces
     val danger: Color,
@@ -68,14 +68,14 @@ class ClayPalette(
 )
 
 val LightClay = ClayPalette(
-    bg = Color(0xFFFFFFFF), tint = Color(0xFFF7F7F7), tint2 = Color(0xFFDDF4FF),
-    tx = Color(0xFF3C3C3C), sub = Color(0xFF777777), ac = Color(0xFF1CB0F6), acEdge = Color(0xFF1899D6),
+    bg = Color(0xFFFFFFFF), tint = Color(0xFFF7F7F7), tint2 = Color(0xFFD7FFB8),
+    tx = Color(0xFF3C3C3C), sub = Color(0xFF777777), ac = Color(0xFF58CC02), acEdge = Color(0xFF58A700),
     line = Color(0xFFE5E5E5), danger = Color(0xFFFF4B4B), dark = false,
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF131F24), tint = Color(0xFF1B2B33), tint2 = Color(0xFF203A47),
-    tx = Color(0xFFF1F7FB), sub = Color(0xFF8FA3AD), ac = Color(0xFF1CB0F6), acEdge = Color(0xFF1899D6),
+    bg = Color(0xFF131F24), tint = Color(0xFF1B2B33), tint2 = Color(0xFF2B4A1C),
+    tx = Color(0xFFF1F7FB), sub = Color(0xFF8FA3AD), ac = Color(0xFF58CC02), acEdge = Color(0xFF58A700),
     line = Color(0xFF37464F), danger = Color(0xFFFF6B6B), dark = true,
 )
 

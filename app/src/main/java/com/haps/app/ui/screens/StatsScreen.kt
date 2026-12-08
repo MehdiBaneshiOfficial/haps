@@ -42,7 +42,8 @@ import com.haps.app.ui.UiState
 import com.haps.app.ui.components.ClayIconButton
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.color
-import com.haps.app.ui.components.emoji
+import com.haps.app.ui.components.HapsIcon
+import com.haps.app.ui.components.iconKind
 import com.haps.app.ui.components.label
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.PersianDate
@@ -77,10 +78,10 @@ fun StatsScreen(vm: MainViewModel) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (cat != null) ClayIconButton(Icons.Filled.ArrowForward, "برگشت", { selected = null })
-            Text(
-                if (cat == null) "آمار و بینش" else "${cat.emoji()} ${cat.label()}",
-                Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = c.tx,
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (cat != null) HapsIcon(cat.iconKind(), cat.color(), iconSize = 30.dp)
+                Text(if (cat == null) "آمار و بینش" else cat.label(), style = MaterialTheme.typography.headlineMedium, color = c.tx)
+            }
         }
         Row(Modifier.fillMaxWidth().clay(16.dp, 4.dp).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("۷ روز اخیر" to 7, "۳۰ روز اخیر" to 30).forEach { (label, n) ->
@@ -137,7 +138,8 @@ private fun Overview(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${cat.emoji()} ${cat.label()}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.tx)
+                HapsIcon(cat.iconKind(), cat.color(), iconSize = 22.dp)
+                Text(" " + cat.label(), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.tx)
                 Text("میانگین ${hm(s.avgPerDay)} در روز", style = MaterialTheme.typography.labelMedium, color = c.sub)
             }
             Bars(d, cat, Modifier.fillMaxWidth().height(36.dp), null) {}

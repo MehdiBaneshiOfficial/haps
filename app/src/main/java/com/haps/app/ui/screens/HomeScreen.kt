@@ -17,12 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,13 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.Upcoming
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.UiState
+import com.haps.app.ui.components.HapsIcon
+import com.haps.app.ui.components.HapsIconKind
 import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
@@ -98,10 +93,10 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         val s = timer
         val next = day?.let { Upcoming.pick(it.activities, nowMin, 1).firstOrNull() }
         if (s != null) {
-            WideCard(Icons.Filled.PlayArrow, "تایمر در حال اجراست", s.title, "باز کن") { onOpenTimer() }
+            WideCard(HapsIconKind.TIMER, "تایمر در حال اجراست", s.title, "باز کن") { onOpenTimer() }
         } else if (next != null) {
             WideCard(
-                Icons.Filled.PlayArrow, "کار بعدی",
+                HapsIconKind.TIMER, "کار بعدی",
                 "${next.title} · ${formatMinutes(next.startMinute)}", "شروع",
             ) {
                 vm.startTimer(next.id, next.title, next.category, (next.endMinute - next.startMinute).coerceAtLeast(1))
@@ -111,20 +106,20 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
 
         Text("خدمات هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ServiceTile(Modifier.weight(1f), Icons.Filled.DateRange, "برنامه‌ریز روزانه", "خط زمان ۲۴ ساعته", true) { onOpenPlanner(0) }
-            ServiceTile(Modifier.weight(1f), Icons.Filled.DateRange, "تقویم ماه و سال", "نمای کلی پیشرفت", true) { onOpenPlanner(1) }
+            ServiceTile(Modifier.weight(1f), HapsIconKind.PLAN, "برنامه‌ریز روزانه", "خط زمان ۲۴ ساعته", true) { onOpenPlanner(0) }
+            ServiceTile(Modifier.weight(1f), HapsIconKind.PLAN, "تقویم ماه و سال", "نمای کلی پیشرفت", true) { onOpenPlanner(1) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ServiceTile(Modifier.weight(1f), Icons.Filled.PlayArrow, "تایمر تمرکز", "از روی هر کار شروع کن", true) { onOpenPlanner(0) }
-            ServiceTile(Modifier.weight(1f), Icons.Filled.Face, "مربی هوشمند", "آفلاین و شخصی · به‌زودی", false) {}
+            ServiceTile(Modifier.weight(1f), HapsIconKind.TIMER, "تایمر تمرکز", "از روی هر کار شروع کن", true) { onOpenPlanner(0) }
+            ServiceTile(Modifier.weight(1f), HapsIconKind.COACH, "مربی هوشمند", "آفلاین و شخصی · به‌زودی", false) {}
         }
-        ServiceTile(Modifier.fillMaxWidth(), Icons.Filled.Star, "آمار و بینش", "ببین وقتت کجا می‌رود", true) { onOpenStats() }
+        ServiceTile(Modifier.fillMaxWidth(), HapsIconKind.STATS, "آمار و بینش", "ببین وقتت کجا می‌رود", true) { onOpenStats() }
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun WideCard(icon: ImageVector, label: String, title: String, action: String, onClick: () -> Unit) {
+private fun WideCard(icon: HapsIconKind, label: String, title: String, action: String, onClick: () -> Unit) {
     val c = Clay.c
     Row(
         Modifier.fillMaxWidth().clay(20.dp, 5.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
@@ -144,7 +139,7 @@ private fun WideCard(icon: ImageVector, label: String, title: String, action: St
 }
 
 @Composable
-private fun ServiceTile(modifier: Modifier, icon: ImageVector, title: String, sub: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ServiceTile(modifier: Modifier, icon: HapsIconKind, title: String, sub: String, enabled: Boolean, onClick: () -> Unit) {
     val c = Clay.c
     Column(
         modifier.alpha(if (enabled) 1f else 0.6f).clay(20.dp, 5.dp).clip(RoundedCornerShape(20.dp))
@@ -160,9 +155,9 @@ private fun ServiceTile(modifier: Modifier, icon: ImageVector, title: String, su
 }
 
 @Composable
-private fun IconBubble(icon: ImageVector, on: Boolean) {
+private fun IconBubble(icon: HapsIconKind, on: Boolean) {
     val c = Clay.c
     Box(Modifier.size(42.dp).background(if (on) c.tint2 else c.tint, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = if (on) c.ac else c.sub, modifier = Modifier.size(22.dp))
+        HapsIcon(icon, if (on) c.ac else c.sub, iconSize = 22.dp)
     }
 }
