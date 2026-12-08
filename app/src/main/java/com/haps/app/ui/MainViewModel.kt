@@ -119,6 +119,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { repo.observeEntriesForDay(it) }
         .stateIn(viewModelScope, share, emptyList())
 
+    /** Real time logged today — feeds the study-hours hero on Home. */
+    val todayEntries: StateFlow<List<TimeEntryEntity>> = today
+        .flatMapLatest { repo.observeEntriesForDay(it) }
+        .stateIn(viewModelScope, share, emptyList())
+
     val historyEntries: StateFlow<List<TimeEntryEntity>> = historyDate
         .flatMapLatest { repo.observeEntriesForDay(it) }
         .stateIn(viewModelScope, share, emptyList())
