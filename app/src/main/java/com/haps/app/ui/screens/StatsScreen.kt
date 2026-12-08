@@ -87,7 +87,7 @@ fun StatsScreen(vm: MainViewModel) {
             listOf("۷ روز اخیر" to 7, "۳۰ روز اخیر" to 30).forEach { (label, n) ->
                 val on = days == n
                 Text(
-                    label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = if (on) c.onAc else c.sub,
+                    label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.sub,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) c.ac else Color.Transparent)
                         .clickable { vm.reportDays.value = n }.padding(vertical = 8.dp),
                 )

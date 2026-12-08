@@ -49,37 +49,34 @@ private val HapsTypography = Typography(
 )
 
 /**
- * Haps design tokens — gold leads, red signs.
- * Charcoal canvas (not pure black), warm cream ink, antique GOLD as the dominant colour (actions, progress, selection),
- * and Phoenix RED used sparingly as the brand signature (now-line, stop / finish, progress fill on gold, the logo).
- * Surfaces are flat with a 1dp hairline. (Class and field names kept so screens need no changes.)
+ * Haps design tokens — "chunky" Duolingo-style surfaces: flat fills, a 2dp outline and a solid bottom lip.
+ * Colour ratio is white > blue > black: white canvas and cards, blue only for action / progress / selection,
+ * near-black ink for text. (Class and field names kept from the old clay theme so screens need no changes.)
  */
 @Immutable
 class ClayPalette(
-    val bg: Color,      // screen canvas
-    val tint: Color,    // card surface / sunken fields / tracks
+    val bg: Color,      // screen canvas (white in light)
+    val tint: Color,    // sunken fields, tracks, soft fills (pale blue)
     val tint2: Color,   // stronger soft fill (selected container)
-    val tx: Color,      // ink
+    val tx: Color,      // ink (near-black navy)
     val sub: Color,     // secondary text
-    val ac: Color,      // dominant colour: antique gold
-    val acEdge: Color,  // deeper gold for edges and gradients
-    val line: Color,    // hairlines
-    val danger: Color, // errors, delete
-    val brand: Color,   // Phoenix red — the signature, used sparingly
-    val onAc: Color,    // dark ink that sits on gold
+    val ac: Color,      // the one brand colour (Duolingo green)
+    val acEdge: Color,  // darker blue for the bottom lip of accent buttons
+    val line: Color,    // card outline + bottom lip of neutral surfaces
+    val danger: Color,
     val dark: Boolean,
 )
 
 val LightClay = ClayPalette(
-    bg = Color(0xFFFBF7EE), tint = Color(0xFFF3ECDA), tint2 = Color(0xFFF1E2B8),
-    tx = Color(0xFF231F1A), sub = Color(0xFF7B7060), ac = Color(0xFFC9992E), acEdge = Color(0xFF9E741A),
-    line = Color(0xFFE5DAC2), danger = Color(0xFFC9382A), brand = Color(0xFFC9382A), onAc = Color(0xFF1F1709), dark = false,
+    bg = Color(0xFFFFFFFF), tint = Color(0xFFF3F8F4), tint2 = Color(0xFFDDF3E4),
+    tx = Color(0xFF10231A), sub = Color(0xFF5E7268), ac = Color(0xFF1E8E47), acEdge = Color(0xFF156B34),
+    line = Color(0xFFDDE8E0), danger = Color(0xFFFF4B4B), dark = false,
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF1B1A18), tint = Color(0xFF252320), tint2 = Color(0xFF322D25),
-    tx = Color(0xFFF3EDE1), sub = Color(0xFFA79F92), ac = Color(0xFFE3B54E), acEdge = Color(0xFFB98A2B),
-    line = Color(0xFF38342E), danger = Color(0xFFE0503C), brand = Color(0xFFD8402F), onAc = Color(0xFF1F1709), dark = true,
+    bg = Color(0xFF0F1A14), tint = Color(0xFF172620), tint2 = Color(0xFF1F3A2B),
+    tx = Color(0xFFEEF7F1), sub = Color(0xFF8FA89A), ac = Color(0xFF34C26A), acEdge = Color(0xFF1E8E47),
+    line = Color(0xFF2A3D33), danger = Color(0xFFFF6B6B), dark = true,
 )
 
 val LocalClay = staticCompositionLocalOf { LightClay }
@@ -98,12 +95,12 @@ private val HapsShapes = Shapes(
 
 private fun scheme(p: ClayPalette) =
     if (p.dark) darkColorScheme(
-        primary = p.ac, onPrimary = p.onAc, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
+        primary = p.ac, onPrimary = Color.White, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
         background = p.bg, onBackground = p.tx, surface = p.bg, onSurface = p.tx,
         surfaceVariant = p.tint, onSurfaceVariant = p.sub, outline = p.sub, outlineVariant = p.tint,
         error = p.danger, onError = Color.White,
     ) else lightColorScheme(
-        primary = p.ac, onPrimary = p.onAc, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
+        primary = p.ac, onPrimary = Color.White, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
         background = p.bg, onBackground = p.tx, surface = p.bg, onSurface = p.tx,
         surfaceVariant = p.tint, onSurfaceVariant = p.sub, outline = p.sub, outlineVariant = p.tint,
         error = p.danger, onError = Color.White,

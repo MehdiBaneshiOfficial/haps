@@ -179,8 +179,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, share, UiState.Loading)
 
     val themeMode: StateFlow<ThemeMode> = repo.observePreference(PREF_THEME)
-        .map { v -> ThemeMode.entries.firstOrNull { it.name == v } ?: ThemeMode.DARK }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
+        .map { v -> ThemeMode.entries.firstOrNull { it.name == v } ?: ThemeMode.SYSTEM }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
 
     fun setTheme(mode: ThemeMode) = launch { repo.setPreference(PREF_THEME, mode.name) }
 

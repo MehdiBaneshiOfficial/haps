@@ -262,7 +262,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                     Modifier.weight(if (isNew) 1f else 2f).height(48.dp).clip(RoundedCornerShape(16.dp))
                         .background(c.ac).clickable(onClick = ::save),
                     contentAlignment = Alignment.Center,
-                ) { Text("ذخیره", style = MaterialTheme.typography.titleSmall, color = c.onAc) }
+                ) { Text("ذخیره", style = MaterialTheme.typography.titleSmall, color = Color.White) }
             }
         }
     }
@@ -316,7 +316,7 @@ private fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onCli
         modifier.height(40.dp).then(if (on) Modifier.clayAccent(14.dp, 3.dp) else Modifier.clay(14.dp, 3.dp)).clip(shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) c.onAc else c.tx, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx, maxLines = 1)
     }
 }
 
