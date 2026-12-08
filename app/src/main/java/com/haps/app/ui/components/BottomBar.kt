@@ -43,8 +43,8 @@ fun HapsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
                     Box(
                         Modifier.height(32.dp).fillMaxWidth(0.4f).clip(RoundedCornerShape(16.dp)).background(if (on) c.tint2 else c.bg),
                         contentAlignment = Alignment.Center,
-                    ) { HapsIcon(icon, if (on) c.ac else c.sub, iconSize = 24.dp) }
-                    if (on) Text(label, style = MaterialTheme.typography.labelSmall, color = c.ac)
+                    ) { HapsIcon(icon, if (on) c.gold else c.sub, iconSize = 24.dp) }
+                    if (on) Text(label, style = MaterialTheme.typography.labelSmall, color = c.gold)
                 }
             }
         }

@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
+import com.haps.app.ui.theme.OnGold
 import com.haps.app.util.LocalSettings
 import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
@@ -150,7 +152,7 @@ private fun StudyHero(
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-            .background(c.ac)
+            .background(Brush.verticalGradient(listOf(c.acEdge, c.ac)))
             .drawBehind {
                 drawCircle(Color.White.copy(alpha = 0.10f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
                 drawCircle(Color.White.copy(alpha = 0.07f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
@@ -170,7 +172,7 @@ private fun StudyHero(
             )
             Text("ساعت : دقیقه", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
         }
-        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
+        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF1CF), lineHeight = 80.sp)
         Spacer(Modifier.height(6.dp))
 
         // Daily goal bar — tap to change the goal (2 → 3 → 4 → 5 → 6 hours).
@@ -180,19 +182,19 @@ private fun StudyHero(
                 Text("${(frac * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
             Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(c.gold))
             }
         }
         Spacer(Modifier.height(12.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Color.White).clickable(onClick = onStart),
+                Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(c.gold).clickable(onClick = onStart),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (runningTitle != null) "ادامه‌ی مطالعه" else if (nextTitle != null) "شروع: $nextTitle" else "شروع مطالعه",
-                    style = MaterialTheme.typography.titleMedium, color = c.ac, maxLines = 1,
+                    style = MaterialTheme.typography.titleMedium, color = OnGold, maxLines = 1,
                 )
             }
             if (runningTitle != null) {

@@ -49,35 +49,39 @@ private val HapsTypography = Typography(
 )
 
 /**
- * Haps design tokens — "chunky" Duolingo-style surfaces: flat fills, a 2dp outline and a solid bottom lip.
- * Colour ratio is white > blue > black: white canvas and cards, blue only for action / progress / selection,
- * near-black ink for text. (Class and field names kept from the old clay theme so screens need no changes.)
+ * Haps design tokens — the Phoenix palette: matte warm black canvas, cream ink, fiery red-orange for action / progress,
+ * and luxe gold for highlights (primary hero button, goal bar, active tab). Flat fills, a 2dp outline and a solid bottom lip.
+ * (Class and field names kept from the old clay theme so screens need no changes.)
  */
 @Immutable
 class ClayPalette(
-    val bg: Color,      // screen canvas (white in light)
-    val tint: Color,    // sunken fields, tracks, soft fills (pale blue)
+    val bg: Color,      // screen canvas (matte black in dark)
+    val tint: Color,    // sunken fields, tracks, soft fills
     val tint2: Color,   // stronger soft fill (selected container)
-    val tx: Color,      // ink (near-black navy)
+    val tx: Color,      // ink (warm cream in dark)
     val sub: Color,     // secondary text
-    val ac: Color,      // the one brand colour (Duolingo green)
-    val acEdge: Color,  // darker blue for the bottom lip of accent buttons
+    val ac: Color,      // brand colour: fiery red-orange
+    val acEdge: Color,  // deep ember red for the bottom lip of accent buttons
     val line: Color,    // card outline + bottom lip of neutral surfaces
     val danger: Color,
+    val gold: Color,    // luxe golden yellow highlight
     val dark: Boolean,
 )
 
 val LightClay = ClayPalette(
-    bg = Color(0xFFFFFFFF), tint = Color(0xFFF3F8F4), tint2 = Color(0xFFDDF3E4),
-    tx = Color(0xFF10231A), sub = Color(0xFF5E7268), ac = Color(0xFF1E8E47), acEdge = Color(0xFF156B34),
-    line = Color(0xFFDDE8E0), danger = Color(0xFFFF4B4B), dark = false,
+    bg = Color(0xFFFFFAF0), tint = Color(0xFFFBF1E1), tint2 = Color(0xFFFFE4C2),
+    tx = Color(0xFF2A1810), sub = Color(0xFF8A7261), ac = Color(0xFFE5401A), acEdge = Color(0xFFA8260C),
+    line = Color(0xFFF0E2CC), danger = Color(0xFFD92D20), gold = Color(0xFFF2A900), dark = false,
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF0F1A14), tint = Color(0xFF172620), tint2 = Color(0xFF1F3A2B),
-    tx = Color(0xFFEEF7F1), sub = Color(0xFF8FA89A), ac = Color(0xFF34C26A), acEdge = Color(0xFF1E8E47),
-    line = Color(0xFF2A3D33), danger = Color(0xFFFF6B6B), dark = true,
+    bg = Color(0xFF0E0D0C), tint = Color(0xFF181513), tint2 = Color(0xFF2B1F18),
+    tx = Color(0xFFFBF0DA), sub = Color(0xFFA89888), ac = Color(0xFFF04A1F), acEdge = Color(0xFFA8260C),
+    line = Color(0xFF2A2420), danger = Color(0xFFFF5A4D), gold = Color(0xFFFFC83D), dark = true,
 )
+
+/** Dark ink used on top of gold surfaces. */
+val OnGold = Color(0xFF2A1810)
 
 val LocalClay = staticCompositionLocalOf { LightClay }
 

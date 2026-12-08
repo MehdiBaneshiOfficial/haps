@@ -3,30 +3,30 @@ package com.haps.app.ui.components
 import androidx.compose.ui.graphics.Color
 import com.haps.app.data.ActivityCategory
 
-/** Saturated colour of a category (thin "real time" bars, ring accents). Blue family leads; green / amber are the only off-palette accents. */
+/** Saturated colour of a category (thin "real time" bars, block lips). Warm Phoenix family; teal and indigo are the cool accents. */
 fun ActivityCategory.color(): Color = when (this) {
-    ActivityCategory.STUDY -> Color(0xFF1CB0F6)
-    ActivityCategory.WORK -> Color(0xFF4F5BFF)
-    ActivityCategory.EXERCISE -> Color(0xFF1E8E47)
-    ActivityCategory.SLEEP -> Color(0xFF5B6B8C)
-    ActivityCategory.REST -> Color(0xFF06B6D4)
-    ActivityCategory.PERSONAL -> Color(0xFFFFB020)
-    ActivityCategory.OTHER -> Color(0xFF8B94A8)
+    ActivityCategory.STUDY -> Color(0xFFFFB020)
+    ActivityCategory.WORK -> Color(0xFFF04A1F)
+    ActivityCategory.EXERCISE -> Color(0xFF3FB68B)
+    ActivityCategory.SLEEP -> Color(0xFF6B7AA8)
+    ActivityCategory.REST -> Color(0xFF2BB5C0)
+    ActivityCategory.PERSONAL -> Color(0xFFE0457B)
+    ActivityCategory.OTHER -> Color(0xFF9A8F86)
 }
 
 /** Light block colours shown on the timeline; dark ink sits on them in both themes. */
 fun ActivityCategory.pastel(): Color = when (this) {
-    ActivityCategory.STUDY -> Color(0xFFA5D3FF)
-    ActivityCategory.WORK -> Color(0xFFBCC5FF)
-    ActivityCategory.REST -> Color(0xFFC3EEF8)
-    ActivityCategory.SLEEP -> Color(0xFFCBD4E8)
-    ActivityCategory.EXERCISE -> Color(0xFFB4EFC8)
-    ActivityCategory.PERSONAL -> Color(0xFFFFE08A)
-    ActivityCategory.OTHER -> Color(0xFFE3E9F3)
+    ActivityCategory.STUDY -> Color(0xFFFFDF8A)
+    ActivityCategory.WORK -> Color(0xFFFFC2A8)
+    ActivityCategory.REST -> Color(0xFFBDEBEF)
+    ActivityCategory.SLEEP -> Color(0xFFCDD3EA)
+    ActivityCategory.EXERCISE -> Color(0xFFBDEBCB)
+    ActivityCategory.PERSONAL -> Color(0xFFFFC6D9)
+    ActivityCategory.OTHER -> Color(0xFFE8E0D8)
 }
 
 /** Text colour used on top of a block colour. */
-val OnPastel = Color(0xFF0B1426)
+val OnPastel = Color(0xFF241510)
 
 fun ActivityCategory.label(): String = when (this) {
     ActivityCategory.STUDY -> "مطالعه"; ActivityCategory.WORK -> "کار"; ActivityCategory.EXERCISE -> "ورزش"
