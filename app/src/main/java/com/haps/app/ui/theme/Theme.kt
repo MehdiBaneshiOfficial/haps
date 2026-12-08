@@ -68,15 +68,15 @@ class ClayPalette(
 )
 
 val LightClay = ClayPalette(
-    bg = Color(0xFFFFFFFF), tint = Color(0xFFF1F6FF), tint2 = Color(0xFFDDEBFF),
-    tx = Color(0xFF0B1426), sub = Color(0xFF6B7890), ac = Color(0xFF1F8BFF), acEdge = Color(0xFF1668D1),
-    line = Color(0xFFE1E8F3), danger = Color(0xFFFF4B4B), dark = false,
+    bg = Color(0xFFFFFFFF), tint = Color(0xFFF7F7F7), tint2 = Color(0xFFDDF4FF),
+    tx = Color(0xFF3C3C3C), sub = Color(0xFF777777), ac = Color(0xFF1CB0F6), acEdge = Color(0xFF1899D6),
+    line = Color(0xFFE5E5E5), danger = Color(0xFFFF4B4B), dark = false,
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF0A1020), tint = Color(0xFF131C33), tint2 = Color(0xFF1B2A4D),
-    tx = Color(0xFFF2F6FF), sub = Color(0xFF8FA0BF), ac = Color(0xFF3D9BFF), acEdge = Color(0xFF1B6FD6),
-    line = Color(0xFF223052), danger = Color(0xFFFF6B6B), dark = true,
+    bg = Color(0xFF131F24), tint = Color(0xFF1B2B33), tint2 = Color(0xFF203A47),
+    tx = Color(0xFFF1F7FB), sub = Color(0xFF8FA3AD), ac = Color(0xFF1CB0F6), acEdge = Color(0xFF1899D6),
+    line = Color(0xFF37464F), danger = Color(0xFFFF6B6B), dark = true,
 )
 
 val LocalClay = staticCompositionLocalOf { LightClay }

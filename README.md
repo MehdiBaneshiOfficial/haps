@@ -18,6 +18,9 @@ Daily progress = completed ÷ total activities (skipped stay in the total; empty
 - Room migration `1 -> 2` keeps all existing data.
 
 ## UI (v0.4 — Home + planner tabs; planner below is unchanged)
+Bottom bar (v0.10, floating pill with shadow): Duolingo-style emoji icons + labels, active tab in blue-outlined box.
+Stats (v0.9): category overview + per-category report (totals, daily bars, tap a day for exact spans, sleep bedtime/wake averages); editor has labelled category picker.
+Palette (v0.8): Duolingo-exact — Macaw blue 1CB0F6 / edge 1899D6, neutrals E5E5E5 / F7F7F7 / 3C3C3C, Feather green 58CC02 for done.
 Stats tab (v0.7): day/week, planned vs done vs real time per category.
 Timeline blocks (v0.6): chunky Duolingo-style (pastel face + category-colour lip), green done check.
 Planner header (v0.5): title + prev/next, day|month|year segmented control, week strip on the day view.

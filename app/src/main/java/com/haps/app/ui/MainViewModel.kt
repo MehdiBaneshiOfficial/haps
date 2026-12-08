@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -144,6 +145,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 repo.observeRange(from, to)
                     .map<RangeData, UiState<RangeData>> { UiState.Success(it) }
                     .onStart { emit(UiState.Loading) }
+                    .catch { emit(UiState.Error(it.message ?: "خطای نامشخص")) }
+            }.stateIn(viewModelScope, share, UiState.Loading)
+
+    /** Report window in days ending today (7 or 30) and the data behind the stats screen. */
+    val reportDays = MutableStateFlow(30)
+    val report: StateFlow<UiState<RangeData>> =
+        combine(today, reportDays) { t, d -> t to d }
+            .flatMapLatest { (t, d) ->
+                val from = t.minusDays(d - 1L)
+                flow<UiState<RangeData>> {
+                    repo.materialize(from, t)
+                    emitAll(repo.observeRange(from, t).map { UiState.Success(it) })
+                }.onStart { emit(UiState.Loading) }
                     .catch { emit(UiState.Error(it.message ?: "خطای نامشخص")) }
             }.stateIn(viewModelScope, share, UiState.Loading)
 

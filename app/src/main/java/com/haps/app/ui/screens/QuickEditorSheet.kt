@@ -196,10 +196,8 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 },
             )
 
-            // Colour
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                ActivityCategory.entries.forEach { cat -> Swatch(cat.pastel(), category == cat, { category = cat }) }
-            }
+            // What is this block? (study / sleep / exercise …)
+            com.haps.app.ui.components.CategoryPicker(category) { category = it }
 
             // From / to
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

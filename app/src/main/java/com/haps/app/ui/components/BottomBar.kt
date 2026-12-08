@@ -1,57 +1,53 @@
 package com.haps.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.haps.app.ui.theme.Clay
 
-/** Tabs: Home · Planner · Stats. Add more entries here as services arrive. */
+private val TABS = listOf("🏠" to "خانه", "🗓️" to "برنامه", "📊" to "آمار")
+
+/** Duolingo-style bottom bar: big colourful icon + small label; the active tab sits in a blue-outlined pale-blue box. */
 @Composable
 fun HapsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val c = Clay.c
-    Column(Modifier.fillMaxWidth().background(c.bg)) {
-        HorizontalDivider(thickness = 2.dp, color = c.line)
+    val bar = RoundedCornerShape(26.dp)
+    Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().shadow(10.dp, bar, ambientColor = c.ac, spotColor = c.ac)
+                .background(c.bg, bar).border(2.dp, c.line, bar).padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Tab(Icons.Filled.Home, "خانه", selected == 0, Modifier.weight(1f)) { onSelect(0) }
-            Tab(Icons.Filled.DateRange, "برنامه", selected == 1, Modifier.weight(1f)) { onSelect(1) }
-            Tab(Icons.Filled.Star, "آمار", selected == 2, Modifier.weight(1f)) { onSelect(2) }
+            TABS.forEachIndexed { i, (icon, label) ->
+                val on = i == selected
+                Column(
+                    Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(20.dp))
+                        .then(if (on) Modifier.background(c.tint2).border(2.dp, c.ac, RoundedCornerShape(20.dp)) else Modifier)
+                        .clickable { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(icon, fontSize = 26.sp, modifier = Modifier.alpha(if (on) 1f else 0.6f))
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) c.ac else c.sub)
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun Tab(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val c = Clay.c
-    Row(
-        modifier.clip(RoundedCornerShape(16.dp))
-            .background(if (on) c.tint2 else c.bg).clickable(onClick = onClick).padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, label, tint = if (on) c.ac else c.sub, modifier = Modifier.size(22.dp))
-        Text("  $label", style = MaterialTheme.typography.labelLarge, color = if (on) c.ac else c.sub)
     }
 }
