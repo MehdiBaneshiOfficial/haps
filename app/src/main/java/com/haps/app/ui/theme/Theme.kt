@@ -48,31 +48,35 @@ private val HapsTypography = Typography(
     labelSmall = style(11, FontWeight.Medium, 16),
 )
 
-/** One flat, soft "clay" palette (same family as Diban): a single background, soft light/dark shadows, one accent. */
+/**
+ * Haps design tokens — "chunky" Duolingo-style surfaces: flat fills, a 2dp outline and a solid bottom lip.
+ * Colour ratio is white > blue > black: white canvas and cards, blue only for action / progress / selection,
+ * near-black ink for text. (Class and field names kept from the old clay theme so screens need no changes.)
+ */
 @Immutable
 class ClayPalette(
-    val bg: Color,
-    val tint: Color,
-    val tint2: Color,
-    val tx: Color,
-    val sub: Color,
-    val ac: Color,
-    val hi: Color,
-    val sh: Color,
+    val bg: Color,      // screen canvas (white in light)
+    val tint: Color,    // sunken fields, tracks, soft fills (pale blue)
+    val tint2: Color,   // stronger soft fill (selected container)
+    val tx: Color,      // ink (near-black navy)
+    val sub: Color,     // secondary text
+    val ac: Color,      // the one brand blue
+    val acEdge: Color,  // darker blue for the bottom lip of accent buttons
+    val line: Color,    // card outline + bottom lip of neutral surfaces
     val danger: Color,
     val dark: Boolean,
 )
 
 val LightClay = ClayPalette(
-    bg = Color(0xFFE8E3F1), tint = Color(0xFFDCD4EE), tint2 = Color(0xFFCDC2EE),
-    tx = Color(0xFF4B4566), sub = Color(0xFF8D86A8), ac = Color(0xFF8B7BE8),
-    hi = Color(0xF2FFFFFF), sh = Color(0x619686BE), danger = Color(0xFFEF7F8E), dark = false,
+    bg = Color(0xFFFFFFFF), tint = Color(0xFFF1F6FF), tint2 = Color(0xFFDDEBFF),
+    tx = Color(0xFF0B1426), sub = Color(0xFF6B7890), ac = Color(0xFF1F8BFF), acEdge = Color(0xFF1668D1),
+    line = Color(0xFFE1E8F3), danger = Color(0xFFFF4B4B), dark = false,
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF26243A), tint = Color(0xFF38365A), tint2 = Color(0xFF4B4875),
-    tx = Color(0xFFE7E3F7), sub = Color(0xFF9B96BB), ac = Color(0xFF9A8CF2),
-    hi = Color(0x0EFFFFFF), sh = Color(0x99080616), danger = Color(0xFFEF7F8E), dark = true,
+    bg = Color(0xFF0A1020), tint = Color(0xFF131C33), tint2 = Color(0xFF1B2A4D),
+    tx = Color(0xFFF2F6FF), sub = Color(0xFF8FA0BF), ac = Color(0xFF3D9BFF), acEdge = Color(0xFF1B6FD6),
+    line = Color(0xFF223052), danger = Color(0xFFFF6B6B), dark = true,
 )
 
 val LocalClay = staticCompositionLocalOf { LightClay }
@@ -83,10 +87,10 @@ object Clay {
 }
 
 private val HapsShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 private fun scheme(p: ClayPalette) =

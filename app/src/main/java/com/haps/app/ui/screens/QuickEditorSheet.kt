@@ -58,6 +58,7 @@ import com.haps.app.domain.Weekdays
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.components.Swatch
 import com.haps.app.ui.components.clay
+import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.components.inset
 import com.haps.app.ui.components.pastel
 import com.haps.app.ui.theme.Clay
@@ -314,7 +315,7 @@ private fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onCli
     val c = Clay.c
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier.height(40.dp).then(if (on) Modifier.background(c.ac, shape) else Modifier.clay(14.dp, 3.dp)).clip(shape).clickable(onClick = onClick),
+        modifier.height(40.dp).then(if (on) Modifier.clayAccent(14.dp, 3.dp) else Modifier.clay(14.dp, 3.dp)).clip(shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx, maxLines = 1)

@@ -3,27 +3,27 @@ package com.haps.app.ui.components
 import androidx.compose.ui.graphics.Color
 import com.haps.app.data.ActivityCategory
 
-/** Saturated colour of a category (thin "real time" bars, ring accents). */
+/** Saturated colour of a category (thin "real time" bars, ring accents). Blue family leads; green / amber are the only off-palette accents. */
 fun ActivityCategory.color(): Color = when (this) {
-    ActivityCategory.STUDY -> Color(0xFF3B82F6)
-    ActivityCategory.WORK -> Color(0xFF7C5CFF)
-    ActivityCategory.EXERCISE -> Color(0xFF22A55B)
-    ActivityCategory.SLEEP -> Color(0xFFC2457A)
-    ActivityCategory.REST -> Color(0xFF0EA5C6)
-    ActivityCategory.PERSONAL -> Color(0xFFF08A24)
+    ActivityCategory.STUDY -> Color(0xFF1F8BFF)
+    ActivityCategory.WORK -> Color(0xFF4F5BFF)
+    ActivityCategory.EXERCISE -> Color(0xFF22C55E)
+    ActivityCategory.SLEEP -> Color(0xFF5B6B8C)
+    ActivityCategory.REST -> Color(0xFF06B6D4)
+    ActivityCategory.PERSONAL -> Color(0xFFFFB020)
     ActivityCategory.OTHER -> Color(0xFF8B94A8)
 }
 
-/** The soft pastel the UI actually shows (same palette family as Diban). Dark text sits on it in both themes. */
+/** Light block colours shown on the timeline; dark ink sits on them in both themes. */
 fun ActivityCategory.pastel(): Color = when (this) {
-    ActivityCategory.WORK -> Color(0xFFD9D0F7)
-    ActivityCategory.STUDY -> Color(0xFFC9E4F7)
-    ActivityCategory.EXERCISE -> Color(0xFFCDEBC9)
-    ActivityCategory.PERSONAL -> Color(0xFFFBE3A1)
-    ActivityCategory.SLEEP -> Color(0xFFF5C8DC)
-    ActivityCategory.REST -> Color(0xFFC8EDE6)
-    ActivityCategory.OTHER -> Color(0xFFE0E0E6)
+    ActivityCategory.STUDY -> Color(0xFFA5D3FF)
+    ActivityCategory.WORK -> Color(0xFFBCC5FF)
+    ActivityCategory.REST -> Color(0xFFC3EEF8)
+    ActivityCategory.SLEEP -> Color(0xFFCBD4E8)
+    ActivityCategory.EXERCISE -> Color(0xFFB4EFC8)
+    ActivityCategory.PERSONAL -> Color(0xFFFFE08A)
+    ActivityCategory.OTHER -> Color(0xFFE3E9F3)
 }
 
-/** Text colour used on top of a pastel block. */
-val OnPastel = Color(0xFF3C3754)
+/** Text colour used on top of a block colour. */
+val OnPastel = Color(0xFF0B1426)

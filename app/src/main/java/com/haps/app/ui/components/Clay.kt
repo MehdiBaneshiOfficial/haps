@@ -34,31 +34,41 @@ import com.haps.app.ui.theme.Clay
 import com.haps.app.ui.theme.LocalClay
 
 /**
- * Soft raised surface: the background colour plus a dark shadow bottom-right and a light one top-left.
- * Draw order matters: put it before clip/clickable so the shadow is not clipped away.
+ * Chunky card: flat fill, 2dp outline and a solid lip underneath (the Duolingo "3D flat" look).
+ * Name and signature are unchanged so every screen picks it up. [depth] sets the lip (clamped 2..4dp).
+ * Draw order matters: put it before clip/clickable so the lip is not clipped away.
  */
-fun Modifier.clay(radius: Dp = 20.dp, depth: Dp = 5.dp, fill: Color? = null): Modifier = composed {
+fun Modifier.clay(radius: Dp = 20.dp, depth: Dp = 5.dp, fill: Color? = null, lip: Color? = null): Modifier = composed {
     val p = LocalClay.current
-    val color = fill ?: p.bg
+    val face = fill ?: p.bg
+    val edge = lip ?: p.line
     drawBehind {
-        val r = radius.toPx()
-        val d = depth.toPx()
-        drawIntoCanvas { canvas ->
-            val paint = Paint()
-            val fp = paint.asFrameworkPaint()
-            fp.isAntiAlias = true
-            fp.color = color.toArgb()
-            fp.setShadowLayer(d * 1.9f, d, d, p.sh.toArgb())
-            canvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
-            fp.setShadowLayer(d * 1.7f, -d * 0.8f, -d * 0.8f, p.hi.toArgb())
-            canvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
-        }
+        val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
+        val lipPx = depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
+        val sw = 2.dp.toPx()
+        // lip
+        drawRoundRect(edge, Offset(0f, lipPx), size, r)
+        // face
+        drawRoundRect(face, Offset.Zero, size, r)
+        // outline
+        drawRoundRect(edge, Offset(sw / 2, sw / 2), androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw), r, style = Stroke(sw))
+    }
+}
+
+/** Primary action surface: brand blue face with a darker blue lip (buttons, selected chips). */
+fun Modifier.clayAccent(radius: Dp = 16.dp, depth: Dp = 4.dp): Modifier = composed {
+    val p = LocalClay.current
+    drawBehind {
+        val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
+        val lipPx = depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
+        drawRoundRect(p.acEdge, Offset(0f, lipPx), size, r)
+        drawRoundRect(p.ac, Offset.Zero, size, r)
     }
 }
 
 /** Soft sunken surface (text fields, chips that show a value). */
 fun Modifier.inset(radius: Dp = 16.dp): Modifier = composed {
-    background(Clay.c.tint.copy(alpha = if (Clay.c.dark) 0.55f else 0.75f), RoundedCornerShape(radius))
+    background(Clay.c.tint, RoundedCornerShape(radius))
 }
 
 @Composable
