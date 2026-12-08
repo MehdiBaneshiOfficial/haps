@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import com.haps.app.domain.TimerMath
 import com.haps.app.timer.TimerSession
 import com.haps.app.ui.theme.Clay
-import com.haps.app.ui.theme.OnGold
 import com.haps.app.util.fa
 import com.haps.app.util.formatDuration
 import kotlinx.coroutines.delay
@@ -71,71 +70,68 @@ fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone
     val remaining = TimerMath.remainingSeconds(s.plannedMinutes, elapsed)
     val over = remaining < 0
     val progress = TimerMath.progress(s.plannedMinutes, elapsed).coerceIn(0f, 1f)
-    val bg = if (over) Color(0xFFB8741A) else c.ac
-    val bgTop = if (over) Color(0xFF7A4A10) else c.acEdge
-    val onBg = Color.White
 
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(bgTop, bg)))
+        Modifier.fillMaxSize().background(c.bg)
             .drawBehind {
-                drawCircle(Color.White.copy(alpha = 0.09f), 170.dp.toPx(), Offset(size.width * 0.05f, size.height * 0.08f))
-                drawCircle(Color.White.copy(alpha = 0.07f), 130.dp.toPx(), Offset(size.width * 0.95f, size.height * 0.92f))
+                // A soft gold glow behind the number.
+                drawCircle(
+                    Brush.radialGradient(listOf(c.ac.copy(alpha = 0.20f), Color.Transparent), Offset(size.width / 2, size.height * 0.42f), size.width * 0.9f),
+                    size.width * 0.9f, Offset(size.width / 2, size.height * 0.42f),
+                )
             }
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Top: minimize + what you're working on.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = onClose),
+                Modifier.size(44.dp).clip(CircleShape).background(c.tint).clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Close, contentDescription = "کوچک کن", tint = onBg) }
+            ) { Icon(Icons.Filled.Close, contentDescription = "کوچک کن", tint = c.tx) }
             Text(
                 s.title, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1,
-                style = MaterialTheme.typography.titleLarge, color = onBg,
+                style = MaterialTheme.typography.titleLarge, color = c.tx,
             )
             Spacer(Modifier.size(44.dp))
         }
 
         Spacer(Modifier.weight(1f))
 
-        // Centre: the time, nothing else competes with it.
         Text(
             if (over) "از برنامه گذشته" else "باقی‌مانده",
-            style = MaterialTheme.typography.titleMedium, color = onBg.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.titleMedium, color = if (over) c.brand else c.sub,
         )
         Text(
-            TimerMath.formatClock(remaining), fontSize = 96.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF1CF),
+            TimerMath.formatClock(remaining), fontSize = 96.sp, fontWeight = FontWeight.Bold, color = c.ac,
             lineHeight = 104.sp, textAlign = TextAlign.Center,
         )
-        Text("${TimerMath.formatClock(elapsed)} گذشته", style = MaterialTheme.typography.titleSmall, color = onBg.copy(alpha = 0.85f))
+        Text("${TimerMath.formatClock(elapsed)} گذشته", style = MaterialTheme.typography.titleSmall, color = c.sub)
 
         Spacer(Modifier.height(28.dp))
 
-        // Wide progress bar with the planned length and percent at its ends.
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("برنامه: ${formatDuration(s.plannedMinutes)}", style = MaterialTheme.typography.labelLarge, color = onBg)
-                Text("${(progress * 100).roundToInt().fa()}٪", style = MaterialTheme.typography.labelLarge, color = onBg)
+                Text("برنامه: ${formatDuration(s.plannedMinutes)}", style = MaterialTheme.typography.labelLarge, color = c.tx)
+                Text("${(progress * 100).roundToInt().fa()}٪", style = MaterialTheme.typography.labelLarge, color = c.tx)
             }
-            Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(progress).height(14.dp).clip(CircleShape).background(c.gold))
+            Box(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(c.tint2)) {
+                Box(Modifier.fillMaxWidth(progress).height(12.dp).clip(CircleShape).background(if (over) c.brand else c.ac))
             }
         }
 
         Spacer(Modifier.weight(1f))
 
-        // Bottom: big, thumb-reachable actions.
         if (s.activityId != null) {
             Box(
-                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = onDone),
+                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).background(c.tint2).clickable(onClick = onDone),
                 contentAlignment = Alignment.Center,
-            ) { Text("پایان و علامت «انجام شد»", style = MaterialTheme.typography.titleSmall, color = onBg) }
+            ) { Text("پایان و علامت «انجام شد»", style = MaterialTheme.typography.titleSmall, color = c.ac) }
             Spacer(Modifier.height(10.dp))
         }
+        // Finishing is the one place the brand red signs the screen.
         Box(
-            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(24.dp)).background(c.gold).clickable(onClick = onStop),
+            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(22.dp)).background(c.brand).clickable(onClick = onStop),
             contentAlignment = Alignment.Center,
-        ) { Text("پایان و ثبت", style = MaterialTheme.typography.titleMedium, color = OnGold) }
+        ) { Text("پایان و ثبت", style = MaterialTheme.typography.titleMedium, color = Color.White) }
     }
 }

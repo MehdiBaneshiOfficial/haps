@@ -49,39 +49,38 @@ private val HapsTypography = Typography(
 )
 
 /**
- * Haps design tokens — the Phoenix palette: matte warm black canvas, cream ink, fiery red-orange for action / progress,
- * and luxe gold for highlights (primary hero button, goal bar, active tab). Flat fills, a 2dp outline and a solid bottom lip.
- * (Class and field names kept from the old clay theme so screens need no changes.)
+ * Haps design tokens — gold leads, red signs.
+ * Charcoal canvas (not pure black), warm cream ink, antique GOLD as the dominant colour (actions, progress, selection),
+ * and Phoenix RED used sparingly as the brand signature (now-line, stop / finish, progress fill on gold, the logo).
+ * Surfaces are flat with a 1dp hairline. (Class and field names kept so screens need no changes.)
  */
 @Immutable
 class ClayPalette(
-    val bg: Color,      // screen canvas (matte black in dark)
-    val tint: Color,    // sunken fields, tracks, soft fills
+    val bg: Color,      // screen canvas
+    val tint: Color,    // card surface / sunken fields / tracks
     val tint2: Color,   // stronger soft fill (selected container)
-    val tx: Color,      // ink (warm cream in dark)
+    val tx: Color,      // ink
     val sub: Color,     // secondary text
-    val ac: Color,      // brand colour: fiery red-orange
-    val acEdge: Color,  // deep ember red for the bottom lip of accent buttons
-    val line: Color,    // card outline + bottom lip of neutral surfaces
-    val danger: Color,
-    val gold: Color,    // luxe golden yellow highlight
+    val ac: Color,      // dominant colour: antique gold
+    val acEdge: Color,  // deeper gold for edges and gradients
+    val line: Color,    // hairlines
+    val danger: Color, // errors, delete
+    val brand: Color,   // Phoenix red — the signature, used sparingly
+    val onAc: Color,    // dark ink that sits on gold
     val dark: Boolean,
 )
 
 val LightClay = ClayPalette(
-    bg = Color(0xFFFFFAF0), tint = Color(0xFFFBF1E1), tint2 = Color(0xFFFFE4C2),
-    tx = Color(0xFF2A1810), sub = Color(0xFF8A7261), ac = Color(0xFFE5401A), acEdge = Color(0xFFA8260C),
-    line = Color(0xFFF0E2CC), danger = Color(0xFFD92D20), gold = Color(0xFFF2A900), dark = false,
+    bg = Color(0xFFFBF7EE), tint = Color(0xFFF3ECDA), tint2 = Color(0xFFF1E2B8),
+    tx = Color(0xFF231F1A), sub = Color(0xFF7B7060), ac = Color(0xFFC9992E), acEdge = Color(0xFF9E741A),
+    line = Color(0xFFE5DAC2), danger = Color(0xFFC9382A), brand = Color(0xFFC9382A), onAc = Color(0xFF1F1709), dark = false,
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF0E0D0C), tint = Color(0xFF181513), tint2 = Color(0xFF2B1F18),
-    tx = Color(0xFFFBF0DA), sub = Color(0xFFA89888), ac = Color(0xFFF04A1F), acEdge = Color(0xFFA8260C),
-    line = Color(0xFF2A2420), danger = Color(0xFFFF5A4D), gold = Color(0xFFFFC83D), dark = true,
+    bg = Color(0xFF1B1A18), tint = Color(0xFF252320), tint2 = Color(0xFF322D25),
+    tx = Color(0xFFF3EDE1), sub = Color(0xFFA79F92), ac = Color(0xFFE3B54E), acEdge = Color(0xFFB98A2B),
+    line = Color(0xFF38342E), danger = Color(0xFFE0503C), brand = Color(0xFFD8402F), onAc = Color(0xFF1F1709), dark = true,
 )
-
-/** Dark ink used on top of gold surfaces. */
-val OnGold = Color(0xFF2A1810)
 
 val LocalClay = staticCompositionLocalOf { LightClay }
 
@@ -99,12 +98,12 @@ private val HapsShapes = Shapes(
 
 private fun scheme(p: ClayPalette) =
     if (p.dark) darkColorScheme(
-        primary = p.ac, onPrimary = Color.White, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
+        primary = p.ac, onPrimary = p.onAc, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
         background = p.bg, onBackground = p.tx, surface = p.bg, onSurface = p.tx,
         surfaceVariant = p.tint, onSurfaceVariant = p.sub, outline = p.sub, outlineVariant = p.tint,
         error = p.danger, onError = Color.White,
     ) else lightColorScheme(
-        primary = p.ac, onPrimary = Color.White, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
+        primary = p.ac, onPrimary = p.onAc, primaryContainer = p.tint2, onPrimaryContainer = p.tx,
         background = p.bg, onBackground = p.tx, surface = p.bg, onSurface = p.tx,
         surfaceVariant = p.tint, onSurfaceVariant = p.sub, outline = p.sub, outlineVariant = p.tint,
         error = p.danger, onError = Color.White,

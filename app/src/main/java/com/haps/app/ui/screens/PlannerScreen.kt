@@ -131,7 +131,7 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
                 val on = level == i
                 Text(
                     label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-                    color = if (on) Color.White else c.sub,
+                    color = if (on) c.onAc else c.sub,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (on) c.ac else Color.Transparent)
                         .clickable { vm.level.value = i }.padding(vertical = 8.dp),
@@ -149,8 +149,8 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
                             .clickable { vm.selectedDate.value = d }.padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(persianDayInitial(d.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (on) Color.White else c.sub)
-                        Text(PersianDate.dayNumber(d).toPersianDigits(), style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx)
+                        Text(persianDayInitial(d.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (on) c.onAc else c.sub)
+                        Text(PersianDate.dayNumber(d).toPersianDigits(), style = MaterialTheme.typography.labelLarge, color = if (on) c.onAc else c.tx)
                     }
                 }
             }
@@ -175,7 +175,7 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
             }
             if (!inView) {
                 Text(
-                    "برگرد به امروز", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    "برگرد به امروز", color = Clay.c.onAc, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(22.dp)).background(c.ac).clickable { vm.selectedDate.value = today }
                         .padding(horizontal = 22.dp, vertical = 12.dp),

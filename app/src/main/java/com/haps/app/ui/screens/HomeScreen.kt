@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +50,6 @@ import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
-import com.haps.app.ui.theme.OnGold
 import com.haps.app.util.LocalSettings
 import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
@@ -122,7 +122,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                 )
             }
             Text(
-                "+ کار جدید", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                "+ کار جدید", style = MaterialTheme.typography.labelLarge, color = c.onAc,
                 modifier = Modifier.clayAccent(14.dp, 3.dp).clickable { create(winStart, winStart + 60) }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
@@ -140,66 +140,67 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     }
 }
 
-/** The green hero: today's study time (big), daily goal bar, and a one-tap start / continue / stop. */
+/** The gold hero: today's study time (big, dark ink), daily goal bar (red signature fill), and a one-tap start / continue / stop. */
 @Composable
 private fun StudyHero(
     greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?,
     onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit,
 ) {
     val c = Clay.c
+    val ink = c.onAc
     val time = "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}".toPersianDigits()
     val frac = (minutes.toFloat() / goalMin).coerceIn(0f, 1f)
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-            .background(Brush.verticalGradient(listOf(c.acEdge, c.ac)))
+            .clip(RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp))
+            .background(Brush.verticalGradient(listOf(lerp(c.ac, Color.White, 0.18f), c.ac)))
             .drawBehind {
-                drawCircle(Color.White.copy(alpha = 0.10f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
-                drawCircle(Color.White.copy(alpha = 0.07f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
+                drawCircle(Color.White.copy(alpha = 0.14f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
+                drawCircle(Color.White.copy(alpha = 0.10f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
             }
             .statusBarsPadding().padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White)
-            Text(date, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+            Text(greet, style = MaterialTheme.typography.titleLarge, color = ink)
+            Text(date, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.75f))
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (runningTitle != null) "در حال انجام · $runningTitle" else "مطالعه‌ی امروز",
-                style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.85f), maxLines = 1, modifier = Modifier.weight(1f),
             )
-            Text("ساعت : دقیقه", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+            Text("ساعت : دقیقه", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.7f))
         }
-        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFF1CF), lineHeight = 80.sp)
+        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = ink, lineHeight = 80.sp)
         Spacer(Modifier.height(6.dp))
 
-        // Daily goal bar — tap to change the goal (2 → 3 → 4 → 5 → 6 hours).
+        // Daily goal bar — tap to change the goal (2 → 3 → 4 → 5 → 6 hours). The red fill is the brand signature.
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("هدف امروز: ${(goalMin / 60).fa()} ساعت", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                Text("${(frac * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                Text("هدف امروز: ${(goalMin / 60).fa()} ساعت", style = MaterialTheme.typography.labelMedium, color = ink)
+                Text("${(frac * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = ink)
             }
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(c.gold))
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f))) {
+                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(c.brand))
             }
         }
         Spacer(Modifier.height(12.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(c.gold).clickable(onClick = onStart),
+                Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1B1A18)).clickable(onClick = onStart),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (runningTitle != null) "ادامه‌ی مطالعه" else if (nextTitle != null) "شروع: $nextTitle" else "شروع مطالعه",
-                    style = MaterialTheme.typography.titleMedium, color = OnGold, maxLines = 1,
+                    style = MaterialTheme.typography.titleMedium, color = Color(0xFFE3B54E), maxLines = 1,
                 )
             }
             if (runningTitle != null) {
                 Box(
-                    Modifier.height(64.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.22f))
+                    Modifier.height(64.dp).clip(RoundedCornerShape(20.dp)).background(c.brand)
                         .clickable(onClick = onStop).padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }

@@ -34,35 +34,29 @@ import com.haps.app.ui.theme.Clay
 import com.haps.app.ui.theme.LocalClay
 
 /**
- * Chunky card: flat fill, 2dp outline and a solid lip underneath (the Duolingo "3D flat" look).
- * Name and signature are unchanged so every screen picks it up. [depth] sets the lip (clamped 2..4dp).
- * Draw order matters: put it before clip/clickable so the lip is not clipped away.
+ * Refined card: a flat surface with a 1dp hairline — no chunky lip. Name and signature are unchanged so every screen picks it up
+ * ([depth] is kept for compatibility and ignored). [lip] tints the hairline (timeline blocks use their category colour).
  */
 fun Modifier.clay(radius: Dp = 20.dp, depth: Dp = 5.dp, fill: Color? = null, lip: Color? = null): Modifier = composed {
     val p = LocalClay.current
-    val face = fill ?: p.bg
+    val face = fill ?: p.tint
     val edge = lip ?: p.line
     drawBehind {
         val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
-        val lipPx = depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
-        val sw = 2.dp.toPx()
-        // lip
-        drawRoundRect(edge, Offset(0f, lipPx), size, r)
-        // face
+        val sw = 1.dp.toPx()
         drawRoundRect(face, Offset.Zero, size, r)
-        // outline
         drawRoundRect(edge, Offset(sw / 2, sw / 2), androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw), r, style = Stroke(sw))
     }
 }
 
-/** Primary action surface: brand blue face with a darker blue lip (buttons, selected chips). */
+/** Primary action surface: dominant gold with a soft top highlight and a deeper-gold hairline (buttons, selected chips). Put dark ink [onAc] on it. */
 fun Modifier.clayAccent(radius: Dp = 16.dp, depth: Dp = 4.dp): Modifier = composed {
     val p = LocalClay.current
     drawBehind {
         val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
-        val lipPx = depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
-        drawRoundRect(p.acEdge, Offset(0f, lipPx), size, r)
-        drawRoundRect(p.ac, Offset.Zero, size, r)
+        val sw = 1.dp.toPx()
+        drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(p.ac, Color.White, 0.16f), p.ac)), Offset.Zero, size, r)
+        drawRoundRect(p.acEdge, Offset(sw / 2, sw / 2), androidx.compose.ui.geometry.Size(size.width - sw, size.height - sw), r, style = Stroke(sw))
     }
 }
 
@@ -91,7 +85,7 @@ fun ThemeToggle(dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifie
     ) {
         Box(
             Modifier.offset(x = x, y = 4.dp).size(26.dp).clip(CircleShape)
-                .background(if (dark) c.ac else Color(0xFFF6C453)),
+                .background(if (dark) c.ac else c.ac),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(16.dp)) {
@@ -99,16 +93,16 @@ fun ThemeToggle(dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifie
                 val ctr = Offset(r, r)
                 if (dark) {
                     // crescent: white disc with a bite taken out
-                    drawCircle(Color.White, r * 0.8f, ctr)
+                    drawCircle(c.onAc, r * 0.8f, ctr)
                     drawCircle(c.ac, r * 0.7f, Offset(r * 1.3f, r * 0.75f))
                 } else {
-                    drawCircle(Color.White, r * 0.45f, ctr)
+                    drawCircle(c.onAc, r * 0.45f, ctr)
                     for (i in 0 until 8) {
                         val a = Math.toRadians(i * 45.0)
                         val dx = Math.cos(a).toFloat()
                         val dy = Math.sin(a).toFloat()
                         drawLine(
-                            Color.White, ctr + Offset(dx * r * 0.7f, dy * r * 0.7f), ctr + Offset(dx * r * 0.98f, dy * r * 0.98f),
+                            c.onAc, ctr + Offset(dx * r * 0.7f, dy * r * 0.7f), ctr + Offset(dx * r * 0.98f, dy * r * 0.98f),
                             strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round,
                         )
                     }
