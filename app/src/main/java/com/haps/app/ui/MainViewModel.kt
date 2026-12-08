@@ -72,6 +72,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, share, UiState.Loading)
 
     val todayState = dayState(today)
+    /** Tomorrow's plan — Home's "next 6 hours" can run past midnight. */
+    val tomorrowState = dayState(today.map { it.plusDays(1) })
 
     val selectedDate = MutableStateFlow(LocalDate.now())
     val selectedState = dayState(selectedDate)

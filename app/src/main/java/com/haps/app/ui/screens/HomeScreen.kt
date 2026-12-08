@@ -25,6 +25,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.haps.app.data.ActivityCategory
+import com.haps.app.data.ActivityStatus
+import com.haps.app.ui.components.MiniTimeline
 import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -53,9 +55,10 @@ import com.haps.app.util.formatMinutes
 
 /** Home: green study-hours hero with one-tap start, next task, and a slim plan-progress row. */
 @Composable
-fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTimer: () -> Unit, onOpenStats: () -> Unit) {
+fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTimer: () -> Unit, onOpenStats: () -> Unit, onEdit: (EditorRequest) -> Unit = {}) {
     val c = Clay.c
     val state by vm.todayState.collectAsStateWithLifecycle()
+    val tomorrowState by vm.tomorrowState.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
     val day = (state as? UiState.Success)?.data
@@ -94,39 +97,43 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         )
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Next planned activity (only when no timer is running — the hero already shows the running one).
-        val next = day?.let { Upcoming.pick(it.activities, nowMin, 1).firstOrNull() }
-        if (running == null && next != null) {
-            WideCard(
-                HapsIconKind.TIMER, "کار بعدی", "${next.title} · ${formatMinutes(next.startMinute)}", "شروع",
-            ) {
-                vm.startTimer(next.id, next.title, next.category, (next.endMinute - next.startMinute).coerceAtLeast(1))
-                onOpenTimer()
-            }
-        }
-
-        // Today's plan progress — one slim row.
+        // The next 6 hours, right here: tap empty space to plan, tap a block to edit, circle = done.
         val p = day?.progress
-        Row(
-            Modifier.fillMaxWidth().clay(20.dp, 5.dp).clip(RoundedCornerShape(20.dp)).clickable { onOpenPlanner(0) }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                Ring(p?.fraction ?: 0f, Modifier.size(46.dp), stroke = 6.dp)
-                Text("${(p?.percent ?: 0).fa()}٪", style = MaterialTheme.typography.labelSmall, color = c.tx)
-            }
+        val tomorrow = (tomorrowState as? UiState.Success)?.data
+        val snap by LocalSettings.snap.collectAsStateWithLifecycle()
+        val winStart = nowMin / 15 * 15
+        val today0 = now.toLocalDate()
+        val shifted = (day?.activities.orEmpty()) +
+            (tomorrow?.activities.orEmpty()).map { it.copy(startMinute = it.startMinute + 1440, endMinute = it.endMinute + 1440) }
+        fun create(s: Int, e: Int) =
+            if (s >= 1440) onEdit(EditorRequest(0, today0.plusDays(1), s - 1440, (e - 1440).coerceAtMost(1440)))
+            else onEdit(EditorRequest(0, today0, s, e.coerceAtMost(1440)))
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("پیشرفت برنامه‌ی امروز", style = MaterialTheme.typography.titleSmall, color = c.tx)
+                Text("۶ ساعت آینده", style = MaterialTheme.typography.titleLarge, color = c.tx)
                 Text(
-                    if (p == null || p.total == 0) "هنوز برنامه‌ای نچیدی · برنامه‌ریزی کن" else "${p.completed.fa()} از ${p.total.fa()} کار انجام شد",
+                    if (p == null || p.total == 0) "هنوز برنامه‌ای برای امروز نچیدی" else "${p.completed.fa()} از ${p.total.fa()} کار امروز انجام شد",
                     style = MaterialTheme.typography.labelMedium, color = c.sub,
                 )
             }
+            Text(
+                "+ کار جدید", style = MaterialTheme.typography.labelLarge, color = Color.White,
+                modifier = Modifier.clayAccent(14.dp, 3.dp).clickable { create(winStart, winStart + 60) }.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        MiniTimeline(
+            activities = shifted, windowStart = winStart, windowLen = 360, nowMinute = nowMin, snap = snap,
+            onActivityClick = { a -> onEdit(EditorRequest(a.id, a.date)) },
+            onToggleDone = { a -> vm.setStatus(a.id, if (a.status == ActivityStatus.COMPLETED) ActivityStatus.PENDING else ActivityStatus.COMPLETED) },
+            onCreateRange = { s, e -> create(s, e) },
+        )
+        Text(
+            "برنامه‌ی کامل روز ←", style = MaterialTheme.typography.labelLarge, color = c.ac,
+            modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable { onOpenPlanner(0) }.padding(12.dp),
+        )
     }
     }
 }
@@ -194,33 +201,5 @@ private fun StudyHero(
                 ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }
             }
         }
-    }
-}
-
-@Composable
-private fun WideCard(icon: HapsIconKind, label: String, title: String, action: String, onClick: () -> Unit) {
-    val c = Clay.c
-    Row(
-        Modifier.fillMaxWidth().clay(20.dp, 5.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        IconBubble(icon, true, c.ac)
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = c.sub)
-            Text(title, style = MaterialTheme.typography.titleSmall, color = c.tx, maxLines = 1)
-        }
-        Text(
-            action, style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.Center,
-            modifier = Modifier.clayAccent(14.dp, 3.dp).padding(horizontal = 18.dp, vertical = 9.dp),
-        )
-    }
-}
-
-@Composable
-private fun IconBubble(icon: HapsIconKind, on: Boolean, accent: Color) {
-    val c = Clay.c
-    Box(Modifier.size(44.dp).background(accent.copy(alpha = if (on) 0.16f else 0.10f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-        HapsIcon(icon, accent, iconSize = 24.dp)
     }
 }
