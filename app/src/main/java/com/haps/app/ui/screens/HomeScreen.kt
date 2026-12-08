@@ -155,24 +155,26 @@ private fun StudyHero(
                 drawCircle(Color.White.copy(alpha = 0.10f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
                 drawCircle(Color.White.copy(alpha = 0.07f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
             }
-            .statusBarsPadding().padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 24.dp),
+            .statusBarsPadding().padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text(date, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
         }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            if (runningTitle != null) "در حال انجام · $runningTitle" else "مطالعه‌ی امروز",
-            style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 1,
-        )
-        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 96.sp)
-        Text("ساعت : دقیقه", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (runningTitle != null) "در حال انجام · $runningTitle" else "مطالعه‌ی امروز",
+                style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.weight(1f),
+            )
+            Text("ساعت : دقیقه", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+        }
+        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
+        Spacer(Modifier.height(6.dp))
 
         // Daily goal bar — tap to change the goal (2 → 3 → 4 → 5 → 6 hours).
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("هدف امروز: ${(goalMin / 60).fa()} ساعت", style = MaterialTheme.typography.labelMedium, color = Color.White)
                 Text("${(frac * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = Color.White)
@@ -181,7 +183,7 @@ private fun StudyHero(
                 Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(Color.White))
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
