@@ -17,7 +17,12 @@ Daily progress = completed ÷ total activities (skipped stay in the total; empty
 - `time_entries` — what actually happened (timer / manual logs), split at midnight.
 - Room migration `1 -> 2` keeps all existing data.
 
-## UI (v0.3 — one screen, like Diban)
+## UI (v0.4 — Home + planner tabs; planner below is unchanged)
+Stats tab (v0.7): day/week, planned vs done vs real time per category.
+Timeline blocks (v0.6): chunky Duolingo-style (pastel face + category-colour lip), green done check.
+Planner header (v0.5): title + prev/next, day|month|year segmented control, week strip on the day view.
+Bottom bar: Home (greeting, today ring, next task / running timer, services grid) · Planner.
+
 The whole app is a single screen; there are no tabs.
 - **Header**: previous / next · title · day-night switch · zoom-out button (tap the title works too).
 - **One view you zoom between**: day (24 h timeline) → month (grid, each day filled by its done ÷ planned) → year (12 mini months). Tap a day or month to zoom in; Back zooms out. Swipe sideways = next / previous.

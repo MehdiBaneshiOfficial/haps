@@ -13,6 +13,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.AppIntents
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.haps.app.ui.components.HapsBottomBar
+import com.haps.app.ui.screens.HomeScreen
+import com.haps.app.ui.screens.StatsScreen
 import com.haps.app.ui.screens.EditorRequest
 import com.haps.app.ui.screens.FocusScreen
 import com.haps.app.ui.screens.PlannerScreen
@@ -24,6 +30,7 @@ import com.haps.app.ui.theme.Clay
 fun HapsRoot(vm: MainViewModel) {
     val timer by vm.timer.collectAsStateWithLifecycle()
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     var focus by rememberSaveable { mutableStateOf(false) }
 
     // A tap on the timer notification opens the big timer.
@@ -34,8 +41,21 @@ fun HapsRoot(vm: MainViewModel) {
     }
     LaunchedEffect(timer == null) { if (timer == null) focus = false }
 
+    val level by vm.level.collectAsStateWithLifecycle()
+    BackHandler(enabled = !focus && (tab == 2 || (tab == 1 && level >= 2))) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Clay.c.bg)) {
-        PlannerScreen(vm, onEdit = { editor = it }, onOpenTimer = { focus = true })
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (tab == 0) {
+                    HomeScreen(vm, onOpenPlanner = { lvl -> vm.level.value = lvl; vm.selectedDate.value = java.time.LocalDate.now(); tab = 1 }, onOpenTimer = { focus = true }, onOpenStats = { tab = 2 })
+                } else if (tab == 2) {
+                    StatsScreen(vm)
+                } else {
+                    PlannerScreen(vm, onEdit = { editor = it }, onOpenTimer = { focus = true })
+                }
+            }
+            HapsBottomBar(tab) { tab = it }
+        }
         val s = timer
         if (focus && s != null) {
             FocusScreen(

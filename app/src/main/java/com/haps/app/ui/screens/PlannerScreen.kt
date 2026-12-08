@@ -67,6 +67,7 @@ import com.haps.app.ui.theme.Clay
 import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
 import com.haps.app.util.persianDayInitial
+import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.abs
@@ -109,7 +110,7 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
     }
 
     Column(
-        Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()
+        Modifier.fillMaxSize().background(c.bg).statusBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -119,10 +120,40 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
             Text(
                 title, modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = zoomOut).padding(vertical = 8.dp),
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium, color = c.tx,
+                style = MaterialTheme.typography.titleLarge, color = c.tx,
             )
             ThemeToggle(c.dark, onClick = { vm.setTheme(if (c.dark) ThemeMode.LIGHT else ThemeMode.DARK) })
-            ClayIconButton(Icons.Filled.DateRange, "نمای بزرگ‌تر", zoomOut, enabled = level < 2)
+        }
+        Spacer(Modifier.height(10.dp))
+        // Segmented zoom: day · month · year
+        Row(Modifier.fillMaxWidth().clay(16.dp, 4.dp).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("روز", "ماه", "سال").forEachIndexed { i, label ->
+                val on = level == i
+                Text(
+                    label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
+                    color = if (on) Color.White else c.sub,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) c.ac else Color.Transparent)
+                        .clickable { vm.level.value = i }.padding(vertical = 8.dp),
+                )
+            }
+        }
+        if (level == 0) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CalendarGrid.week(date).forEach { d ->
+                    val on = d == date
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(if (on) c.ac else if (d == today) c.tint2 else c.tint)
+                            .clickable { vm.selectedDate.value = d }.padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(persianDayInitial(d.dayOfWeek), style = MaterialTheme.typography.labelSmall, color = if (on) Color.White else c.sub)
+                        Text(PersianDate.dayNumber(d).toPersianDigits(), style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
 

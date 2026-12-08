@@ -267,8 +267,9 @@ private fun ActivityBlock(
     fun deltaMinutes(accPx: Float): Int = (accPx / hourPx * 60f / snap).roundToInt() * snap
 
     Box(
-        modifier.clip(shape)
-            .background(a.category.pastel().copy(alpha = if (skipped) 0.45f else 1f))
+        modifier
+            .clay(16.dp, 3.dp, fill = a.category.pastel().copy(alpha = if (skipped) 0.45f else 1f), lip = a.category.color().copy(alpha = if (skipped) 0.4f else 1f))
+            .clip(shape)
             .then(if (dragging) Modifier.background(Color.White.copy(alpha = 0.25f)) else Modifier)
             .pointerInput(a.id, a.startMinute, a.endMinute, hourPx, snap) {
                 var acc = 0f
@@ -305,7 +306,7 @@ private fun ActivityBlock(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(20.dp).background(if (done) OnPastel.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.55f), CircleShape),
+                Modifier.size(22.dp).background(if (done) Color(0xFF22C55E) else Color.White.copy(alpha = 0.85f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (done) Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)
