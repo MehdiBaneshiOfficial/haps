@@ -1,0 +1,26 @@
+# Haps backend (PHP 7.4+ / MySQL, cPanel)
+
+## نصب
+1. پوشه‌ی `backend` را روی هاست آپلود کن (داخل `public_html/haps`).
+2. در cPanel یک دیتابیس MySQL + کاربر بساز. `config.sample.php` را کپی کن به `config.php` و پر کن.
+3. باز کن: `https://mehdibaneshi.ir/haps/install.php?key=INSTALL_KEY` → نسخه‌ی PHP، افزونه‌ها و ساخت جدول‌ها را نشان می‌دهد. بعدش `install.php` را پاک کن.
+4. تست: `https://mehdibaneshi.ir/haps/ping`
+5. اگر قبلاً نسخه‌ی قبلی را نصب کرده بودی: `install.php?key=...&reset=1` (همه‌ی جدول‌ها را پاک و دوباره می‌سازد).
+
+## API (همه JSON، کاربر با `Authorization: Bearer <token>`)
+- `GET /ping` — ساعت سرور
+- `POST /auth/login {phone,password}` → `{token,user}` (محدودیت تلاش ناموفق)
+- `POST /bot/register` — فقط برای ربات (هدر `X-Bot-Key`)؛ ثبت‌نام را با شماره upsert می‌کند
+- `GET /me`, `PUT /me {display_name}`
+- `GET /challenges`, `GET /challenges/{id}`, `POST /challenges/{id}/join|leave`
+- `POST /sync` — `{events:[{uuid,challenge_id,type:"checkin",ts_ms,tz_offset_min}], study_days:[{day,minutes}]}`
+  ارسال دوباره‌ی یک uuid بی‌ضرر است. حاضری‌های دیرهنگام `unverified` علامت می‌خورند.
+- ادمین (هدر `X-Admin-Key`): `GET/POST /admin/challenges`, `GET/PUT/DELETE /admin/challenges/{id}`
+
+## قوانین چالش (`rules`)
+سحرخیزی: `{"from":"04:30","to":"07:30","period":"daily","max_misses":0}`
+مطالعه: `{"min_minutes":480,"period":"weekly","max_misses":3,"penalty":"suspend_until_period_end"}`
+`penalty`: `none | suspend_until_period_end | remove`. روزها epoch-day هستند (مثل `dateEpochDay` اپ).
+
+## مراحل بعد
+2 پنل ادمین · 3 ورود و صفحه‌ی چالش‌ها در اپ + صف آفلاین · 4 موتور ارزیابی شبانه (cron) و رتبه‌بندی

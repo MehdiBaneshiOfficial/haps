@@ -1,6 +1,7 @@
 # Haps (هاپس)
 
 Offline-first Persian (RTL, Jalali) daily planner for Android — Kotlin, Jetpack Compose (own "clay" theme on top of Material 3), Room.
+Online backend: see `backend/README.md`.
 Package: `com.haps.app` · minSdk 26 · v0.3.0
 
 ## Build

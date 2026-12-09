@@ -1,0 +1,169 @@
+<?php
+function route($m, $p) {
+    // ---- public
+    if ($m === 'GET' && $p === '/ping') out(['ok' => true, 'server_time_ms' => (int)(microtime(true) * 1000)]);
+    if ($m === 'POST' && $p === '/bot/register') { require_bot(); return bot_register(body()); }
+    if ($m === 'POST' && $p === '/auth/login') return login(body());
+    // ---- admin
+    if (strpos($p, '/admin/') === 0) { require_admin(); return admin_route($m, $p); }
+    // ---- user
+    $u = auth_user();
+    if ($m === 'GET' && $p === '/me') out(public_user($u));
+    if ($m === 'PUT' && $p === '/me') {
+        $n = trim((string)(body()['display_name'] ?? ''));
+        db()->prepare('UPDATE users SET display_name = ? WHERE id = ?')->execute([$n === '' ? null : mb_substr($n, 0, 100), $u['id']]);
+        out(['ok' => true]);
+    }
+    if ($m === 'GET' && $p === '/challenges') {
+        $st = db()->prepare("SELECT c.*, (SELECT COUNT(*) FROM challenge_members x WHERE x.challenge_id=c.id AND x.status<>'left') AS members,
+            (SELECT status FROM challenge_members y WHERE y.challenge_id=c.id AND y.user_id=?) AS my_status
+            FROM challenges c WHERE c.status IN ('active','closed') ORDER BY c.status, c.start_day DESC");
+        $st->execute([$u['id']]);
+        out(array_map('challenge_json', $st->fetchAll()));
+    }
+    if (preg_match('#^/challenges/(\d+)$#', $p, $r) && $m === 'GET') {
+        out(challenge_detail((int)$r[1], $u['id']));
+    }
+    if (preg_match('#^/challenges/(\d+)/(join|leave)$#', $p, $r) && $m === 'POST') {
+        $c = get_challenge((int)$r[1]);
+        if ($r[2] === 'join') {
+            if ($c['status'] !== 'active') fail(409, 'challenge_not_active');
+            db()->prepare("INSERT INTO challenge_members (challenge_id,user_id,status,joined_at) VALUES (?,?, 'active', ?)
+                ON DUPLICATE KEY UPDATE status = IF(status='left','active',status)")->execute([$c['id'], $u['id'], now_utc()]);
+        } else {
+            db()->prepare("UPDATE challenge_members SET status='left' WHERE challenge_id=? AND user_id=?")->execute([$c['id'], $u['id']]);
+        }
+        out(['ok' => true]);
+    }
+    if ($m === 'POST' && $p === '/sync') return sync($u);
+    fail(404, 'not_found');
+}
+
+function get_challenge($id) {
+    $st = db()->prepare('SELECT * FROM challenges WHERE id = ?'); $st->execute([$id]);
+    $c = $st->fetch();
+    if (!$c) fail(404, 'no_such_challenge');
+    return $c;
+}
+function challenge_json($c) {
+    return [
+        'id' => (int)$c['id'], 'title' => $c['title'], 'description' => $c['description'], 'type' => $c['type'],
+        'rules' => json_decode($c['rules'], true), 'start_day' => (int)$c['start_day'], 'end_day' => (int)$c['end_day'],
+        'status' => $c['status'], 'members' => isset($c['members']) ? (int)$c['members'] : null,
+        'my_status' => $c['my_status'] ?? null,
+    ];
+}
+function challenge_detail($id, $uid) {
+    $c = get_challenge($id);
+    $st = db()->prepare("SELECT status, strikes, suspended_until_day FROM challenge_members WHERE challenge_id=? AND user_id=?");
+    $st->execute([$id, $uid]);
+    $j = challenge_json($c);
+    $j['me'] = $st->fetch() ?: null;
+    return $j;
+}
+
+/**
+ * Offline-first sync. Body:
+ * { "events":[{"uuid","challenge_id","type":"checkin","ts_ms","tz_offset_min"}],
+ *   "study_days":[{"day":<epochDay>,"minutes":<int>}] }
+ * Re-sending the same uuid is harmless. Returns per-uuid status so the app can drop them from its queue.
+ */
+function sync($u) {
+    $b = body(); $res = []; $now = now_utc();
+    foreach (array_slice($b['events'] ?? [], 0, 200) as $e) {
+        $uuid = (string)($e['uuid'] ?? '');
+        if (!preg_match('/^[a-f0-9-]{36}$/i', $uuid)) { $res[$uuid] = 'invalid'; continue; }
+        $cid = (int)($e['challenge_id'] ?? 0); $ts = (int)($e['ts_ms'] ?? 0); $tz = (int)($e['tz_offset_min'] ?? 0);
+        $st = db()->prepare("SELECT c.* FROM challenges c JOIN challenge_members m ON m.challenge_id=c.id AND m.user_id=? AND m.status<>'left' WHERE c.id=?");
+        $st->execute([$u['id'], $cid]);
+        $c = $st->fetch();
+        if (!$c || ($e['type'] ?? '') !== 'checkin' || $c['type'] !== 'checkin' || $ts <= 0) { $res[$uuid] = 'rejected'; continue; }
+        $local = intdiv($ts, 1000) + $tz * 60;
+        $day = intdiv($local, 86400); $min = intdiv($local % 86400, 60);
+        $r = json_decode($c['rules'], true);
+        $inWin = ($min >= parse_hhmm($r['from']) && $min <= parse_hhmm($r['to']) && $day >= $c['start_day'] && $day <= $c['end_day']) ? 1 : 0;
+        $unver = (time() - intdiv($ts, 1000) > 300) ? 1 : 0;
+        $ins = db()->prepare('INSERT IGNORE INTO events (client_uuid,user_id,challenge_id,type,client_ts,tz_offset_min,local_day,in_window,unverified,received_at) VALUES (?,?,?,?,?,?,?,?,?,?)');
+        $ins->execute([$uuid, $u['id'], $cid, 'checkin', $ts, $tz, $day, $inWin, $unver, $now]);
+        $res[$uuid] = 'ok';
+    }
+    foreach (array_slice($b['study_days'] ?? [], 0, 400) as $s) {
+        $day = (int)($s['day'] ?? 0); $min = max(0, min(1440, (int)($s['minutes'] ?? 0)));
+        if ($day <= 0) continue;
+        db()->prepare('INSERT INTO study_days (user_id,day,minutes,updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), updated_at=VALUES(updated_at)')
+            ->execute([$u['id'], $day, $min, $now]);
+    }
+    out(['results' => $res, 'server_time_ms' => (int)(microtime(true) * 1000)]);
+}
+
+function admin_route($m, $p) {
+    if ($m === 'GET' && $p === '/admin/challenges') {
+        out(array_map('challenge_json', db()->query('SELECT c.*, (SELECT COUNT(*) FROM challenge_members x WHERE x.challenge_id=c.id AND x.status<>\'left\') AS members FROM challenges c ORDER BY id DESC')->fetchAll()));
+    }
+    if ($m === 'POST' && $p === '/admin/challenges') {
+        $b = body();
+        [$rules, $err] = validate_rules($b['type'] ?? '', $b['rules'] ?? null);
+        if ($err) fail(422, $err);
+        $title = trim((string)($b['title'] ?? ''));
+        $s = (int)($b['start_day'] ?? 0); $e = (int)($b['end_day'] ?? 0);
+        if ($title === '' || $s <= 0 || $e < $s) fail(422, 'title, start_day, end_day (epoch days, end >= start) required');
+        $status = in_array($b['status'] ?? 'draft', ['draft', 'active', 'closed'], true) ? ($b['status'] ?? 'draft') : 'draft';
+        db()->prepare('INSERT INTO challenges (title,description,type,rules,start_day,end_day,status,created_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute([$title, $b['description'] ?? null, $b['type'], json_encode($rules), $s, $e, $status, now_utc()]);
+        out(['id' => (int)db()->lastInsertId()], 201);
+    }
+    if (preg_match('#^/admin/challenges/(\d+)$#', $p, $r)) {
+        $c = get_challenge((int)$r[1]);
+        if ($m === 'PUT') {
+            $b = body();
+            $rules = $c['rules'];
+            if (isset($b['rules'])) { [$nr, $err] = validate_rules($c['type'], $b['rules']); if ($err) fail(422, $err); $rules = json_encode($nr); }
+            $status = in_array($b['status'] ?? $c['status'], ['draft', 'active', 'closed'], true) ? ($b['status'] ?? $c['status']) : $c['status'];
+            db()->prepare('UPDATE challenges SET title=?, description=?, rules=?, start_day=?, end_day=?, status=? WHERE id=?')->execute([
+                trim($b['title'] ?? $c['title']), $b['description'] ?? $c['description'], $rules,
+                (int)($b['start_day'] ?? $c['start_day']), (int)($b['end_day'] ?? $c['end_day']), $status, $c['id']]);
+            out(['ok' => true]);
+        }
+        if ($m === 'DELETE') { db()->prepare('DELETE FROM challenges WHERE id=?')->execute([$c['id']]); out(['ok' => true]); }
+        if ($m === 'GET') out(challenge_json($c));
+    }
+    fail(404, 'not_found');
+}
+
+/** Called by the Cloudflare Worker bot once a user finished registration. Idempotent (upsert by phone). */
+function bot_register($b) {
+    $phone = normalize_phone($b['phone'] ?? '');
+    $tg = (int)($b['telegram_id'] ?? 0);
+    $name = trim((string)($b['name'] ?? ''));
+    $hash = (string)($b['password_hash'] ?? '');
+    if (!$phone || $tg <= 0 || $name === '' || !preg_match('/^pbkdf2\$\d+\$[a-f0-9]+\$[a-f0-9]{64}$/', $hash)) fail(422, 'invalid_registration');
+    $age = isset($b['age']) ? (int)$b['age'] : null;
+    $vals = [mb_substr($name, 0, 100), mb_substr((string)($b['grade'] ?? ''), 0, 40), mb_substr((string)($b['field'] ?? ''), 0, 40), $age, $hash];
+    $st = db()->prepare('SELECT id, telegram_id FROM users WHERE phone = ?'); $st->execute([$phone]);
+    $ex = $st->fetch();
+    if ($ex) {
+        if ((int)$ex['telegram_id'] !== $tg) fail(409, 'phone_belongs_to_another_telegram');
+        db()->prepare('UPDATE users SET full_name=?, grade=?, field=?, age=?, password_hash=? WHERE id=?')->execute(array_merge($vals, [$ex['id']]));
+        out(['ok' => true, 'updated' => true]);
+    }
+    db()->prepare('INSERT INTO users (telegram_id, phone, full_name, grade, field, age, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
+        ->execute(array_merge([$tg, $phone], $vals, [now_utc()]));
+    out(['ok' => true, 'created' => true], 201);
+}
+
+function login($b) {
+    $phone = normalize_phone($b['phone'] ?? '');
+    $pw = (string)($b['password'] ?? '');
+    if (!$phone || $pw === '') fail(422, 'phone_and_password_required');
+    $ip = client_ip();
+    db()->exec("DELETE FROM login_attempts WHERE at < '" . gmdate('Y-m-d H:i:s', time() - 900) . "'");
+    $c = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE phone = ? OR ip = ?'); $c->execute([$phone, $ip]);
+    if ((int)$c->fetchColumn() >= 10) fail(429, 'too_many_attempts');
+    $st = db()->prepare('SELECT * FROM users WHERE phone = ?'); $st->execute([$phone]);
+    $u = $st->fetch();
+    if (!$u || !verify_password($pw, $u['password_hash'])) {
+        db()->prepare('INSERT INTO login_attempts (phone, ip, at) VALUES (?,?,?)')->execute([$phone, $ip, now_utc()]);
+        fail(401, 'wrong_phone_or_password');
+    }
+    out(['token' => make_token((int)$u['id']), 'user' => public_user($u)]);
+}
