@@ -1,7 +1,7 @@
 <?php
 function route($m, $p) {
     // ---- public
-    if ($m === 'GET' && $p === '/ping') out(['ok' => true, 'server_time_ms' => (int)(microtime(true) * 1000)]);
+    if ($m === 'GET' && $p === '/ping') out(['ok' => true, 'server_time_ms' => (int)(microtime(true) * 1000), 'bot_url' => cfg('bot_username') ? 'https://t.me/' . cfg('bot_username') : '']);
     if ($m === 'POST' && $p === '/bot/register') { require_bot(); return bot_register(body()); }
     if ($m === 'POST' && $p === '/auth/login') return login(body());
     // ---- admin

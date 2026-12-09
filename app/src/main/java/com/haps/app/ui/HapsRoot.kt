@@ -17,6 +17,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.haps.app.ui.components.HapsBottomBar
+import com.haps.app.ui.screens.ChallengesScreen
 import com.haps.app.ui.screens.HomeScreen
 import com.haps.app.ui.screens.StatsScreen
 import com.haps.app.ui.screens.EditorRequest
@@ -42,7 +43,7 @@ fun HapsRoot(vm: MainViewModel) {
     LaunchedEffect(timer == null) { if (timer == null) focus = false }
 
     val level by vm.level.collectAsStateWithLifecycle()
-    BackHandler(enabled = !focus && (tab == 2 || (tab == 1 && level >= 2))) { tab = 0 }
+    BackHandler(enabled = !focus && (tab == 2 || tab == 3 || (tab == 1 && level >= 2))) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Clay.c.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -50,6 +51,8 @@ fun HapsRoot(vm: MainViewModel) {
                     HomeScreen(vm, onOpenPlanner = { lvl -> vm.level.value = lvl; vm.selectedDate.value = java.time.LocalDate.now(); tab = 1 }, onOpenTimer = { focus = true }, onOpenStats = { tab = 2 }, onEdit = { editor = it })
                 } else if (tab == 2) {
                     StatsScreen(vm)
+                } else if (tab == 3) {
+                    ChallengesScreen(vm)
                 } else {
                     PlannerScreen(vm, onEdit = { editor = it }, onOpenTimer = { focus = true })
                 }

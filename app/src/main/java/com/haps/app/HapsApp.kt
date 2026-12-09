@@ -3,6 +3,7 @@ package com.haps.app
 import android.app.Application
 import com.haps.app.data.HapsDatabase
 import com.haps.app.data.HapsRepository
+import com.haps.app.online.OnlineManager
 import com.haps.app.reminders.Reminders
 import com.haps.app.timer.TimerController
 import com.haps.app.util.LocalSettings
@@ -26,6 +27,7 @@ class HapsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         LocalSettings.init(this)
+        OnlineManager.init(this)
         TimerController.init(this)
         Notifications.createChannels(this)
         Reminders.reschedule(this)

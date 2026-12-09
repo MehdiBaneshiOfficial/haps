@@ -43,7 +43,12 @@ function make_token($user_id) {
 }
 function auth_user() {
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-    if (!preg_match('/^Bearer\s+([a-f0-9]{64})$/i', $h, $m)) fail(401, 'unauthorized');
+    if (!preg_match('/^Bearer\s+([a-f0-9]{64})$/i', $h, $m)) {
+        // some shared hosts strip Authorization; the app also sends X-Token
+        $x = $_SERVER['HTTP_X_TOKEN'] ?? '';
+        if (!preg_match('/^[a-f0-9]{64}$/i', $x)) fail(401, 'unauthorized');
+        $m = [$x, $x];
+    }
     $st = db()->prepare('SELECT u.* FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.expires_at > ?');
     $st->execute([hash('sha256', $m[1]), now_utc()]);
     $u = $st->fetch();

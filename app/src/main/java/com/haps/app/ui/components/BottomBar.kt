@@ -23,7 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.haps.app.ui.theme.Clay
 
-private val TABS = listOf(HapsIconKind.HOME to "خانه", HapsIconKind.PLAN to "برنامه", HapsIconKind.STATS to "آمار")
+private val TABS = listOf(HapsIconKind.HOME to "خانه", HapsIconKind.PLAN to "برنامه", HapsIconKind.STATS to "آمار", HapsIconKind.CHALLENGE to "چالش‌ها")
 
 /** Flat, light bottom bar: a hairline on top, no shadow or capsule. The active tab has a pale-green bubble behind its icon and the only label. */
 @Composable
