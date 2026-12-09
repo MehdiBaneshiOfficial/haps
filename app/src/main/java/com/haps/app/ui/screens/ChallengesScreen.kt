@@ -54,6 +54,8 @@ import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.components.HapsIcon
 import com.haps.app.ui.components.HapsIconKind
 import com.haps.app.ui.components.OnPastel
+import com.haps.app.ui.components.Phoenix
+import com.haps.app.ui.components.PhoenixMood
 import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
@@ -73,7 +75,7 @@ private enum class Filter(val label: String) { ALL("همه"), MINE("عضو شد�
 
 /** Challenges tab. The rest of the app works without an account; only this tab asks you to sign in. */
 @Composable
-fun ChallengesScreen(vm: MainViewModel) {
+fun ChallengesScreen(vm: MainViewModel, onOpenSignIn: () -> Unit = {}) {
     val c = Clay.c
     val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
     Column(
@@ -83,95 +85,53 @@ fun ChallengesScreen(vm: MainViewModel) {
     ) {
         if (!loggedIn) {
             Text("چالش‌ها", style = MaterialTheme.typography.headlineMedium, color = c.tx)
-            LoginCard()
+            SignedOutCard(onOpenSignIn)
         } else ChallengeList(vm)
         Box(Modifier.height(96.dp)) // clear the floating bottom bar
     }
 }
 
-// ───────────────────────── Login ─────────────────────────
+// ───────────────────────── Signed out ─────────────────────────
 
+/** No form here: sign-in lives in the intro slides, which this card reopens on their last page. */
 @Composable
-private fun LoginCard() {
+private fun SignedOutCard(onOpenSignIn: () -> Unit) {
     val c = Clay.c
-    var phone by rememberSaveable { mutableStateOf("") }
-    var pass by rememberSaveable { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val botUrl by OnlineManager.botUrl.collectAsStateWithLifecycle()
-    val uri = LocalUriHandler.current
-    LaunchedEffect(Unit) { OnlineManager.loadBotUrl() }
-
-    // hero
     Column(
-        Modifier.fillMaxWidth().clay(24.dp, 5.dp, fill = c.tint2).padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().clay(24.dp, 5.dp).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(c.ac), contentAlignment = Alignment.Center) {
-            HapsIcon(HapsIconKind.CHALLENGE, Color.White, iconSize = 34.dp)
-        }
-        Text("با بقیه هم‌مسیر شو", style = MaterialTheme.typography.titleMedium, color = c.tx)
+        Phoenix(PhoenixMood.THINKING, Modifier.size(120.dp))
+        Text("چالش‌ها به یک حساب نیاز دارند", style = MaterialTheme.typography.titleMedium, color = c.tx, textAlign = TextAlign.Center)
         Text(
-            "در چالش‌های گروهی سحرخیزی و مطالعه شرکت کن، هر روز حاضری بزن و پیشرفتت را ببین.",
+            "ثبت‌نام در تلگرام انجام می‌شود و بعد با شماره و رمزت وارد می‌شوی. بقیه‌ی اپ بدون حساب هم کامل کار می‌کند.",
             style = MaterialTheme.typography.bodySmall, color = c.sub, textAlign = TextAlign.Center,
         )
+        ActionButton("ورود یا ثبت‌نام", onClick = onOpenSignIn)
     }
-    Column(Modifier.fillMaxWidth().clay(20.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("ورود به حساب", style = MaterialTheme.typography.titleSmall, color = c.tx)
-        InputField(phone, { phone = it; error = null }, "شماره موبایل (۰۹…)", KeyboardType.Phone, ImeAction.Next)
-        InputField(pass, { pass = it; error = null }, "رمز", KeyboardType.Password, ImeAction.Done, PasswordVisualTransformation())
-        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
-        ActionButton(if (busy) "در حال ورود…" else "ورود", enabled = !busy && phone.isNotBlank() && pass.isNotEmpty()) {
-            busy = true
-            scope.launch {
-                error = OnlineManager.login(phone, pass)
-                busy = false
-            }
+    Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("با حساب چه می‌کنی؟", style = MaterialTheme.typography.titleSmall, color = c.tx)
+        Perk(HapsIconKind.SUN, ActivityCategory.PERSONAL.pastel(), "سحرخیزی گروهی", "هر روز در بازه‌ی تعیین‌شده حاضری بزن")
+        Perk(HapsIconKind.STUDY, ActivityCategory.STUDY.pastel(), "هدف مطالعه", "با تایمر هاپس به هدف روزانه برس")
+        Perk(HapsIconKind.CHALLENGE, ActivityCategory.EXERCISE.pastel(), "پیگیری پیشرفت", "وضعیت هر چالش و اعضایش را ببین")
+    }
+}
+
+@Composable
+private fun Perk(kind: HapsIconKind, bg: Color, title: String, body: String) {
+    val c = Clay.c
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(bg), contentAlignment = Alignment.Center) {
+            HapsIcon(kind, OnPastel, iconSize = 24.dp)
         }
-        Text(
-            "بقیه‌ی اپ بدون ورود هم کامل کار می‌کند؛ ورود فقط برای چالش‌هاست.",
-            style = MaterialTheme.typography.bodySmall, color = c.sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-        )
-    }
-    Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("هنوز ثبت‌نام نکرده‌ای؟", style = MaterialTheme.typography.titleSmall, color = c.tx)
-        Text(
-            "ثبت‌نام و تعیین رمز از طریق ربات تلگرام انجام می‌شود؛ بعد از آن با همان شماره و رمز اینجا وارد شو.",
-            style = MaterialTheme.typography.bodySmall, color = c.sub,
-        )
-        if (botUrl.isNotBlank()) {
-            Text(
-                "باز کردن ربات تلگرام", style = MaterialTheme.typography.labelLarge, color = c.ac,
-                modifier = Modifier.clickable { uri.openUri(botUrl) }.padding(vertical = 8.dp),
-            )
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = c.tx)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = c.sub)
         }
     }
 }
 
 // ───────────────────────── Fields ─────────────────────────
-
-@Composable
-private fun InputField(
-    value: String, onChange: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction,
-    transform: VisualTransformation = VisualTransformation.None,
-) {
-    val c = Clay.c
-    BasicTextField(
-        value = value, onValueChange = onChange, singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.tx, textAlign = TextAlign.Start),
-        cursorBrush = SolidColor(c.ac),
-        visualTransformation = transform,
-        keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ime),
-        modifier = Modifier.fillMaxWidth(),
-        decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().inset(16.dp).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = c.sub)
-                inner()
-            }
-        },
-    )
-}
 
 @Composable
 private fun ActionButton(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -393,7 +353,7 @@ private fun ChallengeCard(ch: Challenge, studyToday: Int, today: Long, onChanged
             Text(
                 when {
                     ended -> "${total.fa()} روزه · پایان یافته"
-                    upcoming -> "${(ch.startDay - today).fa()} روز تا شروع · ${total.fa()} روزه"
+                    upcoming -> "${(ch.startDay - today).toInt().fa()} روز تا شروع · ${total.fa()} روزه"
                     else -> "روز ${elapsed.fa()} از ${total.fa()} · ${if (left == 0) "امروز آخرین روز است" else "${left.fa()} روز مانده"}"
                 },
                 style = MaterialTheme.typography.labelMedium, color = c.tx,
