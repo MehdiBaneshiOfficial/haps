@@ -46,10 +46,6 @@ import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.UiState
 import com.haps.app.ui.components.HapsIcon
 import com.haps.app.ui.components.HapsIconKind
-import com.haps.app.ui.components.Phoenix
-import com.haps.app.ui.components.PhoenixMood
-import com.haps.app.ui.components.PhoenixNote
-import com.haps.app.ui.components.SpeechBubble
 import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
@@ -82,22 +78,11 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         ((tickMs - running.startMillis) / 60_000L).toInt().coerceAtLeast(0) else 0
     val studyMin = savedMin + liveMin
     val goal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
-    // The phoenix reacts to what is going on: studying, goal reached, halfway, night, or nothing yet.
-    val goalFrac = (studyMin.toFloat() / goal).coerceIn(0f, 1f)
-    val night = now.hour >= 23 || now.hour < 4
-    val (mood, line) = when {
-        running != null -> PhoenixMood.READING to "تمرکز کن؛ من کنارتم!"
-        goalFrac >= 1f -> PhoenixMood.HAPPY to "آفرین! هدف امروز کامل شد"
-        night -> PhoenixMood.SLEEPING to "دیروقته؛ یه استراحت بد نیست"
-        studyMin == 0 -> PhoenixMood.THINKING to "امروز از کجا شروع کنیم؟"
-        goalFrac >= 0.5f -> PhoenixMood.SURPRISED to "نصف راه رو رفتی! ادامه بده"
-        else -> PhoenixMood.FOCUSED to "یه جلسه‌ی دیگه؟ من آماده‌ام"
-    }
     val nextStudy = day?.let { Upcoming.pick(it.activities.filter { a -> a.category == ActivityCategory.STUDY }, nowMin, 1).firstOrNull() }
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
         StudyHero(
-            greet = greet, date = PersianDate.full(now.toLocalDate()), minutes = studyMin, goalMin = goal, mood = mood, line = line,
+            greet = greet, date = PersianDate.full(now.toLocalDate()), minutes = studyMin, goalMin = goal,
             runningTitle = running?.title, nextTitle = nextStudy?.title,
             onStart = {
                 when {
@@ -141,11 +126,6 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                 modifier = Modifier.clayAccent(14.dp, 3.dp).clickable { create(winStart, winStart + 60) }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
-        if (p != null && p.total == 0) {
-            PhoenixNote(PhoenixMood.THINKING, "امروز هنوز خالیه", "یه بلوک روی خط زمان بساز تا شروع کنیم")
-        } else if (p != null && p.completed == p.total) {
-            PhoenixNote(PhoenixMood.HAPPY, "همه‌ی کارهای امروز انجام شد!", "عالی بود؛ حالا یه استراحت حسابی حقته")
-        }
         MiniTimeline(
             activities = shifted, windowStart = winStart, windowLen = 360, nowMinute = nowMin, snap = snap,
             onActivityClick = { a -> onEdit(EditorRequest(a.id, a.date)) },
@@ -163,7 +143,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
 /** The green hero: today's study time (big), daily goal bar, and a one-tap start / continue / stop. */
 @Composable
 private fun StudyHero(
-    greet: String, date: String, minutes: Int, goalMin: Int, mood: PhoenixMood, line: String, runningTitle: String?, nextTitle: String?,
+    greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?,
     onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit,
 ) {
     val c = Clay.c
@@ -184,11 +164,7 @@ private fun StudyHero(
             Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text(date, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Phoenix(mood, Modifier.size(76.dp))
-            SpeechBubble(line, Modifier.weight(1f, fill = false))
-        }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (runningTitle != null) "در حال انجام · $runningTitle" else "مطالعه‌ی امروز",

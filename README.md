@@ -43,7 +43,3 @@ Daily progress = completed ÷ total; weekly repeat rules are materialized lazily
 - `ActivityCategory.SLEEP` was added (stored by name, no migration needed).
 - Notification permission (Android 13+) is requested at first launch. Exact alarms use `USE_EXACT_ALARM`; without it reminders fall back to inexact alarms.
 - Pure logic (`domain/`) is unit-tested; UI, service and Jalali (ICU) code are verified by the CI build only.
-
-## Phoenix mascot (v0.4.0)
-The Haps mascot is a cartoon phoenix with six moods (`PhoenixMood` in `ui/components/Phoenix.kt`, stickers in `res/drawable-nodpi/phoenix_*.webp`).
-Used on: Home hero (reacts to study state, with a speech bubble), Home empty / all-done notes, Focus timer, session-complete celebration screen (`CelebrationScreen`), Stats (empty state, Study and Sleep reports), Planner empty day, and the launcher icon.

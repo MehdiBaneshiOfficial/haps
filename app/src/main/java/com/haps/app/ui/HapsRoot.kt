@@ -16,10 +16,7 @@ import com.haps.app.AppIntents
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.haps.app.timer.TimerSession
 import com.haps.app.ui.components.HapsBottomBar
-import com.haps.app.ui.screens.Celebration
-import com.haps.app.ui.screens.CelebrationScreen
 import com.haps.app.ui.screens.HomeScreen
 import com.haps.app.ui.screens.StatsScreen
 import com.haps.app.ui.screens.EditorRequest
@@ -35,7 +32,6 @@ fun HapsRoot(vm: MainViewModel) {
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var focus by rememberSaveable { mutableStateOf(false) }
-    var celebration by remember { mutableStateOf<Celebration?>(null) }
 
     // A tap on the timer notification opens the big timer.
     val target by AppIntents.target.collectAsStateWithLifecycle()
@@ -64,18 +60,11 @@ fun HapsRoot(vm: MainViewModel) {
         if (focus && s != null) {
             FocusScreen(
                 s, onClose = { focus = false },
-                onStop = { celebration = celebrationFor(s, done = false); vm.stopTimer(); focus = false },
-                onDone = { celebration = celebrationFor(s, done = true); vm.stopTimer(markDone = true); focus = false },
+                onStop = { vm.stopTimer(); focus = false },
+                onDone = { vm.stopTimer(markDone = true); focus = false },
             )
         }
-        celebration?.let { CelebrationScreen(it) { celebration = null } }
     }
 
     editor?.let { req -> QuickEditorSheet(vm, req, onClose = { editor = null }) }
-}
-
-/** The finished session as the celebration screen shows it; sessions under a minute (accidental taps) get no fanfare. */
-private fun celebrationFor(s: TimerSession, done: Boolean): Celebration? {
-    val minutes = ((System.currentTimeMillis() - s.startMillis) / 60_000L).toInt().coerceAtLeast(0)
-    return if (minutes >= 1 || done) Celebration(s.title, minutes, done) else null
 }

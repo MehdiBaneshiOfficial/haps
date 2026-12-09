@@ -237,10 +237,10 @@ private fun DayBody(vm: MainViewModel, date: LocalDate, today: LocalDate, nowHou
                     onCreateRange = { s, e -> onEdit(EditorRequest(0, date, s, e)) },
                 )
                 if (p.total == 0 && showHint) {
-                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        com.haps.app.ui.components.Phoenix(com.haps.app.ui.components.PhoenixMood.THINKING, Modifier.size(120.dp))
-                        Text("روی خط زمان بزن، یا نگه‌دار و بکش", style = MaterialTheme.typography.labelMedium, color = c.sub)
-                    }
+                    Text(
+                        "روی خط زمان بزن، یا نگه‌دار و بکش", style = MaterialTheme.typography.labelMedium, color = c.sub,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+                    )
                 }
             }
         }

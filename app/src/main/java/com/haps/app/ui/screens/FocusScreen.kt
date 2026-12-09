@@ -38,10 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haps.app.data.ActivityCategory
 import com.haps.app.domain.TimerMath
-import com.haps.app.ui.components.Phoenix
-import com.haps.app.ui.components.PhoenixMood
 import com.haps.app.timer.TimerSession
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.fa
@@ -97,15 +94,7 @@ fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone
             Spacer(Modifier.size(44.dp))
         }
 
-        // The phoenix keeps you company: reading while you study, determined otherwise, startled when time is over.
-        val mood = when {
-            over -> PhoenixMood.SURPRISED
-            s.category == ActivityCategory.STUDY -> PhoenixMood.READING
-            else -> PhoenixMood.FOCUSED
-        }
-        Box(Modifier.weight(1.3f).fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Phoenix(mood, Modifier.fillMaxSize())
-        }
+        Spacer(Modifier.weight(1f))
 
         Text(
             if (over) "از برنامه گذشته" else "باقی‌مانده",
