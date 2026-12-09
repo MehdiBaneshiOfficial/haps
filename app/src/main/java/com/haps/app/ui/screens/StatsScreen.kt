@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,9 @@ import com.haps.app.domain.DayReport
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.UiState
 import com.haps.app.ui.components.ClayIconButton
+import com.haps.app.ui.components.Phoenix
+import com.haps.app.ui.components.PhoenixMood
+import com.haps.app.ui.components.PhoenixNote
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.color
 import com.haps.app.ui.components.HapsIcon
@@ -115,11 +119,13 @@ private fun Overview(
     }
     val total = rows.sumOf { it.third.totalMinutes }
     if (total == 0) {
-        Text(
-            "هنوز چیزی ثبت نشده. برنامه بچین، انجامش بده یا تایمر بزن؛ اینجا گزارشش را می‌بینی.",
-            style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-        )
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Phoenix(PhoenixMood.THINKING, Modifier.size(160.dp))
+            Text(
+                "هنوز چیزی ثبت نشده. برنامه بچین، انجامش بده یا تایمر بزن؛ اینجا گزارشش را می‌بینی.",
+                style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center,
+            )
+        }
         return
     }
     // Share of time: one segmented bar.
@@ -163,6 +169,11 @@ private fun Detail(
     val s = remember(days) { CategoryReport.summary(cat, days) }
     var open by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    if (cat == ActivityCategory.STUDY && s.totalMinutes > 0) {
+        PhoenixNote(PhoenixMood.READING, "در این بازه ${hm(s.totalMinutes)} مطالعه کردی", "میانگین ${hm(s.avgPerDay)} در روز؛ همین‌طور ادامه بده!")
+    } else if (cat == ActivityCategory.SLEEP && s.totalMinutes > 0) {
+        PhoenixNote(PhoenixMood.SLEEPING, "میانگین خوابت ${hm(s.avgPerDay)} در روز بوده", "خواب کافی یعنی ذهن تازه برای مطالعه")
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Tile(Modifier.weight(1f), "کل", hm(s.totalMinutes))
         Tile(Modifier.weight(1f), "میانگین روزانه", hm(s.avgPerDay))
