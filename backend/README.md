@@ -10,7 +10,8 @@
 ## API (همه JSON، کاربر با `Authorization: Bearer <token>`)
 - `GET /ping` — ساعت سرور
 - `POST /auth/login {phone,password}` → `{token,user}` (محدودیت تلاش ناموفق)
-- `POST /bot/register` — فقط برای ربات (هدر `X-Bot-Key`)؛ ثبت‌نام را با شماره upsert می‌کند
+- `POST /bot/register` — push مستقیم از ربات (اختیاری؛ اگر هاست Cloudflare را بلاک کند کار نمی‌کند)
+- ثبت‌نام‌ها اصولاً **pull** می‌شوند: هاست از `worker_url/pending` می‌خواند و بعد `/ack` می‌زند — با cron و همین‌طور لحظه‌ی ورودِ شماره‌ی ناشناس
 - `GET /me`, `PUT /me {display_name}`
 - `GET /challenges`, `GET /challenges/{id}`, `POST /challenges/{id}/join|leave`
 - `POST /sync` — `{events:[{uuid,challenge_id,type:"checkin",ts_ms,tz_offset_min}], study_days:[{day,minutes}]}`
@@ -24,3 +25,7 @@
 
 ## مراحل بعد
 2 پنل ادمین · 3 ورود و صفحه‌ی چالش‌ها در اپ + صف آفلاین · 4 موتور ارزیابی شبانه (cron) و رتبه‌بندی
+
+## cron (هر ۱ دقیقه)
+`php /home/<کاربر-cPanel>/public_html/haps/cron/pull.php`
+اگر cron نداشتی، pull هنگام ورود هم کار می‌کند (فقط تأخیر تا اولین تلاش ورود).

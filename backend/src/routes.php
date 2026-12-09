@@ -130,26 +130,28 @@ function admin_route($m, $p) {
     fail(404, 'not_found');
 }
 
-/** Called by the Cloudflare Worker bot once a user finished registration. Idempotent (upsert by phone). */
-function bot_register($b) {
+/** Upsert a registration coming from the bot. Returns ['code'=>int,'body'=>array]. */
+function register_user($b) {
     $phone = normalize_phone($b['phone'] ?? '');
     $tg = (int)($b['telegram_id'] ?? 0);
     $name = trim((string)($b['name'] ?? ''));
     $hash = (string)($b['password_hash'] ?? '');
-    if (!$phone || $tg <= 0 || $name === '' || !preg_match('/^pbkdf2\$\d+\$[a-f0-9]+\$[a-f0-9]{64}$/', $hash)) fail(422, 'invalid_registration');
+    if (!$phone || $tg <= 0 || $name === '' || !preg_match('/^pbkdf2\\$\\d+\\$[a-f0-9]+\\$[a-f0-9]{64}$/', $hash)) return ['code' => 422, 'body' => ['error' => 'invalid_registration']];
     $age = isset($b['age']) ? (int)$b['age'] : null;
     $vals = [mb_substr($name, 0, 100), mb_substr((string)($b['grade'] ?? ''), 0, 40), mb_substr((string)($b['field'] ?? ''), 0, 40), $age, $hash];
     $st = db()->prepare('SELECT id, telegram_id FROM users WHERE phone = ?'); $st->execute([$phone]);
     $ex = $st->fetch();
     if ($ex) {
-        if ((int)$ex['telegram_id'] !== $tg) fail(409, 'phone_belongs_to_another_telegram');
+        if ((int)$ex['telegram_id'] !== $tg) return ['code' => 409, 'body' => ['error' => 'phone_belongs_to_another_telegram']];
         db()->prepare('UPDATE users SET full_name=?, grade=?, field=?, age=?, password_hash=? WHERE id=?')->execute(array_merge($vals, [$ex['id']]));
-        out(['ok' => true, 'updated' => true]);
+        return ['code' => 200, 'body' => ['ok' => true, 'updated' => true]];
     }
     db()->prepare('INSERT INTO users (telegram_id, phone, full_name, grade, field, age, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
         ->execute(array_merge([$tg, $phone], $vals, [now_utc()]));
-    out(['ok' => true, 'created' => true], 201);
+    return ['code' => 201, 'body' => ['ok' => true, 'created' => true]];
 }
+/** Push path (works only if the host lets the Worker in). */
+function bot_register($b) { $r = register_user($b); out($r['body'], $r['code']); }
 
 function login($b) {
     $phone = normalize_phone($b['phone'] ?? '');
@@ -161,6 +163,7 @@ function login($b) {
     if ((int)$c->fetchColumn() >= 10) fail(429, 'too_many_attempts');
     $st = db()->prepare('SELECT * FROM users WHERE phone = ?'); $st->execute([$phone]);
     $u = $st->fetch();
+    if (!$u && pull_registrations(true) > 0) { $st->execute([$phone]); $u = $st->fetch(); }   // maybe they just registered
     if (!$u || !verify_password($pw, $u['password_hash'])) {
         db()->prepare('INSERT INTO login_attempts (phone, ip, at) VALUES (?,?,?)')->execute([$phone, $ip, now_utc()]);
         fail(401, 'wrong_phone_or_password');

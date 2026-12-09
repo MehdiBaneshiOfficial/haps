@@ -2,6 +2,7 @@
 require __DIR__ . '/src/core.php';
 require __DIR__ . '/src/rules.php';
 require __DIR__ . '/src/routes.php';
+require __DIR__ . '/src/pull.php';
 
 $base = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
 $path = '/' . trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen($base)), '/');
