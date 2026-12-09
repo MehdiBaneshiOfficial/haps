@@ -353,7 +353,7 @@ private fun ChallengeCard(ch: Challenge, studyToday: Int, today: Long, onChanged
             Text(
                 when {
                     ended -> "${total.fa()} روزه · پایان یافته"
-                    upcoming -> "${(ch.startDay - today).fa()} روز تا شروع · ${total.fa()} روزه"
+                    upcoming -> "${(ch.startDay - today).toInt().fa()} روز تا شروع · ${total.fa()} روزه"
                     else -> "روز ${elapsed.fa()} از ${total.fa()} · ${if (left == 0) "امروز آخرین روز است" else "${left.fa()} روز مانده"}"
                 },
                 style = MaterialTheme.typography.labelMedium, color = c.tx,
