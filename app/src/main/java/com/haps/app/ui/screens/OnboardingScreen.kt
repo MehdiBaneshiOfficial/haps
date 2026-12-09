@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -103,6 +104,7 @@ private val SLIDES = listOf(
  * First-run intro: five illustrated slides, then the sign-up / sign-in page.
  * [onFinish] gets true when the person just signed in (the app then opens the Challenges tab).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OnboardingScreen(startPage: Int = 0, onFinish: (openChallenges: Boolean) -> Unit) {
     val c = Clay.c
