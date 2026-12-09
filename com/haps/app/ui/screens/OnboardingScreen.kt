@@ -1,0 +1,540 @@
+package com.haps.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haps.app.data.ActivityCategory
+import com.haps.app.online.OnlineManager
+import com.haps.app.ui.components.HapsButton
+import com.haps.app.ui.components.HapsIcon
+import com.haps.app.ui.components.HapsIconKind
+import com.haps.app.ui.components.HapsInput
+import com.haps.app.ui.components.OnPastel
+import com.haps.app.ui.components.Phoenix
+import com.haps.app.ui.components.PhoenixMood
+import com.haps.app.ui.components.Ring
+import com.haps.app.ui.components.SpeechBubble
+import com.haps.app.ui.components.clay
+import com.haps.app.ui.components.clayAccent
+import com.haps.app.ui.components.color
+import com.haps.app.ui.components.pastel
+import com.haps.app.ui.theme.Clay
+import com.haps.app.util.fa
+import com.haps.app.util.toPersianDigits
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private const val PAGES = 6
+private const val LAST = PAGES - 1
+
+private class Slide(val title: String, val body: String)
+
+private val SLIDES = listOf(
+    Slide("روزت ۲۴ ساعته؛ ببین کجا خرج می‌شود", "هاپس برنامه‌ریز روزانه‌ی فارسی توست. با تقویم شمسی و بدون نیاز به اینترنت."),
+    Slide("یک ضربه، یک بلوک", "روی جای خالی زمان‌بندی بزن تا فعالیت بسازی. بکشش تا جابه‌جا شود و با یک تیک انجامش بده. تکرار هفتگی هم دارد."),
+    Slide("تایمر تمرکز", "تایمر را از هر فعالیت شروع کن. زمان واقعی‌ات ثبت می‌شود و اعلان و صدا هم می‌گیری."),
+    Slide("برنامه یا واقعیت؟", "آمار هاپس برنامه‌ات را کنار آنچه واقعاً انجام دادی می‌گذارد: مطالعه، ورزش، خواب و بقیه."),
+    Slide("چالش‌های گروهی", "سحرخیزی و مطالعه را با بقیه جلو ببر. هر روز حاضری بزن و قوانین هر چالش را ببین. این بخش به یک حساب نیاز دارد."),
+    Slide("یک قدم تا چالش‌ها", "حسابت را در تلگرام می‌سازی و همین‌جا با شماره و رمزت وارد می‌شوی."),
+)
+
+/**
+ * First-run intro: five illustrated slides, then the sign-up / sign-in page.
+ * [onFinish] gets true when the person just signed in (the app then opens the Challenges tab).
+ */
+@Composable
+fun OnboardingScreen(startPage: Int = 0, onFinish: (openChallenges: Boolean) -> Unit) {
+    val c = Clay.c
+    val pager = rememberPagerState(initialPage = startPage.coerceIn(0, LAST)) { PAGES }
+    val scope = rememberCoroutineScope()
+    val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
+    LaunchedEffect(loggedIn) { if (loggedIn) onFinish(true) }
+    LaunchedEffect(Unit) { OnlineManager.loadBotUrl() }
+    BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+
+    val tints = listOf(c.ac, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), ActivityCategory.REST.color(), c.ac)
+    val blob by animateColorAsState(tints[pager.currentPage].copy(alpha = if (c.dark) 0.20f else 0.16f), tween(500), label = "blob")
+
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        // soft colour wash behind the art; it changes with the slide
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawCircle(blob, radius = size.width * 0.9f, center = Offset(size.width / 2f, size.height * 0.2f))
+        }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("هاپس", style = MaterialTheme.typography.titleMedium, color = c.ac, modifier = Modifier.weight(1f))
+                if (pager.currentPage < LAST) {
+                    Text(
+                        "رد کردن", style = MaterialTheme.typography.labelLarge, color = c.sub,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onFinish(false) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+                val reveal by animateFloatAsState(
+                    if (pager.currentPage == page) 1f else 0f,
+                    tween(1200, easing = FastOutSlowInEasing), label = "reveal",
+                )
+                val fade = Modifier.graphicsLayer {
+                    val off = abs((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    alpha = 1f - off * 0.85f
+                    scaleX = 1f - off * 0.12f; scaleY = 1f - off * 0.12f
+                }
+                if (page == LAST) AuthPage(reveal, fade, onSkip = { onFinish(false) })
+                else SlidePage(page, reveal, fade)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Dots(pager.currentPage, Modifier.weight(1f))
+                if (pager.currentPage < LAST) {
+                    HapsButton(
+                        if (pager.currentPage == LAST - 1) "شروع" else "بعدی", Modifier.width(140.dp),
+                    ) { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dots(current: Int, modifier: Modifier = Modifier) {
+    val c = Clay.c
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(PAGES) { i ->
+            val w by animateDpAsState(if (i == current) 24.dp else 8.dp, label = "dot")
+            Box(Modifier.size(width = w, height = 8.dp).clip(CircleShape).background(if (i == current) c.ac else c.line))
+        }
+    }
+}
+
+// ───────────────────────── Slides ─────────────────────────
+
+@Composable
+private fun SlidePage(page: Int, reveal: Float, fade: Modifier) {
+    val c = Clay.c
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 26.dp).then(fade),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            when (page) {
+                0 -> DayRingArt(reveal)
+                1 -> PlannerArt(reveal)
+                2 -> TimerArt(reveal)
+                3 -> StatsArt(reveal)
+                else -> ChallengeArt(reveal)
+            }
+        }
+        Text(SLIDES[page].title, style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
+        Text(
+            SLIDES[page].body, style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun bob(periodMs: Int = 1700): Float {
+    val t = rememberInfiniteTransition(label = "bob")
+    val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b")
+    return v
+}
+
+@Composable
+private fun FloatChip(kind: HapsIconKind, bg: Color, reveal: Float, phase: Int, modifier: Modifier = Modifier) {
+    val b = bob(1500 + phase * 250)
+    Box(
+        modifier.size(54.dp).graphicsLayer { alpha = reveal; translationY = (b - 0.5f) * 14.dp.toPx(); scaleX = 0.6f + 0.4f * reveal; scaleY = 0.6f + 0.4f * reveal }
+            .clay(18.dp, 4.dp, fill = bg, lip = Color.Black.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) { HapsIcon(kind, OnPastel, iconSize = 28.dp) }
+}
+
+/** Slide 1: a 24 h ring that fills with a typical day while the phoenix waves. */
+@Composable
+private fun DayRingArt(reveal: Float) {
+    val c = Clay.c
+    val segs = remember {
+        listOf(
+            7 to ActivityCategory.SLEEP, 3 to ActivityCategory.STUDY, 4 to ActivityCategory.WORK, 1 to ActivityCategory.REST,
+            1 to ActivityCategory.EXERCISE, 2 to ActivityCategory.PERSONAL, 2 to ActivityCategory.STUDY, 1 to ActivityCategory.REST,
+            3 to ActivityCategory.OTHER,
+        )
+    }
+    Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(246.dp)) {
+            val sw = 28.dp.toPx()
+            val rect = Size(size.width - sw, size.height - sw)
+            drawArc(c.tint, 0f, 360f, false, Offset(sw / 2, sw / 2), rect, style = Stroke(sw))
+            var start = -90f
+            var budget = 360f * reveal
+            for ((hours, cat) in segs) {
+                val full = hours * 15f
+                val shown = minOf(full, budget)
+                if (shown > 2.5f) drawArc(cat.color(), start + 1.2f, shown - 2.4f, false, Offset(sw / 2, sw / 2), rect, style = Stroke(sw, cap = StrokeCap.Butt))
+                budget -= full; start += full
+            }
+        }
+        Phoenix(PhoenixMood.HAPPY, Modifier.size(132.dp))
+        FloatChip(HapsIconKind.STUDY, ActivityCategory.STUDY.pastel(), reveal, 0, Modifier.align(Alignment.TopStart).offset(x = 6.dp, y = 14.dp))
+        FloatChip(HapsIconKind.EXERCISE, ActivityCategory.EXERCISE.pastel(), reveal, 1, Modifier.align(Alignment.CenterEnd).offset(x = (-2).dp, y = (-40).dp))
+        FloatChip(HapsIconKind.SLEEP, ActivityCategory.SLEEP.pastel(), reveal, 2, Modifier.align(Alignment.BottomStart).offset(x = 10.dp, y = (-18).dp))
+    }
+}
+
+@Composable
+private fun CheckDot(size: androidx.compose.ui.unit.Dp = 24.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Clay.c.ac), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size * 0.5f)) {
+            val w = this.size.width
+            val st = 2.4.dp.toPx()
+            drawLine(Color.White, Offset(w * 0.08f, w * 0.55f), Offset(w * 0.38f, w * 0.85f), st, StrokeCap.Round)
+            drawLine(Color.White, Offset(w * 0.38f, w * 0.85f), Offset(w * 0.95f, w * 0.18f), st, StrokeCap.Round)
+        }
+    }
+}
+
+private class Slot(val time: String, val title: String, val cat: ActivityCategory, val done: Boolean)
+
+/** Slide 2: a mini timeline whose blocks slide in one after another. */
+@Composable
+private fun PlannerArt(reveal: Float) {
+    val c = Clay.c
+    val slots = remember {
+        listOf(
+            Slot("۰۶:۰۰", "ورزش صبحگاهی", ActivityCategory.EXERCISE, true),
+            Slot("۰۸:۰۰", "مطالعه‌ی ریاضی", ActivityCategory.STUDY, true),
+            Slot("۱۱:۰۰", "کار پروژه", ActivityCategory.WORK, false),
+            Slot("۱۴:۰۰", "استراحت", ActivityCategory.REST, false),
+        )
+    }
+    Box(Modifier.size(width = 310.dp, height = 320.dp), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.padding(top = 6.dp).width(292.dp).clay(26.dp, 5.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            slots.forEachIndexed { i, s ->
+                val p = (reveal * (slots.size + 1) - i).coerceIn(0f, 1f)
+                Row(
+                    Modifier.graphicsLayer { alpha = p; translationY = (1f - p) * 26.dp.toPx() },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(s.time, style = MaterialTheme.typography.labelMedium, color = c.sub, modifier = Modifier.width(42.dp))
+                    Row(
+                        Modifier.weight(1f).height(54.dp).clay(15.dp, 4.dp, fill = s.cat.pastel(), lip = s.cat.color()).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HapsIcon(s.cat.iconKindForArt(), OnPastel, iconSize = 20.dp)
+                        Text(s.title, style = MaterialTheme.typography.titleSmall, color = OnPastel, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1)
+                        if (s.done) CheckDot()
+                    }
+                }
+            }
+        }
+        Phoenix(PhoenixMood.FOCUSED, Modifier.align(Alignment.BottomEnd).size(104.dp).offset(x = (-6).dp, y = 4.dp))
+    }
+}
+
+private fun ActivityCategory.iconKindForArt(): HapsIconKind = when (this) {
+    ActivityCategory.EXERCISE -> HapsIconKind.EXERCISE
+    ActivityCategory.STUDY -> HapsIconKind.STUDY
+    ActivityCategory.WORK -> HapsIconKind.WORK
+    ActivityCategory.REST -> HapsIconKind.REST
+    ActivityCategory.SLEEP -> HapsIconKind.SLEEP
+    ActivityCategory.PERSONAL -> HapsIconKind.PERSONAL
+    ActivityCategory.OTHER -> HapsIconKind.OTHER
+}
+
+/** Slide 3: a ring timer that counts down while the phoenix reads next to it. */
+@Composable
+private fun TimerArt(reveal: Float) {
+    val c = Clay.c
+    val secs = (1500 - 1080 * reveal).toInt()
+    Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(228.dp), contentAlignment = Alignment.Center) {
+            Ring(0.72f * reveal, Modifier.fillMaxSize(), stroke = 18.dp, color = ActivityCategory.STUDY.color(), track = c.tint)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("%02d:%02d".format(secs / 60, secs % 60).toPersianDigits(), style = MaterialTheme.typography.displaySmall, color = c.tx)
+                Row(
+                    Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(ActivityCategory.STUDY.pastel()).padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HapsIcon(HapsIconKind.STUDY, OnPastel, iconSize = 16.dp)
+                    Text("مطالعه‌ی ریاضی", style = MaterialTheme.typography.labelMedium, color = OnPastel)
+                }
+            }
+        }
+        Phoenix(PhoenixMood.READING, Modifier.align(Alignment.BottomEnd).size(110.dp).offset(x = 4.dp, y = 8.dp))
+        FloatChip(HapsIconKind.TIMER, ActivityCategory.PERSONAL.pastel(), reveal, 1, Modifier.align(Alignment.TopStart).offset(x = 8.dp, y = 10.dp))
+    }
+}
+
+/** Slide 4: planned (wide, pale) vs real (narrow, solid) bars for a week. */
+@Composable
+private fun StatsArt(reveal: Float) {
+    val c = Clay.c
+    val days = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+    val plan = listOf(0.70f, 0.80f, 0.60f, 0.90f, 0.70f, 0.50f, 0.80f)
+    val real = listOf(0.55f, 0.85f, 0.40f, 0.95f, 0.65f, 0.30f, 0.75f)
+    val study = ActivityCategory.STUDY.color()
+    Box(Modifier.size(width = 310.dp, height = 320.dp), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.padding(top = 10.dp).width(292.dp).clay(26.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Legend(c.tint2, "برنامه"); Legend(study, "واقعی")
+            }
+            Row(Modifier.fillMaxWidth().height(170.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                days.forEachIndexed { i, d ->
+                    val p = (reveal * (days.size + 2) - i).coerceIn(0f, 1f)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(width = 28.dp, height = 140.dp), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.size(width = 28.dp, height = (140 * plan[i]).dp).clip(RoundedCornerShape(10.dp)).background(c.tint2))
+                            Box(Modifier.size(width = 16.dp, height = (140 * real[i] * p).dp).clip(RoundedCornerShape(8.dp)).background(if (i == 3) c.ac else study))
+                        }
+                        Text(d, style = MaterialTheme.typography.labelMedium, color = c.sub)
+                    }
+                }
+            }
+        }
+        Phoenix(PhoenixMood.THINKING, Modifier.align(Alignment.BottomStart).size(92.dp).offset(x = 6.dp, y = 6.dp))
+    }
+}
+
+@Composable
+private fun Legend(color: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(color))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Clay.c.sub)
+    }
+}
+
+/** Slide 5: a tilted challenge card whose check-in button flips to "done", with confetti. */
+@Composable
+private fun ChallengeArt(reveal: Float) {
+    val c = Clay.c
+    val done = reveal > 0.72f
+    val gold = ActivityCategory.PERSONAL.color()
+    val confetti = remember {
+        listOf(
+            Triple(0.10f, ActivityCategory.STUDY, 0.00f), Triple(0.22f, ActivityCategory.PERSONAL, 0.10f), Triple(0.34f, ActivityCategory.EXERCISE, 0.04f),
+            Triple(0.47f, ActivityCategory.WORK, 0.14f), Triple(0.60f, ActivityCategory.REST, 0.02f), Triple(0.72f, ActivityCategory.PERSONAL, 0.12f),
+            Triple(0.84f, ActivityCategory.STUDY, 0.06f), Triple(0.92f, ActivityCategory.EXERCISE, 0.16f),
+        )
+    }
+    Box(Modifier.size(width = 310.dp, height = 330.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.width(250.dp).height(170.dp).offset(y = 26.dp).graphicsLayer { rotationZ = 5f }
+                .clay(24.dp, 4.dp, fill = c.tint),
+        )
+        Column(
+            Modifier.width(270.dp).offset(y = 6.dp).graphicsLayer { rotationZ = -3f }.clay(24.dp, 5.dp).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(ActivityCategory.PERSONAL.pastel()), contentAlignment = Alignment.Center) {
+                    HapsIcon(HapsIconKind.SUN, OnPastel, iconSize = 26.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("سحرخیزی ۳۰ روزه", style = MaterialTheme.typography.titleSmall, color = c.tx)
+                    Text("حاضری بین ۰۴:۳۰ تا ۰۷:۳۰", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.tint)) {
+                Box(Modifier.fillMaxWidth(0.12f + 0.38f * reveal).height(10.dp).clip(RoundedCornerShape(5.dp)).background(gold))
+            }
+            Box(
+                Modifier.fillMaxWidth().height(46.dp).then(if (done) Modifier.clayAccent(14.dp, 3.dp) else Modifier.clay(14.dp, 3.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (done) "امروز ثبت شد ✓" else "ثبت حاضری", style = MaterialTheme.typography.labelLarge, color = if (done) Color.White else c.tx)
+            }
+        }
+        // medal pops in
+        Box(
+            Modifier.align(Alignment.TopEnd).offset(x = (-14).dp, y = (-2).dp).size(60.dp)
+                .graphicsLayer { val s = (reveal * 1.8f - 0.2f).coerceIn(0f, 1f); scaleX = s; scaleY = s; rotationZ = 10f }
+                .clip(CircleShape).background(gold),
+            contentAlignment = Alignment.Center,
+        ) { HapsIcon(HapsIconKind.CHALLENGE, Color.White, iconSize = 32.dp) }
+        Phoenix(PhoenixMood.HAPPY, Modifier.align(Alignment.BottomStart).size(96.dp).offset(x = 0.dp, y = 8.dp))
+        // confetti
+        Canvas(Modifier.fillMaxSize()) {
+            confetti.forEachIndexed { i, (x, cat, delay) ->
+                val t = ((reveal - 0.45f - delay) * 2.2f).coerceIn(0f, 1f)
+                if (t > 0f && t < 1f) {
+                    val cx = size.width * x + (if (i % 2 == 0) 1 else -1) * 14.dp.toPx() * t
+                    val cy = size.height * 0.05f + size.height * 0.75f * t
+                    drawRoundRect(cat.color().copy(alpha = 1f - t), Offset(cx, cy), Size(9.dp.toPx(), 14.dp.toPx()), CornerRadius(3.dp.toPx()))
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── Last page: sign up / sign in ─────────────────────────
+
+@Composable
+private fun AuthPage(reveal: Float, fade: Modifier, onSkip: () -> Unit) {
+    val c = Clay.c
+    val botUrl by OnlineManager.botUrl.collectAsStateWithLifecycle()
+    val uri = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var signIn by rememberSaveable { mutableStateOf(false) }
+    var openedBot by remember { mutableStateOf(false) }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var pass by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val handle = "@" + botUrl.substringAfterLast('/').ifBlank { "TheHapsbot" }
+
+    // Back from Telegram → show the sign-in form
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, openedBot) {
+        var wasStopped = false
+        val obs = LifecycleEventObserver { _, e ->
+            if (!openedBot) return@LifecycleEventObserver
+            if (e == Lifecycle.Event.ON_STOP) wasStopped = true
+            if (e == Lifecycle.Event.ON_RESUME && wasStopped) { signIn = true; openedBot = false }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
+    fun submit() {
+        if (busy || phone.isBlank() || pass.isEmpty()) return
+        busy = true
+        scope.launch { error = OnlineManager.login(phone, pass); busy = false }
+    }
+
+    Column(
+        Modifier.fillMaxSize().then(fade).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Phoenix(PhoenixMood.HAPPY, Modifier.size(120.dp).graphicsLayer { scaleX = 0.7f + 0.3f * reveal; scaleY = 0.7f + 0.3f * reveal })
+            SpeechBubble("چالش‌ها منتظرتن!", Modifier.graphicsLayer { alpha = reveal })
+        }
+        Text(SLIDES[LAST].title, style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
+        Text(SLIDES[LAST].body, style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center)
+
+        // two-way switch
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tint).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(false to "ثبت‌نام جدید", true to "وارد می‌شوم").forEach { (mode, label) ->
+                val on = signIn == mode
+                Box(
+                    Modifier.weight(1f).height(42.dp)
+                        .then(if (on) Modifier.clayAccent(13.dp, 3.dp) else Modifier)
+                        .clip(RoundedCornerShape(13.dp)).clickable { signIn = mode; error = null },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.sub) }
+            }
+        }
+
+        if (!signIn) {
+            Column(Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Step(1, "ربات $handle را در تلگرام باز کن")
+                Step(2, "Start را بزن و مراحل ثبت‌نام را کامل کن: نام، شماره‌ی موبایل و یک رمز")
+                Step(3, "به هاپس برگرد و با همان شماره و رمز وارد شو")
+                HapsButton("باز کردن $handle در تلگرام") {
+                    if (botUrl.isNotBlank()) { openedBot = true; uri.openUri(botUrl) }
+                }
+                Text(
+                    "وقتی از تلگرام برگردی، خودم تو را به بخش ورود می‌برم.",
+                    style = MaterialTheme.typography.bodySmall, color = c.sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HapsInput(phone, { phone = it; error = null }, "شماره موبایل (۰۹…)", KeyboardType.Phone, ImeAction.Next)
+                HapsInput(pass, { pass = it; error = null }, "رمز", KeyboardType.Password, ImeAction.Done, transform = PasswordVisualTransformation(), onDone = { submit() })
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
+                HapsButton(if (busy) "در حال ورود…" else "ورود", enabled = !busy && phone.isNotBlank() && pass.isNotEmpty()) { submit() }
+                Text(
+                    "هنوز حساب نداری؟ ثبت‌نام در تلگرام",
+                    style = MaterialTheme.typography.labelLarge, color = c.ac, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { signIn = false }.padding(vertical = 6.dp),
+                )
+            }
+        }
+
+        Text(
+            "فعلاً بدون حساب ادامه می‌دهم", style = MaterialTheme.typography.labelLarge, color = c.sub,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onSkip).padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+        Text(
+            "بقیه‌ی اپ بدون حساب هم کامل کار می‌کند؛ حساب فقط برای چالش‌هاست.",
+            style = MaterialTheme.typography.bodySmall, color = c.sub, textAlign = TextAlign.Center,
+        )
+        Box(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun Step(n: Int, text: String) {
+    val c = Clay.c
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(c.tint2), contentAlignment = Alignment.Center) {
+            Text(n.fa(), style = MaterialTheme.typography.labelLarge, color = c.ac)
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.tx, modifier = Modifier.weight(1f))
+    }
+}
