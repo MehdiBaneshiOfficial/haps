@@ -47,6 +47,30 @@ sealed interface UiState<out T> {
 
 enum class ThemeMode { LIGHT, DARK, SYSTEM }
 
+enum class StatsPeriod { DAY, WEEK, MONTH, YEAR }
+
+/** The window the Stats screen shows ([from]..[to]) and the one it is compared with ([prevFrom]..[prevTo]). */
+data class StatsWindow(val period: StatsPeriod, val from: LocalDate, val to: LocalDate, val prevFrom: LocalDate, val prevTo: LocalDate) {
+    companion object {
+        fun of(period: StatsPeriod, anchor: LocalDate): StatsWindow = when (period) {
+            // a day is compared with the average of the 7 days before it
+            StatsPeriod.DAY -> StatsWindow(period, anchor, anchor, anchor.minusDays(7), anchor.minusDays(1))
+            StatsPeriod.WEEK -> {
+                val start = anchor.minusDays(com.haps.app.domain.StatsEngine.weekIndex(anchor).toLong())
+                StatsWindow(period, start, start.plusDays(6), start.minusDays(7), start.minusDays(1))
+            }
+            StatsPeriod.MONTH -> {
+                val start = PersianDate.monthStart(anchor)
+                StatsWindow(period, start, PersianDate.addMonths(start, 1).minusDays(1), PersianDate.addMonths(start, -1), start.minusDays(1))
+            }
+            StatsPeriod.YEAR -> {
+                val start = PersianDate.yearStart(anchor)
+                StatsWindow(period, start, PersianDate.addMonths(start, 12).minusDays(1), PersianDate.addMonths(start, -12), start.minusDays(1))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as HapsApp).repository
@@ -154,6 +178,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .onStart { emit(UiState.Loading) }
                     .catch { emit(UiState.Error(it.message ?: "خطای نامشخص")) }
             }.stateIn(viewModelScope, share, UiState.Loading)
+
+    /** Stats screen: which period and which date inside it. Opens on today. */
+    val statsPeriod = MutableStateFlow(StatsPeriod.DAY)
+    val statsAnchor = MutableStateFlow(LocalDate.now())
+    val statsWindow: StateFlow<StatsWindow> = combine(statsPeriod, statsAnchor) { p, a -> StatsWindow.of(p, a) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, StatsWindow.of(StatsPeriod.DAY, LocalDate.now()))
+    /** Activities + entries of the comparison window and the shown window together (prevFrom..to). */
+    val statsData: StateFlow<UiState<RangeData>> =
+        statsWindow.flatMapLatest { w ->
+            flow<UiState<RangeData>> {
+                val today = LocalDate.now()
+                if (!w.prevFrom.isAfter(today)) repo.materialize(w.prevFrom, if (w.to.isAfter(today)) today else w.to)
+                emitAll(repo.observeRange(w.prevFrom, w.to).map { UiState.Success(it) })
+            }.onStart { emit(UiState.Loading) }
+                .catch { emit(UiState.Error(it.message ?: "خطای نامشخص")) }
+        }.stateIn(viewModelScope, share, UiState.Loading)
 
     /** Report window in days ending today (7 or 30) and the data behind the stats screen. */
     val reportDays = MutableStateFlow(30)

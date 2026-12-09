@@ -37,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
@@ -170,44 +173,36 @@ private fun ChallengeList(vm: MainViewModel) {
 
     LaunchedEffect(Unit) { OnlineManager.refresh(); OnlineManager.sync() }
 
-    // header
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text("چالش‌ها", style = MaterialTheme.typography.headlineMedium, color = c.tx)
-            Text(
-                if (name.isBlank()) PersianDate.full(LocalDate.now()) else "سلام $name · ${PersianDate.dayMonth(LocalDate.now())}",
-                style = MaterialTheme.typography.bodySmall, color = c.sub,
-            )
-        }
-        Text(if (loading) "…" else "به‌روزرسانی", style = MaterialTheme.typography.labelMedium, color = c.ac,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { scope.launch { OnlineManager.refresh(); OnlineManager.sync() } }.padding(8.dp))
-        Text("خروج", style = MaterialTheme.typography.labelMedium, color = c.sub,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { OnlineManager.logout() }.padding(8.dp))
-    }
-    if (offline) Banner("اینترنت در دسترس نیست؛ آخرین اطلاعات ذخیره‌شده را می‌بینی. حاضری‌ها ثبت می‌شوند و بعداً ارسال می‌شوند.", false)
-    if (pending > 0) Banner("${pending.fa()} حاضری منتظر ارسال به سرور است.", true)
-
-    // summary
     val mine = list.filter { it.joined && !it.isEnded(today) }
     val doneToday = remember(list, studyToday, version) {
         mine.count { it.myStatus == "active" && today >= it.startDay && (if (it.isCheckin) OnlineManager.checkedToday(it.id) else studyToday >= it.minMinutes) }
     }
     val activeMine = mine.count { it.myStatus == "active" && today >= it.startDay }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile(mine.size.fa(), "چالش جاری من", Modifier.weight(1f))
-        StatTile("${doneToday.fa()} از ${activeMine.fa()}", "انجام‌شده‌ی امروز", Modifier.weight(1f), highlight = activeMine > 0 && doneToday == activeMine)
-        StatTile(list.count { !it.isEnded(today) }.fa(), "چالش باز", Modifier.weight(1f))
-    }
+    val openCount = list.count { !it.isEnded(today) }
 
-    // filters
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Hero(
+        name = name, loading = loading, done = doneToday, active = activeMine, mine = mine.size, open = openCount,
+        onRefresh = { scope.launch { OnlineManager.refresh(); OnlineManager.sync() } },
+        onLogout = { OnlineManager.logout() },
+    )
+    if (offline) Banner("اینترنت در دسترس نیست؛ آخرین اطلاعات ذخیره‌شده را می‌بینی. حاضری‌ها ثبت می‌شوند و بعداً ارسال می‌شوند.", false)
+    if (pending > 0) Banner("${pending.fa()} حاضری منتظر ارسال به سرور است.", true)
+
+    // filters: one segmented pill
+    Row(Modifier.fillMaxWidth().clay(18.dp, 4.dp).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Filter.values().forEach { f ->
             val on = filter == f.name
-            Text(
-                f.label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx,
-                modifier = Modifier.then(if (on) Modifier.clayAccent(14.dp, 3.dp) else Modifier.clay(14.dp, 3.dp))
-                    .clip(RoundedCornerShape(14.dp)).clickable { filter = f.name }.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            val count = when (f) { Filter.ALL -> list.size; Filter.MINE -> list.count { it.joined }; Filter.ENDED -> list.count { it.isEnded(today) } }
+            Row(
+                Modifier.weight(1f).height(40.dp).then(if (on) Modifier.clayAccent(13.dp, 3.dp) else Modifier)
+                    .clip(RoundedCornerShape(13.dp)).clickable { filter = f.name },
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(f.label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.sub, maxLines = 1)
+                if (count > 0) Text(
+                    " ${count.fa()}", style = MaterialTheme.typography.labelSmall, color = if (on) Color.White.copy(alpha = 0.8f) else c.sub,
+                )
+            }
         }
     }
 
@@ -317,48 +312,11 @@ private fun ChallengeCard(ch: Challenge, studyToday: Int, today: Long, onChanged
     val left = (ch.endDay - today).toInt().coerceAtLeast(0)
     val accent = ch.accent()
 
-    Column(
-        Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(16.dp).animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // title row
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(ch.soft()), contentAlignment = Alignment.Center) {
-                HapsIcon(if (ch.isCheckin) HapsIconKind.SUN else HapsIconKind.STUDY, OnPastel, iconSize = 26.dp)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(ch.title, style = MaterialTheme.typography.titleSmall, color = c.tx)
-                Text(
-                    if (ch.isCheckin) "سحرخیزی · حاضری روزانه" else "مطالعه · هدف روزانه",
-                    style = MaterialTheme.typography.labelMedium, color = c.sub,
-                )
-            }
-            when {
-                ended -> Chip("تمام شده", c.sub, c.tint)
-                upcoming -> Chip("به‌زودی", OnPastel, ActivityCategory.PERSONAL.pastel())
-                ch.joined -> Chip("عضوی", Color.White, c.ac)
-                else -> Chip("جاری", c.ac, c.tint2)
-            }
-        }
+    Column(Modifier.fillMaxWidth().clay(24.dp, 5.dp).clip(RoundedCornerShape(24.dp)).animateContentSize()) {
+        CardHeader(ch, ended, upcoming, total, elapsed, left, today)
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (ch.description.isNotBlank()) Text(ch.description, style = MaterialTheme.typography.bodySmall, color = c.sub)
-
-        // timeline
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row {
-                Text(PersianDate.dayMonth(LocalDate.ofEpochDay(ch.startDay)), style = MaterialTheme.typography.labelMedium, color = c.sub)
-                Box(Modifier.weight(1f))
-                Text(PersianDate.dayMonth(LocalDate.ofEpochDay(ch.endDay)), style = MaterialTheme.typography.labelMedium, color = c.sub)
-            }
-            Bar(if (ended) 1f else elapsed.toFloat() / total, if (ended) c.sub else accent)
-            Text(
-                when {
-                    ended -> "${total.fa()} روزه · پایان یافته"
-                    upcoming -> "${(ch.startDay - today).toInt().fa()} روز تا شروع · ${total.fa()} روزه"
-                    else -> "روز ${elapsed.fa()} از ${total.fa()} · ${if (left == 0) "امروز آخرین روز است" else "${left.fa()} روز مانده"}"
-                },
-                style = MaterialTheme.typography.labelMedium, color = c.tx,
-            )
-        }
+        DayTrack(total, elapsed, ended, upcoming, if (ended) c.sub else accent)
 
         // today block
         when {
@@ -475,6 +433,7 @@ private fun ChallengeCard(ch: Challenge, studyToday: Int, today: Long, onChanged
             }
         }
     }
+    }
 }
 
 @Composable
@@ -483,5 +442,186 @@ private fun DetailLine(label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.sub, modifier = Modifier.size(width = 54.dp, height = 20.dp))
         Text(value, style = MaterialTheme.typography.bodySmall, color = c.tx, modifier = Modifier.weight(1f))
+    }
+}
+
+// ───────────────────────── New look ─────────────────────────
+
+/** Brand-colored top card: greeting, today's progress ring across my challenges, quick counts. */
+@Composable
+private fun Hero(
+    name: String, loading: Boolean, done: Int, active: Int, mine: Int, open: Int,
+    onRefresh: () -> Unit, onLogout: () -> Unit,
+) {
+    val c = Clay.c
+    val frac = if (active == 0) 0f else done.toFloat() / active
+    val ringF by animateFloatAsState(frac, label = "hero")
+    val white = Color.White
+    Column(
+        Modifier.fillMaxWidth().clay(26.dp, 5.dp, fill = c.ac, lip = c.acEdge).clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(c.ac, c.acEdge))).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("چالش‌ها", style = MaterialTheme.typography.headlineMedium, color = white)
+                Text(
+                    if (name.isBlank()) PersianDate.full(LocalDate.now()) else "سلام $name · ${PersianDate.dayMonth(LocalDate.now())}",
+                    style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.85f),
+                )
+            }
+            GlassPill(if (loading) "…" else "به‌روزرسانی", onRefresh)
+            GlassPill("خروج", onLogout)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                Ring(ringF, Modifier.fillMaxSize(), stroke = 10.dp, color = white, track = white.copy(alpha = 0.22f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (active == 0) "—" else "${done.fa()}/${active.fa()}", style = MaterialTheme.typography.titleLarge, color = white)
+                    Text("امروز", style = MaterialTheme.typography.labelSmall, color = white.copy(alpha = 0.8f))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    when {
+                        active == 0 && mine == 0 -> "هنوز به چالشی نپیوسته‌ای"
+                        active == 0 -> "چالش‌هایت به‌زودی شروع می‌شوند"
+                        done == active -> "همه‌ی چالش‌های امروز انجام شد!"
+                        done == 0 -> "امروز هنوز شروع نکرده‌ای"
+                        else -> "${(active - done).fa()} چالش دیگر برای امروز"
+                    },
+                    style = MaterialTheme.typography.titleSmall, color = white,
+                )
+                Text(
+                    if (active > 0 && done == active) "ققنوس بهت افتخار می‌کند." else "هر روز یک قدم؛ زنجیره را نشکن.",
+                    style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.85f),
+                )
+            }
+            Phoenix(
+                if (active > 0 && done == active) PhoenixMood.HAPPY else if (active == 0) PhoenixMood.THINKING else PhoenixMood.FOCUSED,
+                Modifier.size(64.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassStat("${mine.fa()}", "چالش من", Modifier.weight(1f))
+            GlassStat("${open.fa()}", "چالش باز", Modifier.weight(1f))
+            GlassStat(if (active == 0) "—" else "${(frac * 100).toInt().fa()}٪", "پیشرفت امروز", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun GlassPill(text: String, onClick: () -> Unit) {
+    Text(
+        text, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.18f)).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun GlassStat(value: String, label: String, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.16f)).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, style = MaterialTheme.typography.titleSmall, color = Color.White)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+    }
+}
+
+/** Colored band on top of each challenge: icon, title, status and a big countdown. */
+@Composable
+private fun CardHeader(ch: Challenge, ended: Boolean, upcoming: Boolean, total: Int, elapsed: Int, left: Int, today: Long) {
+    val c = Clay.c
+    val accent = ch.accent()
+    val top = if (ended) c.tint else ch.soft()
+    val bottom = if (ended) c.tint else accent.copy(alpha = 0.55f)
+    Column(
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(top, bottom))).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+                HapsIcon(if (ch.isCheckin) HapsIconKind.SUN else HapsIconKind.STUDY, if (ended) c.sub else accent, iconSize = 28.dp)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(ch.title, style = MaterialTheme.typography.titleMedium, color = if (ended) c.tx else OnPastel, maxLines = 2)
+                Text(
+                    if (ch.isCheckin) "سحرخیزی · حاضری روزانه" else "مطالعه · هدف روزانه",
+                    style = MaterialTheme.typography.labelMedium, color = if (ended) c.sub else OnPastel.copy(alpha = 0.7f),
+                )
+            }
+            when {
+                ended -> Chip("تمام شده", c.sub, c.bg)
+                upcoming -> Chip("به‌زودی", OnPastel, Color.White.copy(alpha = 0.85f))
+                ch.joined -> Chip("عضوی ✓", Color.White, OnPastel)
+                else -> Chip("در جریان", OnPastel, Color.White.copy(alpha = 0.85f))
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val big = when { ended -> total; upcoming -> (ch.startDay - today).toInt(); else -> left }
+            Text(big.fa(), style = MaterialTheme.typography.displaySmall, color = if (ended) c.tx else OnPastel)
+            Text(
+                when { ended -> "روز طول کشید"; upcoming -> "روز تا شروع"; left == 0 -> "امروز روز آخر است"; else -> "روز مانده" },
+                style = MaterialTheme.typography.labelLarge, color = if (ended) c.sub else OnPastel.copy(alpha = 0.75f),
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            Box(Modifier.weight(1f))
+            MemberStack(ch.members, if (ended) c.sub else accent)
+        }
+    }
+}
+
+/** A few overlapping circles + the member count. */
+@Composable
+private fun MemberStack(count: Int, accent: Color) {
+    val tones = listOf(accent, ActivityCategory.EXERCISE.color(), ActivityCategory.WORK.color())
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width((18 + 14 * (minOf(count, 3) - 1).coerceAtLeast(0)).dp).height(26.dp)) {
+            repeat(minOf(count, 3)) { i ->
+                Box(
+                    Modifier.offset(x = (i * 14).dp).size(26.dp).clip(CircleShape).background(Color.White)
+                        .padding(2.dp).clip(CircleShape).background(tones[i % tones.size]),
+                )
+            }
+        }
+        Text(
+            " ${count.fa()} نفر", style = MaterialTheme.typography.labelMedium, color = OnPastel,
+            modifier = Modifier.padding(start = 10.dp),
+        )
+    }
+}
+
+/** One pill per day of the challenge (bar for long ones): past filled, today dark, future empty. */
+@Composable
+private fun DayTrack(total: Int, elapsed: Int, ended: Boolean, upcoming: Boolean, color: Color) {
+    val c = Clay.c
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (total <= 45) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(total) { i ->
+                    val state = when {
+                        ended -> 0
+                        upcoming -> 2
+                        i < elapsed - 1 -> 0
+                        i == elapsed - 1 -> 1
+                        else -> 2
+                    }
+                    Box(
+                        Modifier.weight(1f).height(if (state == 1) 12.dp else 8.dp).clip(RoundedCornerShape(4.dp))
+                            .background(when (state) { 0 -> color; 1 -> c.tx; else -> c.tint }),
+                    )
+                }
+            }
+        } else Bar(if (ended) 1f else elapsed.toFloat() / total, color)
+        Text(
+            when {
+                ended -> "${total.fa()} روزه · پایان یافته"
+                upcoming -> "${total.fa()} روزه · هنوز شروع نشده"
+                else -> "روز ${elapsed.fa()} از ${total.fa()}"
+            },
+            style = MaterialTheme.typography.labelMedium, color = c.sub,
+        )
     }
 }
