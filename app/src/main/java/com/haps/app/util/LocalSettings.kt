@@ -47,6 +47,12 @@ object LocalSettings {
         get() = sp.getLong(KEY_LAST_REMINDER, 0L)
         set(v) { sp.edit().putLong(KEY_LAST_REMINDER, v).apply() }
 
+    /** True once the first-run intro has been finished or skipped. */
+    var onboardingSeen: Boolean
+        get() = sp.getBoolean(KEY_ONBOARDING, false)
+        set(v) { sp.edit().putBoolean(KEY_ONBOARDING, v).apply() }
+
+    private const val KEY_ONBOARDING = "onboarding_seen"
     private const val KEY_SNAP = "snap"
     private const val KEY_REMINDER = "reminder_enabled"
     private const val KEY_LEAD = "reminder_lead"

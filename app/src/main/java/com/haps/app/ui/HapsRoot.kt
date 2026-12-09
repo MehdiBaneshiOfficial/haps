@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.haps.app.ui.components.HapsBottomBar
 import com.haps.app.ui.screens.ChallengesScreen
+import com.haps.app.ui.screens.OnboardingScreen
+import com.haps.app.util.LocalSettings
 import com.haps.app.ui.screens.HomeScreen
 import com.haps.app.ui.screens.StatsScreen
 import com.haps.app.ui.screens.EditorRequest
@@ -33,6 +35,19 @@ fun HapsRoot(vm: MainViewModel) {
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var focus by rememberSaveable { mutableStateOf(false) }
+    // Intro: shown on first launch from page 0; the Challenges card reopens it on the sign-in page (5).
+    var introPage by rememberSaveable { mutableStateOf(if (LocalSettings.onboardingSeen) -1 else 0) }
+
+    if (introPage >= 0) {
+        // Reopened from Challenges: system back returns to the app instead of closing it.
+        BackHandler(enabled = LocalSettings.onboardingSeen) { introPage = -1 }
+        OnboardingScreen(startPage = introPage) { openChallenges ->
+            LocalSettings.onboardingSeen = true
+            if (openChallenges) tab = 3
+            introPage = -1
+        }
+        return
+    }
 
     // A tap on the timer notification opens the big timer.
     val target by AppIntents.target.collectAsStateWithLifecycle()
@@ -52,7 +67,7 @@ fun HapsRoot(vm: MainViewModel) {
                 } else if (tab == 2) {
                     StatsScreen(vm)
                 } else if (tab == 3) {
-                    ChallengesScreen(vm)
+                    ChallengesScreen(vm, onOpenSignIn = { introPage = 5 })
                 } else {
                     PlannerScreen(vm, onEdit = { editor = it }, onOpenTimer = { focus = true })
                 }
