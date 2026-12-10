@@ -127,11 +127,17 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
             loaded = true
         }
     }
-    // Learned suggestion: recomputed whenever the study fields change.
-    var suggestion by remember { mutableStateOf<com.haps.app.domain.SpeedEstimator.Estimate?>(null) }
-    LaunchedEffect(category, subject, taskType) {
-        val sj = subject; val tt = taskType
-        suggestion = if (category == ActivityCategory.STUDY && sj != null && tt != null) vm.speedEstimate(sj, tt) else null
+    // Learned suggestion: recomputed whenever anything it depends on changes.
+    var suggestion by remember { mutableStateOf<com.haps.app.domain.Recommendation?>(null) }
+    // False while the end is still the default, so a new block can take the learned length on save.
+    var endEdited by remember { mutableStateOf(req.end > 0) }
+    // Length the suggestion is relative to; kept while the suggestion itself changes the end, so taps never compound.
+    var baseMinutes by remember { mutableIntStateOf(0) }
+    LaunchedEffect(category, subject, taskType, quantity, start, end, isNew) {
+        if (baseMinutes == 0) baseMinutes = (end - start).coerceAtLeast(0)
+        suggestion = if (isNew) vm.recommend(
+            com.haps.app.domain.TaskSpec(category, subject, taskType, quantity, baseMinutes, deadlineEpochDay = date.toEpochDay()),
+        ) else null
     }
 
     LaunchedEffect(loaded) {
@@ -154,6 +160,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     )
 
     fun save() {
+        if (isNew && !endEdited) suggestion?.let { end = minOf(start + it.minutes, MINUTES_PER_DAY) }
         if (ActivityValidator.validate(title, start, end) != null || (inSeries && applyAll && mask == 0)) { shake = true; return }
         val a = build()
         val horizon = date.plusDays(SERIES_HORIZON_DAYS)
@@ -224,16 +231,19 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                     Text(quantity?.let { "تعداد: $it" } ?: "تعداد: —", style = MaterialTheme.typography.labelLarge, color = c.tx, modifier = Modifier.weight(1f))
                     Pill("+", false, Modifier.width(48.dp)) { quantity = (quantity ?: 0) + 5 }
                 }
-                val est = suggestion; val q = quantity
-                if (est != null && q != null) {
-                    val mins = est.minutesFor(q)
-                    val why = if (est.personal) "بر اساس سرعت خودت" else "تخمین اولیه؛ با استفاده دقیق‌تر می‌شه"
-                    val applied = end - start == mins
-                    Pill(
-                        if (applied) "✓ $mins دقیقه ($why)" else "پیشنهاد: $mins دقیقه ($why)",
-                        applied, Modifier.fillMaxWidth(),
-                    ) { end = minOf(start + mins, MINUTES_PER_DAY) }
-                }
+            }
+            // Learned length: applied automatically to a new block unless the user set the end themselves.
+            // Structured blocks always show the estimate; plain blocks only once there is something learned.
+            suggestion?.takeIf { est -> quantity != null && subject != null && taskType != null || est.personal }?.let { est ->
+                val mins = est.minutes
+                val structured = quantity != null && subject != null && taskType != null
+                val why = if (!est.personal) "تخمین اولیه؛ با استفاده دقیق‌تر می‌شه"
+                else if (structured) "بر اساس سرعت خودت" else "بر اساس سوابق خودت"
+                val applied = end - start == mins
+                Pill(
+                    if (applied) "✓ $mins دقیقه ($why)" else "پیشنهاد: $mins دقیقه ($why)",
+                    applied, Modifier.fillMaxWidth(),
+                ) { end = minOf(start + mins, MINUTES_PER_DAY); endEdited = true }
             }
 
             // From / to
@@ -305,7 +315,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     }
 
     if (pickStart) TimeDialog("شروع", start, onDismiss = { pickStart = false }) { start = it; shake = false; pickStart = false }
-    if (pickEnd) TimeDialog("پایان", end, allow24 = true, onDismiss = { pickEnd = false }) { end = it; shake = false; pickEnd = false }
+    if (pickEnd) TimeDialog("پایان", end, allow24 = true, onDismiss = { pickEnd = false }) { end = it; endEdited = true; baseMinutes = 0; shake = false; pickEnd = false }
 
     if (confirmDelete) {
         AlertDialog(

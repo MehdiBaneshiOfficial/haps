@@ -5,6 +5,11 @@ import com.haps.app.domain.DailyProgress
 import com.haps.app.domain.DaySlice
 import com.haps.app.domain.RecurrenceEngine
 import com.haps.app.domain.DaySummary
+import com.haps.app.domain.DayPlan
+import com.haps.app.domain.PlanTask
+import com.haps.app.domain.Recommendation
+import com.haps.app.domain.RecommendationEngine
+import com.haps.app.domain.TaskSpec
 import com.haps.app.domain.GoalProgress
 import com.haps.app.domain.ProgressCalculator
 import kotlinx.coroutines.flow.Flow
@@ -241,7 +246,20 @@ class HapsRepository(private val db: HapsDatabase) {
     fun observePreference(key: String): Flow<String?> = prefDao.observe(key)
     suspend fun setPreference(key: String, value: String) = prefDao.upsert(UserPreferenceEntity(key, value))
 
-    /** Suggested minutes for a structured study block, based on the user's real timer history. */
-    suspend fun speedEstimate(subject: String, taskType: String): com.haps.app.domain.SpeedEstimator.Estimate =
-        com.haps.app.domain.SpeedEstimator.estimate(subject, taskType, entryDao.learningSamples())
+    /** Past blocks and their timer minutes: everything the recommendation engine may learn from. */
+    private suspend fun history() = RecommendationEngine.History(
+        activityDao.before(today()), entryDao.linkedBefore(today()), today(),
+    )
+
+    /**
+     * Personalized duration for a block the user is planning, learned from their planned-vs-actual history.
+     * Personal to this device's database; nothing is written.
+     */
+    suspend fun recommend(spec: TaskSpec): Recommendation = RecommendationEngine.recommend(spec, history())
+
+    /** Fits a day's tasks into the time the user really gets through (see RecommendationEngine.planDay). */
+    suspend fun planDay(tasks: List<PlanTask>, availableMinutes: Int): DayPlan =
+        RecommendationEngine.planDay(tasks, availableMinutes, history())
+
+    private fun today() = LocalDate.now().toEpochDay()
 }

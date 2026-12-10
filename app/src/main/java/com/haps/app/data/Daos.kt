@@ -57,6 +57,10 @@ interface ActivityDao {
 
     @Query("UPDATE activities SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
+
+    /** Everything before [day]; the recommendation engine learns from past blocks only. */
+    @Query("SELECT * FROM activities WHERE dateEpochDay < :day")
+    suspend fun before(day: Long): List<ActivityEntity>
 }
 
 @Dao
@@ -123,6 +127,10 @@ interface TimeEntryDao {
             "GROUP BY a.id ORDER BY a.dateEpochDay"
     )
     suspend fun learningSamples(): List<SpeedSample>
+
+    /** Timer minutes that belong to a planned block, before [day]. */
+    @Query("SELECT * FROM time_entries WHERE activityId IS NOT NULL AND dateEpochDay < :day")
+    suspend fun linkedBefore(day: Long): List<TimeEntryEntity>
 
     @Query("DELETE FROM time_entries WHERE id = :id")
     suspend fun deleteById(id: Long)
