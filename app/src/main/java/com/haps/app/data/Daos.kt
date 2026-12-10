@@ -114,6 +114,36 @@ interface TimeEntryDao {
 
     @Insert suspend fun insertAll(entries: List<TimeEntryEntity>)
 
+    /** Learning samples: structured study blocks with their real timer minutes (non-timer blocks excluded). */
+    @Query(
+        "SELECT a.subject AS subject, a.taskType AS taskType, a.quantity AS quantity, " +
+            "a.dateEpochDay AS dateEpochDay, SUM(t.endMinute - t.startMinute) AS actualMinutes " +
+            "FROM activities a JOIN time_entries t ON t.activityId = a.id " +
+            "WHERE a.subject IS NOT NULL AND a.taskType IS NOT NULL AND a.quantity > 0 " +
+            "GROUP BY a.id ORDER BY a.dateEpochDay"
+    )
+    suspend fun learningSamples(): List<SpeedSample>
+
     @Query("DELETE FROM time_entries WHERE id = :id")
     suspend fun deleteById(id: Long)
+}
+
+data class SpeedSample(
+    val subject: String,
+    val taskType: String,
+    val quantity: Int,
+    val dateEpochDay: Long,
+    val actualMinutes: Int,
+)
+
+@Dao
+interface BehaviorDao {
+    @Insert suspend fun insert(e: BehaviorEventEntity)
+
+    @Query("SELECT * FROM behavior_events WHERE atMillis >= :since ORDER BY atMillis")
+    suspend fun since(since: Long): List<BehaviorEventEntity>
+
+    /** Keeps the log bounded on-device. */
+    @Query("DELETE FROM behavior_events WHERE atMillis < :before")
+    suspend fun prune(before: Long)
 }

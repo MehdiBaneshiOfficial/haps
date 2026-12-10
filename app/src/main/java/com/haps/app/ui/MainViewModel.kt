@@ -232,6 +232,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // Activities
     suspend fun getActivity(id: Long) = repo.getActivity(id)
+    suspend fun speedEstimate(subject: String, taskType: String) = repo.speedEstimate(subject, taskType)
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =
         repo.findOverlaps(date, start, end, excludeId)
 

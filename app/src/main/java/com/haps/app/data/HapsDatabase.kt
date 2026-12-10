@@ -11,9 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ActivityEntity::class, DailyGoalEntity::class, UserPreferenceEntity::class,
-        RecurrenceRuleEntity::class, TimeEntryEntity::class,
+        RecurrenceRuleEntity::class, TimeEntryEntity::class, BehaviorEventEntity::class,
     ],
-    version = 2,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -23,6 +23,7 @@ abstract class HapsDatabase : RoomDatabase() {
     abstract fun preferenceDao(): PreferenceDao
     abstract fun ruleDao(): RuleDao
     abstract fun timeEntryDao(): TimeEntryDao
+    abstract fun behaviorDao(): BehaviorDao
 
     companion object {
         /** v1 -> v2: recurrence rules + actual time entries. Existing activities are kept untouched. */
@@ -47,9 +48,31 @@ abstract class HapsDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3: structured study fields (subject, taskType, quantity) for the learning planner. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `subject` TEXT")
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `taskType` TEXT")
+                db.execSQL("ALTER TABLE `activities` ADD COLUMN `quantity` INTEGER")
+            }
+        }
+
+        /** v3 -> v4: behaviour log. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `behavior_events` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `activityId` INTEGER, " +
+                        "`dateEpochDay` INTEGER NOT NULL, `atMillis` INTEGER NOT NULL, `subject` TEXT, `taskType` TEXT, " +
+                        "`a` INTEGER NOT NULL, `b` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_behavior_events_atMillis` ON `behavior_events` (`atMillis`)")
+            }
+        }
+
         fun create(context: Context): HapsDatabase =
             Room.databaseBuilder(context.applicationContext, HapsDatabase::class.java, "haps.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

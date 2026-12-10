@@ -29,6 +29,12 @@ data class ActivityEntity(
     val ruleId: Long? = null,
     /** True when the user edited this single occurrence, so rule-wide edits must not overwrite it. */
     @ColumnInfo(defaultValue = "0") val ruleOverride: Boolean = false,
+    /** Structured study data for the planner (v3). Null for non-study or legacy rows. e.g. "chemistry" */
+    val subject: String? = null,
+    /** e.g. "test", "review", "lesson" */
+    val taskType: String? = null,
+    /** e.g. 20 (tests). */
+    val quantity: Int? = null,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
 }
@@ -90,3 +96,22 @@ class Converters {
     @TypeConverter fun stringToStatus(v: String): ActivityStatus =
         runCatching { ActivityStatus.valueOf(v) }.getOrDefault(ActivityStatus.PENDING)
 }
+
+/**
+ * Lightweight behaviour log for the planner (v4). One row per user action on a block.
+ * [type]: MOVE (a=old start, b=new start), STATUS (a=ActivityStatus.ordinal: 0 pending, 1 completed, 2 skipped),
+ * DELETE, TIMER (a=planned minutes, b=actual minutes).
+ * Subject/taskType are copied so the log stays useful after the block is deleted.
+ */
+@Entity(tableName = "behavior_events", indices = [Index("atMillis")])
+data class BehaviorEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String,
+    val activityId: Long?,
+    val dateEpochDay: Long,
+    val atMillis: Long = System.currentTimeMillis(),
+    val subject: String? = null,
+    val taskType: String? = null,
+    val a: Int = 0,
+    val b: Int = 0,
+)

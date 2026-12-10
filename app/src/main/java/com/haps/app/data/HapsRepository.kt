@@ -30,6 +30,7 @@ class HapsRepository(private val db: HapsDatabase) {
     private val activityDao = db.activityDao()
     private val ruleDao = db.ruleDao()
     private val entryDao = db.timeEntryDao()
+    private val behaviorDao = db.behaviorDao()
     private val goalDao = db.goalDao()
     private val prefDao = db.preferenceDao()
 
@@ -86,7 +87,11 @@ class HapsRepository(private val db: HapsDatabase) {
 
     suspend fun getActivity(id: Long) = activityDao.getById(id)
 
-    suspend fun moveActivity(id: Long, startMinute: Int, endMinute: Int) = activityDao.updateTimes(id, startMinute, endMinute)
+    suspend fun moveActivity(id: Long, startMinute: Int, endMinute: Int) {
+        val old = activityDao.getById(id)
+        activityDao.updateTimes(id, startMinute, endMinute)
+        if (old != null && old.startMinute != startMinute) log("MOVE", old, old.startMinute, startMinute)
+    }
 
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =
         activityDao.findOverlapping(date.toEpochDay(), start, end, excludeId)
@@ -113,13 +118,27 @@ class HapsRepository(private val db: HapsDatabase) {
     /** Deleting one occurrence of a series skips that day so it is not generated again. */
     suspend fun deleteActivity(id: Long) = db.withTransaction {
         val a = activityDao.getById(id)
+        if (a != null) log("DELETE", a)
         if (a?.ruleId != null) {
             ruleDao.getById(a.ruleId)?.let { ruleDao.update(RecurrenceEngine.withSkip(it, a.dateEpochDay)) }
         }
         activityDao.deleteById(id)
     }
 
-    suspend fun setActivityStatus(id: Long, status: ActivityStatus) = activityDao.updateStatus(id, status.name)
+    suspend fun setActivityStatus(id: Long, status: ActivityStatus) {
+        activityDao.updateStatus(id, status.name)
+        activityDao.getById(id)?.let { log("STATUS", it, status.ordinal) }
+    }
+
+    /** Behaviour log: never allowed to break the user action it describes. */
+    private suspend fun log(type: String, act: ActivityEntity, a: Int = 0, b: Int = 0) = runCatching {
+        behaviorDao.insert(BehaviorEventEntity(type = type, activityId = act.id, dateEpochDay = act.dateEpochDay,
+            subject = act.subject, taskType = act.taskType, a = a, b = b))
+    }
+
+    suspend fun behaviorSince(millis: Long) = behaviorDao.since(millis)
+    suspend fun pruneBehavior(olderThanDays: Int = 180) =
+        behaviorDao.prune(System.currentTimeMillis() - olderThanDays * 86_400_000L)
 
     // ----- Recurrence -----
 
@@ -203,6 +222,9 @@ class HapsRepository(private val db: HapsDatabase) {
 
     suspend fun logTime(activityId: Long?, title: String, category: ActivityCategory, slices: List<DaySlice>) {
         if (slices.isEmpty()) return
+        if (activityId != null) activityDao.getById(activityId)?.let { act ->
+            log("TIMER", act, act.endMinute - act.startMinute, slices.sumOf { it.endMinute - it.startMinute })
+        }
         entryDao.insertAll(slices.map { TimeEntryEntity(activityId = activityId, title = title, category = category,
             dateEpochDay = it.epochDay, startMinute = it.startMinute, endMinute = it.endMinute) })
     }
@@ -218,4 +240,8 @@ class HapsRepository(private val db: HapsDatabase) {
 
     fun observePreference(key: String): Flow<String?> = prefDao.observe(key)
     suspend fun setPreference(key: String, value: String) = prefDao.upsert(UserPreferenceEntity(key, value))
+
+    /** Suggested minutes for a structured study block, based on the user's real timer history. */
+    suspend fun speedEstimate(subject: String, taskType: String): com.haps.app.domain.SpeedEstimator.Estimate =
+        com.haps.app.domain.SpeedEstimator.estimate(subject, taskType, entryDao.learningSamples())
 }

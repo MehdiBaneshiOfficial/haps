@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,6 +102,9 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     }
     var end by remember { mutableIntStateOf(if (req.end > req.start && req.start >= 0) req.end else minOf(start + 60, MINUTES_PER_DAY)) }
     var category by remember { mutableStateOf(ActivityCategory.WORK) }
+    var subject by remember { mutableStateOf<String?>(null) }
+    var taskType by remember { mutableStateOf<String?>(null) }
+    var quantity by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf(ActivityStatus.PENDING) }
     var mask by remember { mutableIntStateOf(0) }
     var applyAll by remember { mutableStateOf(false) }
@@ -116,11 +121,19 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
             if (a == null) { onClose(); return@LaunchedEffect }
             original = a; title = a.title; description = a.description; date = a.date
             start = a.startMinute; end = a.endMinute; category = a.category; status = a.status
+            subject = a.subject; taskType = a.taskType; quantity = a.quantity
             val ruleId = a.ruleId
             if (ruleId != null) vm.getRule(ruleId)?.let { rule = it; mask = it.weekdayMask }
             loaded = true
         }
     }
+    // Learned suggestion: recomputed whenever the study fields change.
+    var suggestion by remember { mutableStateOf<com.haps.app.domain.SpeedEstimator.Estimate?>(null) }
+    LaunchedEffect(category, subject, taskType) {
+        val sj = subject; val tt = taskType
+        suggestion = if (category == ActivityCategory.STUDY && sj != null && tt != null) vm.speedEstimate(sj, tt) else null
+    }
+
     LaunchedEffect(loaded) {
         if (loaded && isNew) {
             delay(300)
@@ -134,6 +147,9 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         id = original?.id ?: 0L, title = title.trim(), description = description,
         dateEpochDay = date.toEpochDay(), startMinute = start, endMinute = end,
         category = category, status = status,
+        subject = if (category == ActivityCategory.STUDY) subject else null,
+        taskType = if (category == ActivityCategory.STUDY) taskType else null,
+        quantity = if (category == ActivityCategory.STUDY) quantity else null,
         ruleId = original?.ruleId, ruleOverride = original?.ruleId != null && !(inSeries && applyAll),
     )
 
@@ -198,6 +214,27 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
             // What is this block? (study / sleep / exercise …)
             com.haps.app.ui.components.CategoryPicker(category) { category = it }
+
+            // Structured study data: feeds the learning planner.
+            if (category == ActivityCategory.STUDY) {
+                ChipRow(SUBJECTS, subject) { subject = if (subject == it) null else it }
+                ChipRow(TASK_TYPES, taskType) { taskType = if (taskType == it) null else it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("−", false, Modifier.width(48.dp)) { quantity = quantity?.minus(5)?.takeIf { it > 0 } }
+                    Text(quantity?.let { "تعداد: $it" } ?: "تعداد: —", style = MaterialTheme.typography.labelLarge, color = c.tx, modifier = Modifier.weight(1f))
+                    Pill("+", false, Modifier.width(48.dp)) { quantity = (quantity ?: 0) + 5 }
+                }
+                val est = suggestion; val q = quantity
+                if (est != null && q != null) {
+                    val mins = est.minutesFor(q)
+                    val why = if (est.personal) "بر اساس سرعت خودت" else "تخمین اولیه؛ با استفاده دقیق‌تر می‌شه"
+                    val applied = end - start == mins
+                    Pill(
+                        if (applied) "✓ $mins دقیقه ($why)" else "پیشنهاد: $mins دقیقه ($why)",
+                        applied, Modifier.fillMaxWidth(),
+                    ) { end = minOf(start + mins, MINUTES_PER_DAY) }
+                }
+            }
 
             // From / to
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -339,5 +376,22 @@ private fun TimeDialog(title: String, initialMinute: Int, allow24: Boolean = fal
                 }
             }
         }
+    }
+}
+
+private val SUBJECTS = listOf(
+    "math" to "ریاضی", "physics" to "فیزیک", "chemistry" to "شیمی", "biology" to "زیست",
+    "literature" to "ادبیات", "arabic" to "عربی", "religion" to "دینی", "english" to "زبان", "other" to "سایر",
+)
+private val TASK_TYPES = listOf("test" to "تست", "lesson" to "درس‌نامه", "review" to "مرور", "exercise" to "تمرین")
+
+/** Single-select chip row; tapping the selected chip clears it. */
+@Composable
+private fun ChipRow(items: List<Pair<String, String>>, selected: String?, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { (key, label) -> Pill(label, selected == key, Modifier.widthIn(min = 64.dp)) { onPick(key) } }
     }
 }
