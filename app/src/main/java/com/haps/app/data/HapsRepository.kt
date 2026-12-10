@@ -11,6 +11,7 @@ import com.haps.app.domain.Recommendation
 import com.haps.app.domain.RecommendationEngine
 import com.haps.app.domain.TaskSpec
 import com.haps.app.domain.GoalProgress
+import com.haps.app.domain.History
 import com.haps.app.domain.ProgressCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -247,7 +248,7 @@ class HapsRepository(private val db: HapsDatabase) {
     suspend fun setPreference(key: String, value: String) = prefDao.upsert(UserPreferenceEntity(key, value))
 
     /** Past blocks and their timer minutes: everything the recommendation engine may learn from. */
-    private suspend fun history() = RecommendationEngine.History(
+    private suspend fun history() = History(
         activityDao.before(today()), entryDao.linkedBefore(today()), today(),
     )
 
