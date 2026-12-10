@@ -70,7 +70,7 @@ fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone
     val remaining = TimerMath.remainingSeconds(s.plannedMinutes, elapsed)
     val over = remaining < 0
     val progress = TimerMath.progress(s.plannedMinutes, elapsed).coerceIn(0f, 1f)
-    val bg = if (over) Color(0xFFE8A400) else c.ac
+    val bg = if (over) c.gold else c.ac
     val onBg = Color.White
 
     Column(

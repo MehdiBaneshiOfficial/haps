@@ -80,6 +80,23 @@ fun ClayIconButton(icon: ImageVector, desc: String, onClick: () -> Unit, modifie
     ) { Icon(icon, contentDescription = desc, tint = Clay.c.tx, modifier = Modifier.size(22.dp)) }
 }
 
+/** Opens the theme picker: three dots in the current theme's accent, gold and ink. */
+@Composable
+fun ThemeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Clay.c
+    Box(
+        modifier.size(42.dp).clay(16.dp, 4.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val r = size.minDimension * 0.17f
+            drawCircle(c.ac, r, Offset(size.width * 0.5f, size.height * 0.26f))
+            drawCircle(c.gold, r, Offset(size.width * 0.24f, size.height * 0.7f))
+            drawCircle(c.tx, r, Offset(size.width * 0.76f, size.height * 0.7f))
+        }
+    }
+}
+
 /** Day / night switch: a sunken pill with a round knob that slides and shows a sun or a moon. */
 @Composable
 fun ThemeToggle(dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -91,7 +108,7 @@ fun ThemeToggle(dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifie
     ) {
         Box(
             Modifier.offset(x = x, y = 4.dp).size(26.dp).clip(CircleShape)
-                .background(if (dark) c.ac else Color(0xFFF6C453)),
+                .background(if (dark) c.ac else c.gold),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(16.dp)) {

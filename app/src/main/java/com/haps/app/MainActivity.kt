@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: MainViewModel = viewModel()
             val mode by vm.themeMode.collectAsStateWithLifecycle()
+            val palette by vm.palette.collectAsStateWithLifecycle()
             val dark = isDark(mode)
             DisposableEffect(dark) {
                 enableEdgeToEdge(
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose { }
             }
-            HapsTheme(darkTheme = dark) { HapsRoot(vm) }
+            HapsTheme(darkTheme = dark, theme = palette) { HapsRoot(vm) }
         }
     }
 

@@ -62,6 +62,7 @@ import com.haps.app.ui.components.DEFAULT_HOUR_DP
 import com.haps.app.ui.components.DayTimeline
 import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.ThemeToggle
+import com.haps.app.ui.components.ThemeButton
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.PersianDate
@@ -109,6 +110,7 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
         else -> PersianDate.yearStart(date) == PersianDate.yearStart(today)
     }
 
+    var showThemes by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
@@ -122,8 +124,10 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge, color = c.tx,
             )
+            ThemeButton(onClick = { showThemes = true })
             ThemeToggle(c.dark, onClick = { vm.setTheme(if (c.dark) ThemeMode.LIGHT else ThemeMode.DARK) })
         }
+        if (showThemes) ThemeSheet(vm, onClose = { showThemes = false })
         Spacer(Modifier.height(10.dp))
         // Segmented zoom: day · month · year
         Row(Modifier.fillMaxWidth().clay(16.dp, 4.dp).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

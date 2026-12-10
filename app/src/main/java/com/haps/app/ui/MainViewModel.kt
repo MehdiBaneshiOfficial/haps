@@ -224,6 +224,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTheme(mode: ThemeMode) = launch { repo.setPreference(PREF_THEME, mode.name) }
 
+    val palette: StateFlow<com.haps.app.ui.theme.HapsPalette> = repo.observePreference(PREF_PALETTE)
+        .map { v -> com.haps.app.ui.theme.HapsPalette.entries.firstOrNull { it.name == v } ?: com.haps.app.ui.theme.HapsPalette.HAPS }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.haps.app.ui.theme.HapsPalette.HAPS)
+
+    fun setPalette(p: com.haps.app.ui.theme.HapsPalette) = launch { repo.setPreference(PREF_PALETTE, p.name) }
+
     // Activities
     suspend fun getActivity(id: Long) = repo.getActivity(id)
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =
@@ -280,5 +286,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val PREF_THEME = "theme_mode"
+        const val PREF_PALETTE = "theme_palette"
     }
 }

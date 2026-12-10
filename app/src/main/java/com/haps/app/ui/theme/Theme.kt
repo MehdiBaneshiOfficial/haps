@@ -65,19 +65,97 @@ class ClayPalette(
     val line: Color,    // card outline + bottom lip of neutral surfaces
     val danger: Color,
     val dark: Boolean,
+    val gold: Color = Color(0xFFF6C453), // signature / highlight colour (sun, streaks, overtime)
 )
 
 val LightClay = ClayPalette(
     bg = Color(0xFFFFFFFF), tint = Color(0xFFF3F8F4), tint2 = Color(0xFFDDF3E4),
     tx = Color(0xFF10231A), sub = Color(0xFF5E7268), ac = Color(0xFF1E8E47), acEdge = Color(0xFF156B34),
-    line = Color(0xFFDDE8E0), danger = Color(0xFFFF4B4B), dark = false,
+    line = Color(0xFFDDE8E0), danger = Color(0xFFFF4B4B), dark = false, gold = Color(0xFFF6C453),
 )
 
 val DarkClay = ClayPalette(
     bg = Color(0xFF0F1A14), tint = Color(0xFF172620), tint2 = Color(0xFF1F3A2B),
     tx = Color(0xFFEEF7F1), sub = Color(0xFF8FA89A), ac = Color(0xFF34C26A), acEdge = Color(0xFF1E8E47),
-    line = Color(0xFF2A3D33), danger = Color(0xFFFF6B6B), dark = true,
+    line = Color(0xFF2A3D33), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFF6C453),
 )
+
+/**
+ * Curated themes. The user can only pick from this list (plus light / dark / system), so every
+ * combination is hand-tuned for contrast with white text on the accent and readable ink on the canvas.
+ */
+enum class HapsPalette(val title: String, val subtitle: String, val light: ClayPalette, val darkP: ClayPalette) {
+    HAPS(
+        "هاپس", "سبز، سفید، مشکی — پیش‌فرض", LightClay, DarkClay,
+    ),
+    ROYAL(
+        "سلطنتی ایرانی", "زرشکی، کرم گرم، امضای طلایی",
+        ClayPalette(
+            bg = Color(0xFFFBF3E4), tint = Color(0xFFF4E8D2), tint2 = Color(0xFFF1D9D3),
+            tx = Color(0xFF2B1014), sub = Color(0xFF7A5A55), ac = Color(0xFF7B1E2B), acEdge = Color(0xFF55121C),
+            line = Color(0xFFE6D4B4), danger = Color(0xFFC62828), dark = false, gold = Color(0xFFB8860B),
+        ),
+        ClayPalette(
+            bg = Color(0xFF1C0E10), tint = Color(0xFF2A1518), tint2 = Color(0xFF441C23),
+            tx = Color(0xFFF6EAD6), sub = Color(0xFFB59C88), ac = Color(0xFFA8323F), acEdge = Color(0xFF6E1A25),
+            line = Color(0xFF3D2427), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFD4A537),
+        ),
+    ),
+    TURQUOISE(
+        "فیروزه اصفهان", "فیروزه‌ای، لاجوردی، کاشی کرم",
+        ClayPalette(
+            bg = Color(0xFFF8F6EF), tint = Color(0xFFE9F4F3), tint2 = Color(0xFFCDEBE8),
+            tx = Color(0xFF0E2340), sub = Color(0xFF55697E), ac = Color(0xFF0E8A8A), acEdge = Color(0xFF0A6363),
+            line = Color(0xFFDDE5E2), danger = Color(0xFFE04848), dark = false, gold = Color(0xFFD9A441),
+        ),
+        ClayPalette(
+            bg = Color(0xFF0A1626), tint = Color(0xFF112238), tint2 = Color(0xFF143A4A),
+            tx = Color(0xFFE8F4F4), sub = Color(0xFF8CA3B5), ac = Color(0xFF19A7A3), acEdge = Color(0xFF0E6E6C),
+            line = Color(0xFF1F3550), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFE0B04F),
+        ),
+    ),
+    NIGHT(
+        "شب کویر", "نیلی، بنفش شب، ستاره‌ی طلایی",
+        ClayPalette(
+            bg = Color(0xFFF7F7FC), tint = Color(0xFFEEEEF9), tint2 = Color(0xFFDCDDF6),
+            tx = Color(0xFF15173A), sub = Color(0xFF5F6285), ac = Color(0xFF3F3DB8), acEdge = Color(0xFF2B2A85),
+            line = Color(0xFFE0E1F0), danger = Color(0xFFE5484D), dark = false, gold = Color(0xFFE8B13A),
+        ),
+        ClayPalette(
+            bg = Color(0xFF0D0E22), tint = Color(0xFF16183A), tint2 = Color(0xFF25285E),
+            tx = Color(0xFFECECFA), sub = Color(0xFF9497BE), ac = Color(0xFF6C6AE6), acEdge = Color(0xFF3F3DB8),
+            line = Color(0xFF262948), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFF2C14E),
+        ),
+    ),
+    SAFFRON(
+        "زعفران", "نارنجی زعفرانی، شیری، قهوه‌ای سوخته",
+        ClayPalette(
+            bg = Color(0xFFFFFAF2), tint = Color(0xFFFBF0E1), tint2 = Color(0xFFF9DFC4),
+            tx = Color(0xFF2A1A0E), sub = Color(0xFF7D6450), ac = Color(0xFFC2560F), acEdge = Color(0xFF8E3E0A),
+            line = Color(0xFFEFE1CC), danger = Color(0xFFD32F2F), dark = false, gold = Color(0xFFC99A2E),
+        ),
+        ClayPalette(
+            bg = Color(0xFF1A120B), tint = Color(0xFF261A10), tint2 = Color(0xFF402714),
+            tx = Color(0xFFF7EDE0), sub = Color(0xFFB39C86), ac = Color(0xFFE0712A), acEdge = Color(0xFF9A4A14),
+            line = Color(0xFF3A2A1C), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFE2B347),
+        ),
+    ),
+    ROSE(
+        "گل محمدی", "صورتی گلبهی، سفید شیری، سبز برگ",
+        ClayPalette(
+            bg = Color(0xFFFFF8F9), tint = Color(0xFFFCEDF0), tint2 = Color(0xFFF8D7DF),
+            tx = Color(0xFF2E1219), sub = Color(0xFF7E5E66), ac = Color(0xFFC2185B), acEdge = Color(0xFF8C1042),
+            line = Color(0xFFF0DFE3), danger = Color(0xFFD32F2F), dark = false, gold = Color(0xFF6A9B5B),
+        ),
+        ClayPalette(
+            bg = Color(0xFF1A0E12), tint = Color(0xFF26151B), tint2 = Color(0xFF42202D),
+            tx = Color(0xFFF9ECEF), sub = Color(0xFFB8999F), ac = Color(0xFFE04A82), acEdge = Color(0xFF9E2456),
+            line = Color(0xFF3A242B), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFF8FC27E),
+        ),
+    );
+
+    fun of(dark: Boolean) = if (dark) darkP else light
+}
 
 val LocalClay = staticCompositionLocalOf { LightClay }
 
@@ -114,8 +192,8 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-fun HapsTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    val palette = if (darkTheme) DarkClay else LightClay
+fun HapsTheme(darkTheme: Boolean, theme: HapsPalette = HapsPalette.HAPS, content: @Composable () -> Unit) {
+    val palette = theme.of(darkTheme)
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalClay provides palette,

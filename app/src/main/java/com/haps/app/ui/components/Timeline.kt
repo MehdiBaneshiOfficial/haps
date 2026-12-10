@@ -319,7 +319,7 @@ private fun ActivityBlock(
             contentAlignment = Alignment.Center,
         ) {
             Box(
-                Modifier.size(22.dp).background(if (done) Color(0xFF1E8E47) else Color.White.copy(alpha = 0.85f), CircleShape),
+                Modifier.size(22.dp).background(if (done) com.haps.app.ui.theme.Clay.c.ac else Color.White.copy(alpha = 0.85f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (done) Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)
