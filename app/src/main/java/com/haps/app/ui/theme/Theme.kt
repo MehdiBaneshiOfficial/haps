@@ -75,9 +75,9 @@ val LightClay = ClayPalette(
 )
 
 val DarkClay = ClayPalette(
-    bg = Color(0xFF0F1A14), tint = Color(0xFF172620), tint2 = Color(0xFF1F3A2B),
-    tx = Color(0xFFEEF7F1), sub = Color(0xFF8FA89A), ac = Color(0xFF34C26A), acEdge = Color(0xFF1E8E47),
-    line = Color(0xFF2A3D33), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFF6C453),
+    bg = Color(0xFF1B2620), tint = Color(0xFF24322B), tint2 = Color(0xFF2C4A39),
+    tx = Color(0xFFEEF7F1), sub = Color(0xFFA3B8AC), ac = Color(0xFF3BB86A), acEdge = Color(0xFF237A45),
+    line = Color(0xFF34463C), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFF6C453),
 )
 
 /**
@@ -86,19 +86,19 @@ val DarkClay = ClayPalette(
  */
 enum class HapsPalette(val title: String, val subtitle: String, val light: ClayPalette, val darkP: ClayPalette) {
     HAPS(
-        "هاپس", "سبز، سفید، مشکی — پیش‌فرض", LightClay, DarkClay,
+        "دولینگو", "سبز، سفید، مشکی", LightClay, DarkClay,
     ),
     ROYAL(
-        "سلطنتی ایرانی", "زرشکی، کرم گرم، امضای طلایی",
+        "سلطنتی ایرانی", "زرشکی، کرم گرم، امضای طلایی — پیش‌فرض",
         ClayPalette(
             bg = Color(0xFFFBF3E4), tint = Color(0xFFF4E8D2), tint2 = Color(0xFFF1D9D3),
             tx = Color(0xFF2B1014), sub = Color(0xFF7A5A55), ac = Color(0xFF7B1E2B), acEdge = Color(0xFF55121C),
             line = Color(0xFFE6D4B4), danger = Color(0xFFC62828), dark = false, gold = Color(0xFFB8860B),
         ),
         ClayPalette(
-            bg = Color(0xFF1C0E10), tint = Color(0xFF2A1518), tint2 = Color(0xFF441C23),
-            tx = Color(0xFFF6EAD6), sub = Color(0xFFB59C88), ac = Color(0xFFA8323F), acEdge = Color(0xFF6E1A25),
-            line = Color(0xFF3D2427), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFD4A537),
+            bg = Color(0xFF2A1A1D), tint = Color(0xFF362328), tint2 = Color(0xFF4D2A33),
+            tx = Color(0xFFF6EAD6), sub = Color(0xFFC9B19C), ac = Color(0xFFB8404F), acEdge = Color(0xFF7E2532),
+            line = Color(0xFF4A3237), danger = Color(0xFFFF7A7A), dark = true, gold = Color(0xFFE0B44C),
         ),
     ),
     TURQUOISE(
@@ -109,9 +109,9 @@ enum class HapsPalette(val title: String, val subtitle: String, val light: ClayP
             line = Color(0xFFDDE5E2), danger = Color(0xFFE04848), dark = false, gold = Color(0xFFD9A441),
         ),
         ClayPalette(
-            bg = Color(0xFF0A1626), tint = Color(0xFF112238), tint2 = Color(0xFF143A4A),
-            tx = Color(0xFFE8F4F4), sub = Color(0xFF8CA3B5), ac = Color(0xFF19A7A3), acEdge = Color(0xFF0E6E6C),
-            line = Color(0xFF1F3550), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFE0B04F),
+            bg = Color(0xFF172536), tint = Color(0xFF1F3044), tint2 = Color(0xFF214654),
+            tx = Color(0xFFE8F4F4), sub = Color(0xFFA0B4C4), ac = Color(0xFF1E9E9A), acEdge = Color(0xFF13706D),
+            line = Color(0xFF2D4158), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFE0B04F),
         ),
     ),
     NIGHT(
@@ -122,9 +122,9 @@ enum class HapsPalette(val title: String, val subtitle: String, val light: ClayP
             line = Color(0xFFE0E1F0), danger = Color(0xFFE5484D), dark = false, gold = Color(0xFFE8B13A),
         ),
         ClayPalette(
-            bg = Color(0xFF0D0E22), tint = Color(0xFF16183A), tint2 = Color(0xFF25285E),
-            tx = Color(0xFFECECFA), sub = Color(0xFF9497BE), ac = Color(0xFF6C6AE6), acEdge = Color(0xFF3F3DB8),
-            line = Color(0xFF262948), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFF2C14E),
+            bg = Color(0xFF1C1D36), tint = Color(0xFF262845), tint2 = Color(0xFF34376E),
+            tx = Color(0xFFECECFA), sub = Color(0xFFA8AAD0), ac = Color(0xFF6563D6), acEdge = Color(0xFF3F3DA0),
+            line = Color(0xFF34365A), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFF2C14E),
         ),
     ),
     SAFFRON(
@@ -135,9 +135,9 @@ enum class HapsPalette(val title: String, val subtitle: String, val light: ClayP
             line = Color(0xFFEFE1CC), danger = Color(0xFFD32F2F), dark = false, gold = Color(0xFFC99A2E),
         ),
         ClayPalette(
-            bg = Color(0xFF1A120B), tint = Color(0xFF261A10), tint2 = Color(0xFF402714),
-            tx = Color(0xFFF7EDE0), sub = Color(0xFFB39C86), ac = Color(0xFFE0712A), acEdge = Color(0xFF9A4A14),
-            line = Color(0xFF3A2A1C), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFE2B347),
+            bg = Color(0xFF28201A), tint = Color(0xFF342A21), tint2 = Color(0xFF4A3322),
+            tx = Color(0xFFF7EDE0), sub = Color(0xFFC6AF98), ac = Color(0xFFCF6524), acEdge = Color(0xFF8E4316),
+            line = Color(0xFF45382C), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFFE2B347),
         ),
     ),
     ROSE(
@@ -148,9 +148,9 @@ enum class HapsPalette(val title: String, val subtitle: String, val light: ClayP
             line = Color(0xFFF0DFE3), danger = Color(0xFFD32F2F), dark = false, gold = Color(0xFF6A9B5B),
         ),
         ClayPalette(
-            bg = Color(0xFF1A0E12), tint = Color(0xFF26151B), tint2 = Color(0xFF42202D),
-            tx = Color(0xFFF9ECEF), sub = Color(0xFFB8999F), ac = Color(0xFFE04A82), acEdge = Color(0xFF9E2456),
-            line = Color(0xFF3A242B), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFF8FC27E),
+            bg = Color(0xFF291C21), tint = Color(0xFF35262C), tint2 = Color(0xFF4C2C3A),
+            tx = Color(0xFFF9ECEF), sub = Color(0xFFC9AEB4), ac = Color(0xFFCF4277), acEdge = Color(0xFF902A52),
+            line = Color(0xFF47333A), danger = Color(0xFFFF6B6B), dark = true, gold = Color(0xFF8FC27E),
         ),
     );
 
@@ -192,12 +192,22 @@ fun isDark(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-fun HapsTheme(darkTheme: Boolean, theme: HapsPalette = HapsPalette.HAPS, content: @Composable () -> Unit) {
-    val palette = theme.of(darkTheme)
+fun HapsTheme(darkTheme: Boolean, theme: HapsPalette = HapsPalette.ROYAL, content: @Composable () -> Unit) {
+    val palette = animated(theme.of(darkTheme))
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalClay provides palette,
     ) {
         MaterialTheme(colorScheme = scheme(palette), typography = HapsTypography, shapes = HapsShapes, content = content)
     }
+}
+
+/** Cross-fades every token so switching theme (e.g. in onboarding) feels smooth instead of a hard cut. */
+@Composable
+private fun animated(t: ClayPalette): ClayPalette {
+    @Composable fun a(c: Color) = androidx.compose.animation.animateColorAsState(c, androidx.compose.animation.core.tween(450), label = "theme").value
+    return ClayPalette(
+        bg = a(t.bg), tint = a(t.tint), tint2 = a(t.tint2), tx = a(t.tx), sub = a(t.sub), ac = a(t.ac),
+        acEdge = a(t.acEdge), line = a(t.line), danger = a(t.danger), dark = t.dark, gold = a(t.gold),
+    )
 }

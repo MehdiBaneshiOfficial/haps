@@ -41,7 +41,7 @@ fun HapsRoot(vm: MainViewModel) {
     if (introPage >= 0) {
         // Reopened from Challenges: system back returns to the app instead of closing it.
         BackHandler(enabled = LocalSettings.onboardingSeen) { introPage = -1 }
-        OnboardingScreen(startPage = introPage) { openChallenges ->
+        OnboardingScreen(vm, startPage = introPage) { openChallenges ->
             LocalSettings.onboardingSeen = true
             if (openChallenges) tab = 3
             introPage = -1
@@ -67,7 +67,7 @@ fun HapsRoot(vm: MainViewModel) {
                 } else if (tab == 2) {
                     StatsScreen(vm)
                 } else if (tab == 3) {
-                    ChallengesScreen(vm, onOpenSignIn = { introPage = 5 })
+                    ChallengesScreen(vm, onOpenSignIn = { introPage = 99 })
                 } else {
                     PlannerScreen(vm, onEdit = { editor = it }, onOpenTimer = { focus = true })
                 }

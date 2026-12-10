@@ -86,7 +86,8 @@ import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private const val PAGES = 6
+private const val PAGES = 7
+private const val THEME_PAGE = 1
 private const val LAST = PAGES - 1
 
 private class Slide(val title: String, val body: String)
@@ -106,7 +107,7 @@ private val SLIDES = listOf(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OnboardingScreen(startPage: Int = 0, onFinish: (openChallenges: Boolean) -> Unit) {
+fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, onFinish: (openChallenges: Boolean) -> Unit) {
     val c = Clay.c
     val pager = rememberPagerState(initialPage = startPage.coerceIn(0, LAST)) { PAGES }
     val scope = rememberCoroutineScope()
@@ -115,7 +116,7 @@ fun OnboardingScreen(startPage: Int = 0, onFinish: (openChallenges: Boolean) -> 
     LaunchedEffect(Unit) { OnlineManager.loadBotUrl() }
     BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
-    val tints = listOf(c.ac, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), ActivityCategory.REST.color(), c.ac)
+    val tints = listOf(c.ac, c.gold, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), ActivityCategory.REST.color(), c.ac)
     val blob by animateColorAsState(tints[pager.currentPage].copy(alpha = if (c.dark) 0.20f else 0.16f), tween(500), label = "blob")
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -143,8 +144,11 @@ fun OnboardingScreen(startPage: Int = 0, onFinish: (openChallenges: Boolean) -> 
                     alpha = 1f - off * 0.85f
                     scaleX = 1f - off * 0.12f; scaleY = 1f - off * 0.12f
                 }
-                if (page == LAST) AuthPage(reveal, fade, onSkip = { onFinish(false) })
-                else SlidePage(page, reveal, fade)
+                when {
+                    page == LAST -> AuthPage(reveal, fade, onSkip = { onFinish(false) })
+                    page == THEME_PAGE -> ThemePickPage(vm, reveal, fade)
+                    else -> SlidePage(if (page > THEME_PAGE) page - 1 else page, reveal, fade)
+                }
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
@@ -153,7 +157,7 @@ fun OnboardingScreen(startPage: Int = 0, onFinish: (openChallenges: Boolean) -> 
                 Dots(pager.currentPage, Modifier.weight(1f))
                 if (pager.currentPage < LAST) {
                     HapsButton(
-                        if (pager.currentPage == LAST - 1) "شروع" else "بعدی", Modifier.width(140.dp),
+                        when (pager.currentPage) { LAST - 1 -> "شروع"; THEME_PAGE -> "همین قشنگه"; else -> "بعدی" }, Modifier.width(140.dp),
                     ) { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
                 }
             }

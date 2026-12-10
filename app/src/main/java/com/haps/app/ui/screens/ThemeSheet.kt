@@ -75,7 +75,7 @@ fun ThemeSheet(vm: MainViewModel, onClose: () -> Unit) {
                 }
             }
 
-            HapsPalette.entries.forEach { p ->
+            HapsPalette.entries.sortedBy { it != HapsPalette.ROYAL }.forEach { p ->
                 PaletteCard(p, p.of(c.dark), selected = p == current, onClick = { vm.setPalette(p) })
             }
             Spacer(Modifier.height(4.dp))
