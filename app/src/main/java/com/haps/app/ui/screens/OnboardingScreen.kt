@@ -87,8 +87,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private const val PAGES = 7
-private const val THEME_PAGE = 1
-private const val LAST = PAGES - 1
+private const val AUTH_PAGE = 5
+private const val THEME_PAGE = 6
+private const val LAST = THEME_PAGE
 
 private class Slide(val title: String, val body: String)
 
@@ -107,16 +108,24 @@ private val SLIDES = listOf(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, onFinish: (openChallenges: Boolean) -> Unit) {
+fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, firstRun: Boolean = true, onFinish: (openChallenges: Boolean) -> Unit) {
     val c = Clay.c
-    val pager = rememberPagerState(initialPage = startPage.coerceIn(0, LAST)) { PAGES }
+    val pager = rememberPagerState(initialPage = startPage.coerceIn(0, AUTH_PAGE)) { PAGES }
     val scope = rememberCoroutineScope()
     val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
-    LaunchedEffect(loggedIn) { if (loggedIn) onFinish(true) }
+    var signedIn by rememberSaveable { mutableStateOf(false) }
+    // After sign-in: first run continues to the theme step; reopened from Challenges it just closes.
+    LaunchedEffect(loggedIn) {
+        if (loggedIn && pager.currentPage == AUTH_PAGE) {
+            signedIn = true
+            if (firstRun) pager.animateScrollToPage(THEME_PAGE) else onFinish(true)
+        }
+    }
+    val toTheme: () -> Unit = { if (firstRun) scope.launch { pager.animateScrollToPage(THEME_PAGE) } else onFinish(false) }
     LaunchedEffect(Unit) { OnlineManager.loadBotUrl() }
-    BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+    BackHandler(enabled = pager.currentPage in 1 until THEME_PAGE) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
-    val tints = listOf(c.ac, c.gold, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), ActivityCategory.REST.color(), c.ac)
+    val tints = listOf(c.ac, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), ActivityCategory.REST.color(), c.ac, c.gold)
     val blob by animateColorAsState(tints[pager.currentPage].copy(alpha = if (c.dark) 0.20f else 0.16f), tween(500), label = "blob")
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -127,14 +136,15 @@ fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, onFi
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("هاپس", style = MaterialTheme.typography.titleMedium, color = c.ac, modifier = Modifier.weight(1f))
-                if (pager.currentPage < LAST) {
+                if (pager.currentPage < AUTH_PAGE) {
                     Text(
                         "رد کردن", style = MaterialTheme.typography.labelLarge, color = c.sub,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { onFinish(false) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { scope.launch { pager.animateScrollToPage(AUTH_PAGE) } }.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+            // The theme step is reached only by signing in or skipping, never by swiping.
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = pager.currentPage < THEME_PAGE) { page ->
                 val reveal by animateFloatAsState(
                     if (pager.currentPage == page) 1f else 0f,
                     tween(1200, easing = FastOutSlowInEasing), label = "reveal",
@@ -145,19 +155,21 @@ fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, onFi
                     scaleX = 1f - off * 0.12f; scaleY = 1f - off * 0.12f
                 }
                 when {
-                    page == LAST -> AuthPage(reveal, fade, onSkip = { onFinish(false) })
                     page == THEME_PAGE -> ThemePickPage(vm, reveal, fade)
-                    else -> SlidePage(if (page > THEME_PAGE) page - 1 else page, reveal, fade)
+                    page == AUTH_PAGE -> AuthPage(reveal, fade, onSkip = toTheme)
+                    else -> SlidePage(page, reveal, fade)
                 }
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Dots(pager.currentPage, Modifier.weight(1f))
-                if (pager.currentPage < LAST) {
+                if (pager.currentPage < THEME_PAGE) Dots(pager.currentPage, Modifier.weight(1f)) else Box(Modifier.weight(1f))
+                if (pager.currentPage == THEME_PAGE) {
+                    HapsButton("همین قشنگه", Modifier.width(150.dp)) { onFinish(signedIn) }
+                } else if (pager.currentPage < AUTH_PAGE) {
                     HapsButton(
-                        when (pager.currentPage) { LAST - 1 -> "شروع"; THEME_PAGE -> "همین قشنگه"; else -> "بعدی" }, Modifier.width(140.dp),
+                        if (pager.currentPage == AUTH_PAGE - 1) "شروع" else "بعدی", Modifier.width(140.dp),
                     ) { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
                 }
             }
@@ -169,7 +181,7 @@ fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, onFi
 private fun Dots(current: Int, modifier: Modifier = Modifier) {
     val c = Clay.c
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(PAGES) { i ->
+        repeat(AUTH_PAGE + 1) { i ->
             val w by animateDpAsState(if (i == current) 24.dp else 8.dp, label = "dot")
             Box(Modifier.size(width = w, height = 8.dp).clip(CircleShape).background(if (i == current) c.ac else c.line))
         }
@@ -446,6 +458,8 @@ private fun AuthPage(reveal: Float, fade: Modifier, onSkip: () -> Unit) {
     val scope = rememberCoroutineScope()
     var signIn by rememberSaveable { mutableStateOf(false) }
     var openedBot by remember { mutableStateOf(false) }
+    var copyNote by remember { mutableStateOf<String?>(null) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var phone by rememberSaveable { mutableStateOf("") }
     var pass by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -479,8 +493,8 @@ private fun AuthPage(reveal: Float, fade: Modifier, onSkip: () -> Unit) {
             Phoenix(PhoenixMood.HAPPY, Modifier.size(120.dp).graphicsLayer { scaleX = 0.7f + 0.3f * reveal; scaleY = 0.7f + 0.3f * reveal })
             SpeechBubble("چالش‌ها منتظرتن!", Modifier.graphicsLayer { alpha = reveal })
         }
-        Text(SLIDES[LAST].title, style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
-        Text(SLIDES[LAST].body, style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center)
+        Text(SLIDES.last().title, style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
+        Text(SLIDES.last().body, style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center)
 
         // two-way switch
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tint).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -497,15 +511,37 @@ private fun AuthPage(reveal: Float, fade: Modifier, onSkip: () -> Unit) {
 
         if (!signIn) {
             Column(Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Step(1, "ربات $handle را در تلگرام باز کن")
-                Step(2, "Start را بزن و مراحل ثبت‌نام را کامل کن: نام، شماره‌ی موبایل و یک رمز")
-                Step(3, "به هاپس برگرد و با همان شماره و رمز وارد شو")
-                HapsButton("باز کردن $handle در تلگرام") {
-                    if (botUrl.isNotBlank()) { openedBot = true; uri.openUri(botUrl) }
+                Text("ثبت‌نام فقط یک بار و داخل تلگرام انجام می‌شود:", style = MaterialTheme.typography.titleSmall, color = c.tx)
+                Step(1, "دکمه‌ی پایین را بزن تا ربات هاپس در تلگرام باز شود.")
+                Step(2, "در ربات دکمه‌ی Start (شروع) را بزن.")
+                Step(3, "ربات اسم، شماره‌ی موبایل و یک رمز دلخواه از تو می‌پرسد؛ جواب بده تا حسابت ساخته شود.")
+                Step(4, "به هاپس برگرد، «وارد می‌شوم» را بزن و همان شماره و رمز را وارد کن.")
+                HapsButton("باز کردن ربات در تلگرام") {
+                    val target = botUrl.ifBlank { "https://t.me/" + handle.removePrefix("@") }
+                    val ok = runCatching { uri.openUri("tg://resolve?domain=" + handle.removePrefix("@")) }.isSuccess ||
+                        runCatching { uri.openUri(target) }.isSuccess
+                    if (ok) openedBot = true
+                    else copyNote = "تلگرام باز نشد؛ آیدی را کپی کن و در جستجوی تلگرام بزن."
+                }
+                // Fallback when the button can't open Telegram: copy the bot's id and search it manually.
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tint)
+                        .clickable {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(handle))
+                            copyNote = "آیدی کپی شد. تلگرام را باز کن، در جستجو بچسبان و ربات را باز کن."
+                        }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("دکمه کار نکرد؟ آیدی ربات را کپی کن", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                        Text(handle, style = MaterialTheme.typography.titleSmall, color = c.tx)
+                    }
+                    Text("کپی", style = MaterialTheme.typography.labelLarge, color = c.ac)
                 }
                 Text(
-                    "وقتی از تلگرام برگردی، خودم تو را به بخش ورود می‌برم.",
-                    style = MaterialTheme.typography.bodySmall, color = c.sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                    copyNote ?: "وقتی از تلگرام برگردی، خودم تو را به بخش ورود می‌برم.",
+                    style = MaterialTheme.typography.bodySmall, color = if (copyNote != null) c.ac else c.sub,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                 )
             }
         } else {
