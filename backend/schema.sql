@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS events (
   KEY (user_id, local_day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Latest known study total per user per day (app sends its own total; last write wins)
+-- Latest known study total per user per day (app sends its own total, last write wins)
 CREATE TABLE IF NOT EXISTS study_days (
   user_id INT UNSIGNED NOT NULL,
   day INT NOT NULL,

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Login session and cloud-sync state belong to one device; the user's data is restored from the account. -->
+    <exclude domain="sharedpref" path="haps_online.xml" />
+    <exclude domain="sharedpref" path="haps_cloud.xml" />
+    <exclude domain="sharedpref" path="haps_timer.xml" />
+</full-backup-content>

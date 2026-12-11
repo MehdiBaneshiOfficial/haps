@@ -78,6 +78,7 @@ object OnlineManager {
         "too_many_attempts" -> "تلاش‌های ناموفق زیاد بود. چند دقیقه بعد دوباره امتحان کن."
         "phone_and_password_required" -> "شماره و رمز را وارد کن."
         "challenge_not_active" -> "این چالش فعال نیست."
+        "bad_response" -> "جواب سرور درست نبود. چند دقیقه بعد دوباره امتحان کن."
         else -> "خطا ($error). دوباره امتحان کن."
     }
 
@@ -94,8 +95,10 @@ object OnlineManager {
         val body = JSONObject().put("phone", phone.trim()).put("password", password)
         return when (val r = Api.call("POST", "/auth/login", body)) {
             is ApiResult.Ok -> {
-                val o = JSONObject(r.body)
-                OnlineStore.token = o.getString("token")
+                val o = try { JSONObject(r.body) } catch (_: Exception) { return message("bad_response") }
+                val token = o.optString("token")
+                if (token.isEmpty()) return message("bad_response")
+                OnlineStore.token = token
                 OnlineStore.userName = o.optJSONObject("user")?.optString("name", "") ?: ""
                 _userName.value = OnlineStore.userName
                 _loggedIn.value = true
@@ -177,7 +180,15 @@ object OnlineManager {
     }
 
     /** Safe to call any time; re-sending is harmless (events have unique ids, study totals overwrite). */
-    suspend fun sync(): Boolean = syncLock.withLock {
+    suspend fun sync(): Boolean = try {
+        syncLocked()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    private suspend fun syncLocked(): Boolean = syncLock.withLock {
         val token = OnlineStore.token ?: return false
         val events = OnlineStore.pending().take(200)
         val needStudy = _challenges.value.any { it.type == "study" && it.joined }

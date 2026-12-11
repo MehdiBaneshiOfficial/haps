@@ -84,11 +84,18 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     val entries by vm.todayEntries.collectAsStateWithLifecycle()
     val running = timer
     val tickMs by produceState(System.currentTimeMillis(), running) {
-        while (running != null) { value = System.currentTimeMillis(); delay(1_000) }
+        // The hero only shows whole minutes, so wake up exactly when the running timer reaches the next one
+        // (a 1-second tick recomposed the entire Home screen 60x more often than needed).
+        while (running != null) {
+            value = System.currentTimeMillis()
+            delay((60_000L - (value - running.startMillis).mod(60_000L)).coerceAtLeast(500L))
+        }
     }
     val savedMin = entries.filter { it.category == ActivityCategory.STUDY }.sumOf { it.minutes }
+    // Only the part of a running session that falls on today counts here (earlier days are logged when it stops).
+    val dayStartMs = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val liveMin = if (running != null && running.category == ActivityCategory.STUDY)
-        ((tickMs - running.startMillis) / 60_000L).toInt().coerceAtLeast(0) else 0
+        ((tickMs - maxOf(running.startMillis, dayStartMs)) / 60_000L).toInt().coerceAtLeast(0) else 0
     val studyMin = savedMin + liveMin
     val goal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
     val examDay by LocalSettings.examDay.collectAsStateWithLifecycle()

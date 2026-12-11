@@ -13,3 +13,6 @@
 *.jks
 app/build/
 app/release/
+
+# server secrets
+backend/config.php

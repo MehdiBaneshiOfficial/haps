@@ -47,6 +47,9 @@ object OnlineStore {
     }
 
     fun clearSession() {
-        sp.edit().remove("token").remove("user_name").putString("challenges", "[]").putString("pending", "[]").apply()
+        val e = sp.edit().remove("token").remove("user_name").putString("challenges", "[]").putString("pending", "[]")
+        // "already checked in today" belongs to the account, not to the phone
+        sp.all.keys.filter { it.startsWith("chk_") }.forEach { e.remove(it) }
+        e.apply()
     }
 }

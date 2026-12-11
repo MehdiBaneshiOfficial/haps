@@ -194,7 +194,10 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     }
 
     fun save() {
-        if (isNew && !endEdited) suggestion?.let { end = minOf(start + it.minutes, MINUTES_PER_DAY).coerceAtLeast(start + 5) }
+        if (isNew && !endEdited) suggestion?.let {
+            val learned = minOf(start + it.minutes, MINUTES_PER_DAY)
+            if (learned > start) end = learned   // near midnight there may be no room: keep the user's own end
+        }
         if (problem() != null) { shake = true; return }
         val a = build()
         val horizon = date.plusDays(SERIES_HORIZON_DAYS)
@@ -570,7 +573,7 @@ private fun QuantityRow(value: Int?, unit: String, onChange: (Int?) -> Unit) {
                 value?.let { "${it.fa()} $unit" } ?: "تعداد (اختیاری)", Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge, color = if (value == null) c.sub else c.tx, textAlign = TextAlign.Center,
             )
-            Pill("+", false, Modifier.width(44.dp)) { onChange((value ?: 0) + 1) }
+            Pill("+", false, Modifier.width(44.dp)) { onChange(((value ?: 0) + 1).coerceAtMost(300)) }
         }
     }
 }

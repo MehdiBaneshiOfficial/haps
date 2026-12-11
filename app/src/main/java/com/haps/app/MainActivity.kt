@@ -28,9 +28,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleIntent(intent)
-        if (Build.VERSION.SDK_INT >= 33 &&
+        val prefs = getSharedPreferences("haps_ui", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked_notif", false) &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            prefs.edit().putBoolean("asked_notif", true).apply()
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {

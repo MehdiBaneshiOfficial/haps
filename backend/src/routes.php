@@ -127,12 +127,18 @@ function admin_route($m, $p) {
             $rules = $c['rules'];
             if (isset($b['rules'])) { [$nr, $err] = validate_rules($c['type'], $b['rules']); if ($err) fail(422, $err); $rules = json_encode($nr); }
             $status = in_array($b['status'] ?? $c['status'], ['draft', 'active', 'closed'], true) ? ($b['status'] ?? $c['status']) : $c['status'];
+            $title = trim((string)($b['title'] ?? $c['title']));
+            $s = (int)($b['start_day'] ?? $c['start_day']); $e = (int)($b['end_day'] ?? $c['end_day']);
+            if ($title === '' || $s <= 0 || $e < $s) fail(422, 'title, start_day, end_day (epoch days, end >= start) required');
             db()->prepare('UPDATE challenges SET title=?, description=?, rules=?, start_day=?, end_day=?, status=? WHERE id=?')->execute([
-                trim($b['title'] ?? $c['title']), $b['description'] ?? $c['description'], $rules,
-                (int)($b['start_day'] ?? $c['start_day']), (int)($b['end_day'] ?? $c['end_day']), $status, $c['id']]);
+                $title, $b['description'] ?? $c['description'], $rules, $s, $e, $status, $c['id']]);
             out(['ok' => true]);
         }
-        if ($m === 'DELETE') { db()->prepare('DELETE FROM challenges WHERE id=?')->execute([$c['id']]); out(['ok' => true]); }
+        if ($m === 'DELETE') {
+            db()->prepare('DELETE FROM events WHERE challenge_id=?')->execute([$c['id']]);
+            db()->prepare('DELETE FROM challenges WHERE id=?')->execute([$c['id']]);
+            out(['ok' => true]);
+        }
         if ($m === 'GET') out(challenge_json($c));
     }
     fail(404, 'not_found');
@@ -167,8 +173,10 @@ function login($b) {
     if (!$phone || $pw === '') fail(422, 'phone_and_password_required');
     $ip = client_ip();
     db()->exec("DELETE FROM login_attempts WHERE at < '" . gmdate('Y-m-d H:i:s', time() - 900) . "'");
-    $c = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE phone = ? OR ip = ?'); $c->execute([$phone, $ip]);
-    if ((int)$c->fetchColumn() >= 10) fail(429, 'too_many_attempts');
+    // 10 failures per phone, but a much looser cap per IP: many users share one mobile-carrier (CGNAT) address.
+    $cp = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE phone = ?'); $cp->execute([$phone]);
+    $ci = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ?'); $ci->execute([$ip]);
+    if ((int)$cp->fetchColumn() >= 10 || (int)$ci->fetchColumn() >= 60) fail(429, 'too_many_attempts');
     $st = db()->prepare('SELECT * FROM users WHERE phone = ?'); $st->execute([$phone]);
     $u = $st->fetch();
     if (!$u && pull_registrations(true) > 0) { $st->execute([$phone]); $u = $st->fetch(); }   // maybe they just registered
@@ -176,6 +184,7 @@ function login($b) {
         db()->prepare('INSERT INTO login_attempts (phone, ip, at) VALUES (?,?,?)')->execute([$phone, $ip, now_utc()]);
         fail(401, 'wrong_phone_or_password');
     }
+    db()->prepare('DELETE FROM api_tokens WHERE expires_at < ?')->execute([now_utc()]);
     out(['token' => make_token((int)$u['id']), 'user' => public_user($u)]);
 }
 
@@ -195,7 +204,7 @@ function put_backup($uid, $b) {
     $data = (string)($b['data'] ?? '');
     $device = mb_substr((string)($b['device'] ?? ''), 0, 64);
     $max = (int)(cfg('backup_max_bytes') ?: 8 * 1024 * 1024);
-    if ($data === '' || !preg_match('#^[A-Za-z0-9+/=]+$#', $data)) fail(422, 'bad_backup');
+    if ($data === '' || strspn($data, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=') !== strlen($data)) fail(422, 'bad_backup');
     if (strlen($data) > $max) fail(413, 'backup_too_large');
     $pdo = db(); $pdo->beginTransaction();
     $st = $pdo->prepare('SELECT rev, device FROM user_backups WHERE user_id = ? FOR UPDATE'); $st->execute([$uid]);

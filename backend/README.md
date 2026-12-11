@@ -5,7 +5,7 @@
 2. در cPanel یک دیتابیس MySQL + کاربر بساز. `config.sample.php` را کپی کن به `config.php` و پر کن.
 3. باز کن: `https://mehdibaneshi.ir/haps/install.php?key=INSTALL_KEY` → نسخه‌ی PHP، افزونه‌ها و ساخت جدول‌ها را نشان می‌دهد. بعدش `install.php` را پاک کن.
 4. تست: `https://mehdibaneshi.ir/haps/ping`
-5. اگر قبلاً نسخه‌ی قبلی را نصب کرده بودی: `install.php?key=...&reset=1` (همه‌ی جدول‌ها را پاک و دوباره می‌سازد).
+5. اگر قبلاً نسخه‌ی قبلی را نصب کرده بودی: `install.php?key=...&reset=1&confirm=DROP_ALL` (همه‌ی جدول‌ها را پاک و دوباره می‌سازد).
 
 ## API (همه JSON، کاربر با `Authorization: Bearer <token>`)
 - `GET /ping` — ساعت سرور

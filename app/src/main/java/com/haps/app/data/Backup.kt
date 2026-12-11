@@ -23,7 +23,7 @@ data class BackupSnapshot(
 
 /**
  * Snapshot <-> gzip+base64 JSON. Field names are spelled out (not reflection) so a renamed Kotlin property
- * can never silently break old backups. Unknown or missing fields fall back to defaults. Version 1.
+ * can never silently break old backups. Unknown fields are ignored and optional ones default; an unreadable row rejects the whole backup. Version 1.
  */
 object BackupCodec {
     const val VERSION = 1
@@ -94,6 +94,7 @@ object BackupCodec {
     private inline fun <T> arr(l: List<T>, f: (T) -> JSONObject) = JSONArray().also { a -> l.forEach { a.put(f(it)) } }
     private inline fun <T> list(o: JSONObject, k: String, f: (JSONObject) -> T): List<T> {
         val a = o.optJSONArray(k) ?: return emptyList()
-        return (0 until a.length()).mapNotNull { runCatching { f(a.getJSONObject(it)) }.getOrNull() }
+        // Strict: one unreadable row means a damaged backup; failing here keeps the local data intact.
+        return (0 until a.length()).map { f(a.getJSONObject(it)) }
     }
 }

@@ -7,6 +7,7 @@ import com.haps.app.HapsApp
 import com.haps.app.data.BackupCodec
 import com.haps.app.data.BackupSnapshot
 import com.haps.app.util.LocalSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,9 +96,22 @@ object CloudSync {
     suspend fun syncNow() = lock.withLock {
         val token = OnlineStore.token ?: return@withLock
         _state.value = CloudState.SYNCING
+        try {
+            syncLocked(token)
+        } catch (e: CancellationException) {
+            if (_state.value == CloudState.SYNCING) _state.value = CloudState.IDLE
+            throw e
+        } catch (_: Exception) {
+            // Bad/unexpected server reply (HTML error page, broken JSON) or a DB error: report it, never crash the app.
+            dirty = true
+            _state.value = CloudState.ERROR
+        }
+    }
+
+    private suspend fun syncLocked(token: String) {
         val meta = when (val r = Api.call("GET", "/backup/meta", token = token)) {
             is ApiResult.Ok -> JSONObject(r.body)
-            is ApiResult.Fail -> return@withLock failed(r)
+            is ApiResult.Fail -> return failed(r)
         }
         val serverRev = meta.optInt("rev")
         val localEmpty = db.backupDao().contentCount() == 0
@@ -115,7 +129,14 @@ object CloudSync {
         scope.launch {
             lock.withLock {
                 val token = OnlineStore.token ?: return@withLock
-                if (keepServer) download(token) else upload(token, force = true)
+                try {
+                    if (keepServer) download(token) else upload(token, force = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    dirty = true
+                    _state.value = CloudState.ERROR
+                }
             }
         }
     }
@@ -143,7 +164,7 @@ object CloudSync {
     private suspend fun download(token: String) {
         when (val r = Api.call("GET", "/backup", token = token)) {
             is ApiResult.Ok -> {
-                val o = JSONObject(r.body)
+                val o = runCatching { JSONObject(r.body) }.getOrElse { _state.value = CloudState.ERROR; return }
                 val snap = runCatching { BackupCodec.decode(o.getString("data")) }.getOrElse { _state.value = CloudState.ERROR; return }
                 quietUntil = System.currentTimeMillis() + 5_000
                 db.backupDao().replaceAll(snap)

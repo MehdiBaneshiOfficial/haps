@@ -142,9 +142,13 @@ class HapsRepository(val db: HapsDatabase) {
     }
 
     /** Behaviour log: never allowed to break the user action it describes. */
-    private suspend fun log(type: String, act: ActivityEntity, a: Int = 0, b: Int = 0) = runCatching {
-        behaviorDao.insert(BehaviorEventEntity(type = type, activityId = act.id, dateEpochDay = act.dateEpochDay,
-            subject = act.subject, taskType = act.taskType, a = a, b = b))
+    private suspend fun log(type: String, act: ActivityEntity, a: Int = 0, b: Int = 0) {
+        try {
+            behaviorDao.insert(BehaviorEventEntity(type = type, activityId = act.id, dateEpochDay = act.dateEpochDay,
+                subject = act.subject, taskType = act.taskType, a = a, b = b))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) { /* the log is best-effort */ }
     }
 
     suspend fun behaviorSince(millis: Long) = behaviorDao.since(millis)
@@ -161,7 +165,11 @@ class HapsRepository(val db: HapsDatabase) {
     suspend fun materialize(from: LocalDate, to: LocalDate) {
         val rules = ruleDao.getAll()
         if (rules.isEmpty()) return
-        db.withTransaction { rules.forEach { materializeRule(it, from.toEpochDay(), to.toEpochDay()) } }
+        // Swiping through future years in the planner must not fill the database with occurrences years ahead.
+        val limit = LocalDate.now().plusDays(MATERIALIZE_AHEAD_DAYS).toEpochDay()
+        val end = minOf(to.toEpochDay(), limit)
+        if (end < from.toEpochDay()) return
+        db.withTransaction { rules.forEach { materializeRule(it, from.toEpochDay(), end) } }
     }
 
     private suspend fun materializeRule(rule: RecurrenceRuleEntity, fromDay: Long, toDay: Long) {
@@ -292,4 +300,8 @@ class HapsRepository(val db: HapsDatabase) {
         RecommendationEngine.planDay(tasks, availableMinutes, history())
 
     private fun today() = LocalDate.now().toEpochDay()
+
+    private companion object {
+        const val MATERIALIZE_AHEAD_DAYS = 800L
+    }
 }

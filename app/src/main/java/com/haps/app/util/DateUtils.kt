@@ -9,7 +9,7 @@ fun Int.fa(): String = toString().toPersianDigits()
 
 /** "HH:mm" in Persian digits; 1440 renders as 24:00. */
 fun formatMinutes(minute: Int): String =
-    "%02d:%02d".format(minute / 60, minute % 60).toPersianDigits()
+    String.format(java.util.Locale.US, "%02d:%02d", minute / 60, minute % 60).toPersianDigits()
 
 fun persianDayName(day: DayOfWeek): String = when (day) {
     DayOfWeek.SATURDAY -> "شنبه"
