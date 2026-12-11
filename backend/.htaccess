@@ -3,6 +3,6 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^ - [L]
 RewriteRule ^ index.php [L,QSA]
-<FilesMatch "^(config\.php|schema\.sql)$">
+<FilesMatch "^(config\.php|schema\.sql|.*\.log)$">
   Require all denied
 </FilesMatch>

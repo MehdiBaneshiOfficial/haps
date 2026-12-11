@@ -18,11 +18,15 @@ object PersianDate {
     fun format(date: LocalDate, pattern: String): String {
         val fmt = synchronized(cache) { cache.getOrPut(pattern) { SimpleDateFormat(pattern, locale) } }
         val instant = date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant()
-        return synchronized(fmt) { fmt.format(Date.from(instant)) }
+        // The formatter is cached, so it must follow the phone's current zone (travel, automatic time zone).
+        val tz = icuZone()
+        return synchronized(fmt) { fmt.timeZone = tz; fmt.format(Date.from(instant)) }
     }
 
+    private fun icuZone(): android.icu.util.TimeZone = android.icu.util.TimeZone.getTimeZone(java.util.TimeZone.getDefault().id)
+
     private fun calendar(date: LocalDate): android.icu.util.Calendar =
-        android.icu.util.Calendar.getInstance(locale).apply {
+        android.icu.util.Calendar.getInstance(icuZone(), locale).apply {
             timeInMillis = date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }
 

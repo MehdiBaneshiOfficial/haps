@@ -15,6 +15,8 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 Reminders.fireDue(app)
                 Reminders.scheduleNext(app)
+            } catch (_: Exception) {
+                // a database / notification error must not crash the app from a background alarm
             } finally {
                 pending.finish()
             }
