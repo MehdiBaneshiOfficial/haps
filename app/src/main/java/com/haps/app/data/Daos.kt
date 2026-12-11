@@ -155,3 +155,24 @@ interface BehaviorDao {
     @Query("DELETE FROM behavior_events WHERE atMillis < :before")
     suspend fun prune(before: Long)
 }
+
+@Dao
+interface SubjectDao {
+    @Query("SELECT * FROM subjects ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<SubjectEntity>>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM subjects")
+    suspend fun maxOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(subject: SubjectEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(subjects: List<SubjectEntity>)
+
+    @Query("DELETE FROM subjects")
+    suspend fun clear()
+
+    @Query("DELETE FROM subjects WHERE id = :id")
+    suspend fun deleteById(id: String)
+}

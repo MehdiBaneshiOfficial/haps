@@ -11,9 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ActivityEntity::class, DailyGoalEntity::class, UserPreferenceEntity::class,
-        RecurrenceRuleEntity::class, TimeEntryEntity::class, BehaviorEventEntity::class,
+        RecurrenceRuleEntity::class, TimeEntryEntity::class, BehaviorEventEntity::class, SubjectEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -24,6 +24,7 @@ abstract class HapsDatabase : RoomDatabase() {
     abstract fun ruleDao(): RuleDao
     abstract fun timeEntryDao(): TimeEntryDao
     abstract fun behaviorDao(): BehaviorDao
+    abstract fun subjectDao(): SubjectDao
 
     companion object {
         /** v1 -> v2: recurrence rules + actual time entries. Existing activities are kept untouched. */
@@ -70,9 +71,29 @@ abstract class HapsDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 -> v5: the user's own subjects. Activities keep their `subject` key; nothing is rewritten. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `subjects` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `color` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        /** v5 -> v6: weekly rules remember subject / task type / quantity, so repeated study blocks keep them. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recurrence_rules` ADD COLUMN `subject` TEXT")
+                db.execSQL("ALTER TABLE `recurrence_rules` ADD COLUMN `taskType` TEXT")
+                db.execSQL("ALTER TABLE `recurrence_rules` ADD COLUMN `quantity` INTEGER")
+            }
+        }
+
         fun create(context: Context): HapsDatabase =
             Room.databaseBuilder(context.applicationContext, HapsDatabase::class.java, "haps.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

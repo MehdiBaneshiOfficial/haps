@@ -11,7 +11,10 @@ import com.haps.app.data.DayData
 import com.haps.app.data.PlanActual
 import com.haps.app.data.RangeData
 import com.haps.app.data.RecurrenceRuleEntity
+import com.haps.app.data.SubjectEntity
 import com.haps.app.data.TimeEntryEntity
+import com.haps.app.domain.SubjectDef
+import com.haps.app.domain.Subjects
 import com.haps.app.domain.CalendarGrid
 import com.haps.app.domain.DaySummary
 import com.haps.app.reminders.Reminders
@@ -230,6 +233,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPalette(p: com.haps.app.ui.theme.HapsPalette) = launch { repo.setPreference(PREF_PALETTE, p.name) }
 
+    // Subjects (the user's own دروس)
+    val subjects: StateFlow<List<SubjectEntity>> = repo.observeSubjects()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** First-run setup: stores the confirmed list, in the order given. */
+    fun setupSubjects(list: List<SubjectDef>, onDone: () -> Unit) = launch {
+        repo.replaceSubjects(list.mapIndexed { i, d -> SubjectEntity(d.id, d.name, d.color, i) })
+        onDone()
+    }
+
+    fun addSubject(name: String) = launch {
+        val clean = name.trim()
+        if (clean.isEmpty() || subjects.value.any { it.name == clean }) return@launch
+        val id = Subjects.newId(System.currentTimeMillis(), subjects.value.map { it.id }.toSet())
+        repo.addSubject(id, clean, Subjects.nextColor(subjects.value.map { it.color }))
+    }
+
+    fun deleteSubject(id: String) = launch { repo.deleteSubject(id) }
+
     // Activities
     suspend fun getActivity(id: Long) = repo.getActivity(id)
     suspend fun recommend(spec: com.haps.app.domain.TaskSpec) = repo.recommend(spec)
@@ -238,6 +260,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveActivity(activity: ActivityEntity, onDone: () -> Unit) = launch {
         repo.saveActivity(activity); onDone()
+    }
+
+    /** "Start studying" with no planned block: makes a block for [subject] starting now and runs the timer on it. */
+    fun startFreeStudy(subject: SubjectEntity, nowMinute: Int, onStarted: () -> Unit) = launch {
+        val start = nowMinute.coerceIn(0, 1439)
+        val end = (start + 60).coerceAtMost(1440)
+        val id = repo.addActivity(
+            ActivityEntity(
+                title = subject.name, dateEpochDay = LocalDate.now().toEpochDay(), startMinute = start, endMinute = end,
+                category = ActivityCategory.STUDY, subject = subject.id,
+            ),
+        )
+        startTimer(id, subject.name, ActivityCategory.STUDY, end - start)
+        onStarted()
     }
 
     fun deleteActivity(id: Long, onDone: () -> Unit) = launch { repo.deleteActivity(id); onDone() }

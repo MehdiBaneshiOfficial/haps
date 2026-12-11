@@ -57,6 +57,10 @@ data class RecurrenceRuleEntity(
     /** Inclusive last day of the series; null = open-ended. */
     val untilEpochDay: Long? = null,
     val skipDays: String = "",
+    /** Study data carried onto every occurrence (v6). */
+    val subject: String? = null,
+    val taskType: String? = null,
+    val quantity: Int? = null,
 )
 
 /** What actually happened (timer sessions or manual logs). Split at midnight, so one row never crosses a day. */
@@ -114,4 +118,16 @@ data class BehaviorEventEntity(
     val taskType: String? = null,
     val a: Int = 0,
     val b: Int = 0,
+)
+
+/**
+ * A subject (درس) the user studies. [id] is the key stored in `activities.subject` (built-in ids such as "math"
+ * keep working for data written before this table existed). [color] is ARGB.
+ */
+@Entity(tableName = "subjects")
+data class SubjectEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val color: Int,
+    val sortOrder: Int = 0,
 )

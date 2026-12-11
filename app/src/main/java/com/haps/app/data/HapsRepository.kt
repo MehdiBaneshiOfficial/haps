@@ -39,6 +39,7 @@ class HapsRepository(private val db: HapsDatabase) {
     private val behaviorDao = db.behaviorDao()
     private val goalDao = db.goalDao()
     private val prefDao = db.preferenceDao()
+    private val subjectDao = db.subjectDao()
 
     fun observeDay(date: LocalDate): Flow<DayData> =
         combine(
@@ -122,6 +123,9 @@ class HapsRepository(private val db: HapsDatabase) {
     }
 
     /** Deleting one occurrence of a series skips that day so it is not generated again. */
+    /** Inserts a new block and returns its id (used to start a timer on a block made on the spot). */
+    suspend fun addActivity(activity: ActivityEntity): Long = activityDao.insert(activity)
+
     suspend fun deleteActivity(id: Long) = db.withTransaction {
         val a = activityDao.getById(id)
         if (a != null) log("DELETE", a)
@@ -243,6 +247,20 @@ class HapsRepository(private val db: HapsDatabase) {
 
     suspend fun deleteGoal(id: Long) = goalDao.deleteById(id)
     suspend fun setGoalCompleted(id: Long, completed: Boolean) = goalDao.setCompleted(id, completed)
+
+    // Subjects (the user's own دروس)
+    fun observeSubjects(): Flow<List<SubjectEntity>> = subjectDao.observeAll()
+
+    /** Replaces the whole list (first-run setup). Existing activities keep their subject keys. */
+    suspend fun replaceSubjects(list: List<SubjectEntity>) = db.withTransaction {
+        subjectDao.clear(); subjectDao.insertAll(list)
+    }
+
+    suspend fun addSubject(id: String, name: String, color: Int) {
+        subjectDao.upsert(SubjectEntity(id, name, color, subjectDao.maxOrder() + 1))
+    }
+
+    suspend fun deleteSubject(id: String) = subjectDao.deleteById(id)
 
     fun observePreference(key: String): Flow<String?> = prefDao.observe(key)
     suspend fun setPreference(key: String, value: String) = prefDao.upsert(UserPreferenceEntity(key, value))

@@ -26,6 +26,7 @@ import com.haps.app.ui.screens.EditorRequest
 import com.haps.app.ui.screens.FocusScreen
 import com.haps.app.ui.screens.PlannerScreen
 import com.haps.app.ui.screens.QuickEditorSheet
+import com.haps.app.ui.screens.SubjectSetupScreen
 import com.haps.app.ui.theme.Clay
 
 /** One screen. Everything else (editor, timer) opens on top of it and closes back to it. */
@@ -38,6 +39,8 @@ fun HapsRoot(vm: MainViewModel) {
     // Intro: shown on first launch from page 0; the Challenges card reopens it on the sign-in page (5).
     var introPage by rememberSaveable { mutableStateOf(if (LocalSettings.onboardingSeen) -1 else 0) }
 
+    var subjectsReady by rememberSaveable { mutableStateOf(LocalSettings.subjectsReady) }
+
     if (introPage >= 0) {
         // Reopened from Challenges: system back returns to the app instead of closing it.
         BackHandler(enabled = LocalSettings.onboardingSeen) { introPage = -1 }
@@ -46,6 +49,12 @@ fun HapsRoot(vm: MainViewModel) {
             if (openChallenges) tab = 3
             introPage = -1
         }
+        return
+    }
+
+    // Subjects: pick the track once (also the first launch after the update) before the planner appears.
+    if (!subjectsReady) {
+        SubjectSetupScreen(vm) { LocalSettings.subjectsReady = true; subjectsReady = true }
         return
     }
 

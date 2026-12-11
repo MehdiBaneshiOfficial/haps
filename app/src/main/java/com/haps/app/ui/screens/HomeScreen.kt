@@ -20,7 +20,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.haps.app.data.SubjectEntity
+import com.haps.app.domain.ExamCountdown
+import com.haps.app.ui.components.HapsInput
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -56,6 +68,7 @@ import com.haps.app.util.fa
 import com.haps.app.util.formatMinutes
 
 /** Home: green study-hours hero with one-tap start, next task, and a slim plan-progress row. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTimer: () -> Unit, onOpenStats: () -> Unit, onEdit: (EditorRequest) -> Unit = {}) {
     val c = Clay.c
@@ -78,12 +91,18 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         ((tickMs - running.startMillis) / 60_000L).toInt().coerceAtLeast(0) else 0
     val studyMin = savedMin + liveMin
     val goal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
+    val examDay by LocalSettings.examDay.collectAsStateWithLifecycle()
+    val subjects by vm.subjects.collectAsStateWithLifecycle()
+    var examDialog by remember { mutableStateOf(false) }
+    var pickSubject by remember { mutableStateOf(false) }
+    val daysLeft = ExamCountdown.daysLeft(examDay, now.toLocalDate().toEpochDay())
     val nextStudy = day?.let { Upcoming.pick(it.activities.filter { a -> a.category == ActivityCategory.STUDY }, nowMin, 1).firstOrNull() }
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
         StudyHero(
             greet = greet, date = PersianDate.full(now.toLocalDate()), minutes = studyMin, goalMin = goal,
             runningTitle = running?.title, nextTitle = nextStudy?.title,
+            examText = if (daysLeft != null) "${daysLeft.fa()} روز تا کنکور" else "+ تاریخ کنکور", onExam = { examDialog = true },
             onStart = {
                 when {
                     running != null -> onOpenTimer()
@@ -91,6 +110,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                         vm.startTimer(nextStudy.id, nextStudy.title, nextStudy.category, (nextStudy.endMinute - nextStudy.startMinute).coerceAtLeast(1))
                         onOpenTimer()
                     }
+                    subjects.isNotEmpty() -> { pickSubject = true }
                     else -> { vm.startTimer(null, "مطالعه", ActivityCategory.STUDY, 60); onOpenTimer() }
                 }
             },
@@ -138,12 +158,71 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         )
     }
     }
+
+    if (examDialog) {
+        var text by remember { mutableStateOf(daysLeft?.toString() ?: "") }
+        val n = ExamCountdown.parseDays(text)
+        val today0 = now.toLocalDate()
+        AlertDialog(
+            onDismissRequest = { examDialog = false },
+            containerColor = c.bg,
+            title = { Text("چند روز تا کنکور مونده؟", color = c.tx) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HapsInput(text, { text = it }, "مثلاً ۱۵۰", keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
+                    if (n != null) Text(PersianDate.full(today0.plusDays(n.toLong())), style = MaterialTheme.typography.labelMedium, color = c.sub)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = n != null,
+                    onClick = { if (n != null) { LocalSettings.setExamDay(today0.toEpochDay() + n); examDialog = false } },
+                ) { Text("ذخیره", color = if (n != null) c.ac else c.sub) }
+            },
+            dismissButton = {
+                Row {
+                    if (examDay != null) TextButton(onClick = { LocalSettings.setExamDay(null); examDialog = false }) { Text("حذف", color = c.danger) }
+                    TextButton(onClick = { examDialog = false }) { Text("انصراف", color = c.sub) }
+                }
+            },
+        )
+    }
+
+    if (pickSubject) {
+        AlertDialog(
+            onDismissRequest = { pickSubject = false },
+            containerColor = c.bg,
+            title = { Text("چی می‌خونی؟", color = c.tx) },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    subjects.forEach { s -> SubjectPickChip(s) { pickSubject = false; vm.startFreeStudy(s, nowMin) { onOpenTimer() } } }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickSubject = false }) { Text("انصراف", color = c.sub) } },
+        )
+    }
+}
+
+/** A subject chip with its colour dot, for the "what are you studying?" dialog. */
+@Composable
+private fun SubjectPickChip(s: SubjectEntity, onClick: () -> Unit) {
+    val c = Clay.c
+    Row(
+        Modifier.clay(14.dp, 3.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(s.color)))
+        Text(s.name, style = MaterialTheme.typography.labelLarge, color = c.tx)
+    }
 }
 
 /** The green hero: today's study time (big), daily goal bar, and a one-tap start / continue / stop. */
 @Composable
 private fun StudyHero(
     greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?,
+    examText: String, onExam: () -> Unit,
     onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit,
 ) {
     val c = Clay.c
@@ -161,8 +240,15 @@ private fun StudyHero(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White)
-            Text(date, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+            Column {
+                Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Text(date, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+            }
+            Text(
+                examText, style = MaterialTheme.typography.labelLarge, color = Color.White,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.22f))
+                    .clickable(onClick = onExam).padding(horizontal = 12.dp, vertical = 7.dp),
+            )
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

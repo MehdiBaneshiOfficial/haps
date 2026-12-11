@@ -1,7 +1,11 @@
 package com.haps.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +58,11 @@ import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.RecurrenceRuleEntity
+import com.haps.app.data.SubjectEntity
+import com.haps.app.domain.Subjects
+import com.haps.app.domain.TaskTitle
+import com.haps.app.util.fa
+import com.haps.app.ui.components.HapsInput
 import com.haps.app.domain.ActivityValidator
 import com.haps.app.domain.MINUTES_PER_DAY
 import com.haps.app.domain.Weekdays
@@ -85,6 +94,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     val c = Clay.c
     val now by vm.now.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
+    val subjects by vm.subjects.collectAsStateWithLifecycle()
     val isNew = req.id == 0L
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -101,7 +111,8 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         )
     }
     var end by remember { mutableIntStateOf(if (req.end > req.start && req.start >= 0) req.end else minOf(start + 60, MINUTES_PER_DAY)) }
-    var category by remember { mutableStateOf(ActivityCategory.WORK) }
+    var category by remember { mutableStateOf(ActivityCategory.STUDY) }
+    var nonStudy by remember { mutableStateOf(false) }
     var subject by remember { mutableStateOf<String?>(null) }
     var taskType by remember { mutableStateOf<String?>(null) }
     var quantity by remember { mutableStateOf<Int?>(null) }
@@ -120,6 +131,12 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
             val a = vm.getActivity(req.id)
             if (a == null) { onClose(); return@LaunchedEffect }
             original = a; title = a.title; description = a.description; date = a.date
+            nonStudy = a.category != ActivityCategory.STUDY
+            if (!nonStudy) {
+                // A title that is just the auto one is not a custom title.
+                val nm = a.subject?.let { i -> subjects.firstOrNull { it.id == i }?.name ?: Subjects.legacyName(i) }
+                if (a.title == TaskTitle.auto(nm, a.taskType, a.quantity) { it.fa() }) title = ""
+            }
             start = a.startMinute; end = a.endMinute; category = a.category; status = a.status
             subject = a.subject; taskType = a.taskType; quantity = a.quantity
             val ruleId = a.ruleId
@@ -140,8 +157,9 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         ) else null
     }
 
-    LaunchedEffect(loaded) {
-        if (loaded && isNew) {
+    // Study blocks need no typing; the keyboard only opens for a non-study block.
+    LaunchedEffect(loaded, nonStudy) {
+        if (loaded && isNew && nonStudy) {
             delay(300)
             runCatching { focus.requestFocus() }
         }
@@ -149,8 +167,13 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
     val inSeries = original?.ruleId != null && rule != null
 
+    val subjectName = subject?.let { i -> subjects.firstOrNull { it.id == i }?.name ?: Subjects.legacyName(i) }
+    val autoTitle = TaskTitle.auto(subjectName, taskType, quantity) { it.fa() }
+    /** Study blocks are named after their subject unless the user typed a title. */
+    val effectiveTitle = if (category == ActivityCategory.STUDY) title.trim().ifBlank { autoTitle } else title.trim()
+
     fun build() = ActivityEntity(
-        id = original?.id ?: 0L, title = title.trim(), description = description,
+        id = original?.id ?: 0L, title = effectiveTitle, description = description,
         dateEpochDay = date.toEpochDay(), startMinute = start, endMinute = end,
         category = category, status = status,
         subject = if (category == ActivityCategory.STUDY) subject else null,
@@ -161,7 +184,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
     fun save() {
         if (isNew && !endEdited) suggestion?.let { end = minOf(start + it.minutes, MINUTES_PER_DAY) }
-        if (ActivityValidator.validate(title, start, end) != null || (inSeries && applyAll && mask == 0)) { shake = true; return }
+        if (ActivityValidator.validate(effectiveTitle, start, end) != null || (inSeries && applyAll && mask == 0)) { shake = true; return }
         val a = build()
         val horizon = date.plusDays(SERIES_HORIZON_DAYS)
         val r = rule
@@ -170,6 +193,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 RecurrenceRuleEntity(
                     title = a.title, description = a.description, startMinute = start, endMinute = end,
                     category = category, weekdayMask = mask, fromEpochDay = date.toEpochDay(),
+                    subject = a.subject, taskType = a.taskType, quantity = a.quantity,
                 ),
                 horizon, onClose,
             )
@@ -178,6 +202,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 r.copy(
                     title = a.title, description = a.description, startMinute = start, endMinute = end,
                     category = category, weekdayMask = mask,
+                    subject = a.subject, taskType = a.taskType, quantity = a.quantity,
                 ),
                 horizon, onClose,
             )
@@ -197,40 +222,33 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Title
-            BasicTextField(
-                value = title, onValueChange = { title = it; shake = false },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.tx),
-                cursorBrush = SolidColor(c.ac),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                decorationBox = { inner ->
-                    Box(
-                        Modifier.fillMaxWidth().inset(16.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (title.isEmpty()) Text(
-                            "اسم برنامه (مثلاً زبان)", style = MaterialTheme.typography.bodyLarge,
-                            color = if (shake) c.danger else c.sub,
-                        )
-                        inner()
-                    }
-                },
-            )
-
-            // What is this block? (study / sleep / exercise …)
-            com.haps.app.ui.components.CategoryPicker(category) { category = it }
-
-            // Structured study data: feeds the learning planner.
-            if (category == ActivityCategory.STUDY) {
-                ChipRow(SUBJECTS, subject) { subject = if (subject == it) null else it }
+            if (!nonStudy) {
+                // Study block: the subject is the first (and usually only) thing to choose.
+                val current = subject
+                val shown = if (current != null && subjects.none { it.id == current }) {
+                    // A block from before subjects were editable: keep its subject visible.
+                    subjects + SubjectEntity(current, Subjects.legacyName(current) ?: current, Subjects.PALETTE.last(), Int.MAX_VALUE)
+                } else subjects
+                val missing = shake && subject == null && title.isBlank()
+                Text(
+                    if (missing) "اول درس رو انتخاب کن" else "درس",
+                    style = MaterialTheme.typography.labelMedium, color = if (missing) c.danger else c.sub,
+                )
+                SubjectRow(
+                    shown, subject,
+                    onPick = { subject = if (subject == it) null else it; shake = false },
+                    onAdd = { vm.addSubject(it) },
+                    onDelete = { id -> vm.deleteSubject(id); if (subject == id) subject = null },
+                )
                 ChipRow(TASK_TYPES, taskType) { taskType = if (taskType == it) null else it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("−", false, Modifier.width(48.dp)) { quantity = quantity?.minus(5)?.takeIf { it > 0 } }
-                    Text(quantity?.let { "تعداد: $it" } ?: "تعداد: —", style = MaterialTheme.typography.labelLarge, color = c.tx, modifier = Modifier.weight(1f))
+                    Text(quantity?.let { "تعداد: ${it.fa()}" } ?: "تعداد: —", style = MaterialTheme.typography.labelLarge, color = c.tx, modifier = Modifier.weight(1f))
                     Pill("+", false, Modifier.width(48.dp)) { quantity = (quantity ?: 0) + 5 }
                 }
+            } else {
+                TitleBox(title, { title = it; shake = false }, "اسم برنامه (مثلاً خواب)", shake, Modifier.focusRequester(focus))
+                com.haps.app.ui.components.CategoryPicker(category, exclude = setOf(ActivityCategory.STUDY)) { category = it }
             }
             // Learned length: applied automatically to a new block unless the user set the end themselves.
             // Structured blocks always show the estimate; plain blocks only once there is something learned.
@@ -244,6 +262,11 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                     if (applied) "✓ $mins دقیقه ($why)" else "پیشنهاد: $mins دقیقه ($why)",
                     applied, Modifier.fillMaxWidth(),
                 ) { end = minOf(start + mins, MINUTES_PER_DAY); endEdited = true }
+            }
+
+            // Optional custom title for a study block (the placeholder shows the automatic one).
+            if (!nonStudy && (subject != null || title.isNotEmpty())) {
+                TitleBox(title, { title = it }, autoTitle.ifBlank { "عنوان دلخواه (اختیاری)" }, false)
             }
 
             // From / to
@@ -276,6 +299,17 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 }
             }
 
+            // Non-study blocks (sleep, exercise, rest ...) live behind one quiet link.
+            Text(
+                if (nonStudy) "برگشت به درس‌ها" else "برنامهٔ غیرِ درسی (خواب، ورزش، استراحت…)",
+                style = MaterialTheme.typography.labelMedium, color = c.sub,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                    shake = false
+                    if (nonStudy) { nonStudy = false; category = ActivityCategory.STUDY }
+                    else { nonStudy = true; category = ActivityCategory.REST; subject = null; taskType = null; quantity = null }
+                }.padding(vertical = 6.dp, horizontal = 4.dp),
+            )
+
             // Done / timer (existing activities only)
             if (!isNew) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -289,7 +323,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                         Pill("توقف تایمر", false, Modifier.weight(1f)) { vm.stopTimer(); onClose() }
                     } else if (canStart) {
                         Pill("▶ شروع تایمر", false, Modifier.weight(1f)) {
-                            vm.startTimer(req.id, title.trim().ifBlank { "برنامه" }, category, (end - start).coerceAtLeast(1))
+                            vm.startTimer(req.id, effectiveTitle.ifBlank { "برنامه" }, category, (end - start).coerceAtLeast(1))
                             onClose()
                         }
                     }
@@ -354,16 +388,87 @@ private fun TimeBox(label: String, minute: Int, bad: Boolean, modifier: Modifier
     }
 }
 
-/** Small toggle button: raised when off, accent when on. */
+/** Single-line title field in the editor's inset style. */
 @Composable
-private fun Pill(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TitleBox(value: String, onChange: (String) -> Unit, placeholder: String, error: Boolean, modifier: Modifier = Modifier) {
+    val c = Clay.c
+    BasicTextField(
+        value = value, onValueChange = onChange, singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.tx),
+        cursorBrush = SolidColor(c.ac),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        modifier = modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().inset(16.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = if (error) c.danger else c.sub)
+                inner()
+            }
+        },
+    )
+}
+
+/** Small toggle button: raised when off, accent when on. A [dot] shows a subject colour; [onLongClick] is optional. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Pill(
+    text: String, on: Boolean, modifier: Modifier = Modifier, dot: Color? = null,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val c = Clay.c
     val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier.height(40.dp).then(if (on) Modifier.clayAccent(14.dp, 3.dp) else Modifier.clay(14.dp, 3.dp)).clip(shape).clickable(onClick = onClick),
+        modifier.height(40.dp).then(if (on) Modifier.clayAccent(14.dp, 3.dp) else Modifier.clay(14.dp, 3.dp)).clip(shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx, maxLines = 1)
+        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (dot != null) Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx, maxLines = 1)
+        }
+    }
+}
+
+/** The user's subjects as chips; "＋" adds one, a long press offers to remove one. */
+@Composable
+private fun SubjectRow(
+    items: List<SubjectEntity>, selected: String?,
+    onPick: (String) -> Unit, onAdd: (String) -> Unit, onDelete: (String) -> Unit,
+) {
+    val c = Clay.c
+    var adding by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<SubjectEntity?>(null) }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { s ->
+            Pill(s.name, selected == s.id, Modifier.widthIn(min = 64.dp), dot = Color(s.color), onLongClick = { deleting = s }) { onPick(s.id) }
+        }
+        Pill("＋", false, Modifier.width(48.dp)) { draft = ""; adding = true }
+    }
+    if (adding) {
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            containerColor = c.bg,
+            title = { Text("درس جدید", color = c.tx) },
+            text = { HapsInput(draft, { draft = it }, "اسم درس", imeAction = ImeAction.Done, onDone = { onAdd(draft); adding = false }) },
+            confirmButton = { TextButton(onClick = { onAdd(draft); adding = false }) { Text("افزودن", color = c.ac) } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("انصراف", color = c.sub) } },
+        )
+    }
+    deleting?.let { s ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = c.bg,
+            title = { Text("«${s.name}» از لیست برداشته بشه؟", color = c.tx) },
+            text = { Text("برنامه‌هایی که قبلاً با این درس ساخته‌ای سر جاشون می‌مونن.", color = c.sub) },
+            confirmButton = { TextButton(onClick = { onDelete(s.id); deleting = null }) { Text("حذف", color = c.danger) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("انصراف", color = c.sub) } },
+        )
     }
 }
 
@@ -389,10 +494,6 @@ private fun TimeDialog(title: String, initialMinute: Int, allow24: Boolean = fal
     }
 }
 
-private val SUBJECTS = listOf(
-    "math" to "ریاضی", "physics" to "فیزیک", "chemistry" to "شیمی", "biology" to "زیست",
-    "literature" to "ادبیات", "arabic" to "عربی", "religion" to "دینی", "english" to "زبان", "other" to "سایر",
-)
 private val TASK_TYPES = listOf("test" to "تست", "lesson" to "درس‌نامه", "review" to "مرور", "exercise" to "تمرین")
 
 /** Single-select chip row; tapping the selected chip clears it. */

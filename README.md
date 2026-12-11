@@ -18,6 +18,11 @@ Daily progress = completed ÷ total activities (skipped stay in the total; empty
 - `time_entries` — what actually happened (timer / manual logs), split at midnight.
 - Room migration `1 -> 2` keeps all existing data.
 
+## Konkoor mode (in progress)
+Step 1 (v0.14): `subjects` table (Room v5, migration 4→5), first-run track picker (ریاضی / تجربی / انسانی) + editable subject list (`SubjectSetupScreen`), editor chips now come from the user's subjects (＋ adds, long-press removes). Built-in ids ("math", "physics", ...) are unchanged, so old blocks still resolve. Home screen untouched.
+Step 2 (v0.15): editor is subject-first — subject chips, task type, count, auto title ("شیمی · ۲۰ تست", custom title optional); category is STUDY by default, sleep/exercise/rest sit behind one quiet link ("برنامهٔ غیرِ درسی"). Room v6 (migration 5→6): weekly rules now carry subject/taskType/quantity.
+Step 3 (v0.16): Home stays one hero + 6-hour strip. The hero gets one quiet chip: "N روز تا کنکور" (tap → type days left; or "+ تاریخ کنکور" when unset). "شروع مطالعه" with nothing planned asks the subject, makes a block for it and starts the timer on it, so free study counts per subject.
+
 ## UI (v0.4 — Home + planner tabs; planner below is unchanged)
 Day feel (v0.12): custom code-drawn icon set (HapsIcons.kt, no emoji), past-hours veil + now chip on the timeline. Palette v0.13: deep green 1E8E47 + coloured service tiles.
 Palette (v0.11): brand colour is now Duolingo green 58CC02 (edge 58A700); blue 1CB0F6 stays as study category colour.

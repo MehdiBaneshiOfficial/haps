@@ -20,9 +20,9 @@ import com.haps.app.ui.theme.Clay
 
 /** Labelled category chooser (emoji + name) — every block must say exactly what it is. */
 @Composable
-fun CategoryPicker(selected: ActivityCategory, onSelect: (ActivityCategory) -> Unit) {
+fun CategoryPicker(selected: ActivityCategory, exclude: Set<ActivityCategory> = emptySet(), onSelect: (ActivityCategory) -> Unit) {
     val c = Clay.c
-    val all = ActivityCategory.entries
+    val all = ActivityCategory.entries.filter { it !in exclude }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         all.chunked(4).forEach { rowItems ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
