@@ -187,6 +187,7 @@ private fun ChallengeList(vm: MainViewModel) {
     )
     if (offline) Banner("اینترنت در دسترس نیست؛ آخرین اطلاعات ذخیره‌شده را می‌بینی. حاضری‌ها ثبت می‌شوند و بعداً ارسال می‌شوند.", false)
     if (pending > 0) Banner("${pending.fa()} حاضری منتظر ارسال به سرور است.", true)
+    CloudLine()
 
     // filters: one segmented pill
     Row(Modifier.fillMaxWidth().clay(18.dp, 4.dp).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -622,6 +623,34 @@ private fun DayTrack(total: Int, elapsed: Int, ended: Boolean, upcoming: Boolean
                 else -> "روز ${elapsed.fa()} از ${total.fa()}"
             },
             style = MaterialTheme.typography.labelMedium, color = c.sub,
+        )
+    }
+}
+
+/** One line under the account hero: where the cloud backup stands, with a manual "sync now". */
+@Composable
+private fun CloudLine() {
+    val c = Clay.c
+    val st by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
+    val last by com.haps.app.online.CloudSync.lastSyncMs.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val text = when (st) {
+        com.haps.app.online.CloudState.SYNCING -> "☁ در حال همگام‌سازی…"
+        com.haps.app.online.CloudState.OFFLINE -> "☁ بدون اینترنت؛ تغییرات بعداً روی حسابت ذخیره می‌شن"
+        com.haps.app.online.CloudState.ERROR -> "☁ همگام‌سازی نشد؛ دوباره امتحان کن"
+        else -> if (last > 0) {
+            val mins = ((System.currentTimeMillis() - last) / 60_000).toInt()
+            "☁ اطلاعاتت روی حسابت ذخیره شده · " + when {
+                mins < 1 -> "همین الان"; mins < 60 -> "${mins.fa()} دقیقه پیش"; mins < 1440 -> "${(mins / 60).fa()} ساعت پیش"
+                else -> "${(mins / 1440).fa()} روز پیش"
+            }
+        } else "☁ هنوز همگام‌سازی نشده"
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = if (st == com.haps.app.online.CloudState.ERROR) c.danger else c.sub)
+        if (st != com.haps.app.online.CloudState.SYNCING) Text(
+            "همگام‌سازی", style = MaterialTheme.typography.labelLarge, color = c.ac,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { scope.launch { com.haps.app.online.CloudSync.syncNow() } }.padding(8.dp),
         )
     }
 }

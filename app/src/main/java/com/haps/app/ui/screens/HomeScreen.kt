@@ -121,6 +121,8 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
+        SleepCard(vm)
         // The next 6 hours, right here: tap empty space to plan, tap a block to edit, circle = done.
         val p = day?.progress
         val tomorrow = (tomorrowState as? UiState.Success)?.data

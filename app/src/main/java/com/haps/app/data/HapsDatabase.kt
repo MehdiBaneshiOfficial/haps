@@ -12,8 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ActivityEntity::class, DailyGoalEntity::class, UserPreferenceEntity::class,
         RecurrenceRuleEntity::class, TimeEntryEntity::class, BehaviorEventEntity::class, SubjectEntity::class,
+        ExamEntity::class, ExamScoreEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -25,6 +26,8 @@ abstract class HapsDatabase : RoomDatabase() {
     abstract fun timeEntryDao(): TimeEntryDao
     abstract fun behaviorDao(): BehaviorDao
     abstract fun subjectDao(): SubjectDao
+    abstract fun examDao(): ExamDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         /** v1 -> v2: recurrence rules + actual time entries. Existing activities are kept untouched. */
@@ -91,9 +94,29 @@ abstract class HapsDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 -> v7: mock exams and per-subject percents. Nothing existing is touched. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exams` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `dateEpochDay` INTEGER NOT NULL, " +
+                        "`taraz` INTEGER, `note` TEXT NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exams_dateEpochDay` ON `exams` (`dateEpochDay`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exam_scores` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `examId` INTEGER NOT NULL, `subjectId` TEXT NOT NULL, " +
+                        "`percent` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`examId`) REFERENCES `exams`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exam_scores_examId` ON `exam_scores` (`examId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_exam_scores_subjectId` ON `exam_scores` (`subjectId`)")
+            }
+        }
+
         fun create(context: Context): HapsDatabase =
             Room.databaseBuilder(context.applicationContext, HapsDatabase::class.java, "haps.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
     }
 }

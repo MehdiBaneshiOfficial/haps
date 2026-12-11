@@ -36,6 +36,14 @@ function route($m, $p) {
         out(['ok' => true]);
     }
     if ($m === 'POST' && $p === '/sync') return sync($u);
+    if ($p === '/backup/meta' && $m === 'GET') out(backup_meta($u['id']));
+    if ($p === '/backup' && $m === 'GET') {
+        $st = db()->prepare('SELECT rev, device, data, updated_ms FROM user_backups WHERE user_id = ?'); $st->execute([$u['id']]);
+        $r = $st->fetch();
+        if (!$r) fail(404, 'no_backup');
+        out(['rev' => (int)$r['rev'], 'device' => $r['device'], 'updated_ms' => (int)$r['updated_ms'], 'data' => $r['data']]);
+    }
+    if ($p === '/backup' && $m === 'PUT') return put_backup($u['id'], body());
     fail(404, 'not_found');
 }
 
@@ -169,4 +177,38 @@ function login($b) {
         fail(401, 'wrong_phone_or_password');
     }
     out(['token' => make_token((int)$u['id']), 'user' => public_user($u)]);
+}
+
+/** {rev, device, updated_ms, size}; rev 0 = nothing stored yet. */
+function backup_meta($uid) {
+    $st = db()->prepare('SELECT rev, device, size, updated_ms FROM user_backups WHERE user_id = ?'); $st->execute([$uid]);
+    $r = $st->fetch();
+    return $r ? ['rev' => (int)$r['rev'], 'device' => $r['device'], 'size' => (int)$r['size'], 'updated_ms' => (int)$r['updated_ms']]
+              : ['rev' => 0, 'device' => '', 'size' => 0, 'updated_ms' => 0];
+}
+
+/**
+ * Upload. base_rev = the rev this phone last saw. If another device uploaded since (rev moved on) the upload is
+ * refused with 409 so the app can ask the user which copy to keep; force=true overwrites anyway.
+ */
+function put_backup($uid, $b) {
+    $data = (string)($b['data'] ?? '');
+    $device = mb_substr((string)($b['device'] ?? ''), 0, 64);
+    $max = (int)(cfg('backup_max_bytes') ?: 8 * 1024 * 1024);
+    if ($data === '' || !preg_match('#^[A-Za-z0-9+/=]+$#', $data)) fail(422, 'bad_backup');
+    if (strlen($data) > $max) fail(413, 'backup_too_large');
+    $pdo = db(); $pdo->beginTransaction();
+    $st = $pdo->prepare('SELECT rev, device FROM user_backups WHERE user_id = ? FOR UPDATE'); $st->execute([$uid]);
+    $cur = $st->fetch();
+    $rev = $cur ? (int)$cur['rev'] : 0;
+    if (empty($b['force']) && $cur && (int)($b['base_rev'] ?? -1) !== $rev) {
+        $pdo->rollBack();
+        out(['error' => 'conflict'] + backup_meta($uid), 409);
+    }
+    $ms = (int)(microtime(true) * 1000);
+    $pdo->prepare('INSERT INTO user_backups (user_id, rev, device, data, size, updated_ms) VALUES (?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE rev = VALUES(rev), device = VALUES(device), data = VALUES(data), size = VALUES(size), updated_ms = VALUES(updated_ms)')
+        ->execute([$uid, $rev + 1, $device, $data, strlen($data), $ms]);
+    $pdo->commit();
+    out(['ok' => true, 'rev' => $rev + 1, 'updated_ms' => $ms]);
 }

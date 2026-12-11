@@ -60,7 +60,7 @@ object OnlineManager {
         runCatching {
             val cm = application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { scope.launch { sync() } }
+                override fun onAvailable(network: Network) { scope.launch { sync(); CloudSync.syncNow() } }
             })
         }
         scope.launch { sync() }
@@ -99,6 +99,7 @@ object OnlineManager {
                 OnlineStore.userName = o.optJSONObject("user")?.optString("name", "") ?: ""
                 _userName.value = OnlineStore.userName
                 _loggedIn.value = true
+                CloudSync.onLogin()
                 scope.launch { refresh(); sync() }
                 null
             }
@@ -108,6 +109,7 @@ object OnlineManager {
 
     fun logout() {
         OnlineStore.clearSession()
+        CloudSync.onLogout()
         _loggedIn.value = false; _userName.value = ""; _challenges.value = emptyList(); _pending.value = 0
     }
 

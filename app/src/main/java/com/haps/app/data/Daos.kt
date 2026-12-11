@@ -176,3 +176,75 @@ interface SubjectDao {
     @Query("DELETE FROM subjects WHERE id = :id")
     suspend fun deleteById(id: String)
 }
+
+@Dao
+abstract class ExamDao {
+    @Query("SELECT * FROM exams ORDER BY dateEpochDay DESC, id DESC")
+    abstract fun observeExams(): Flow<List<ExamEntity>>
+
+    @Query("SELECT * FROM exam_scores")
+    abstract fun observeScores(): Flow<List<ExamScoreEntity>>
+
+    @Insert abstract suspend fun insertExam(exam: ExamEntity): Long
+    @Insert abstract suspend fun insertScores(scores: List<ExamScoreEntity>)
+
+    @Query("DELETE FROM exam_scores WHERE examId = :id")
+    abstract suspend fun deleteScores(id: Long)
+
+    @Query("DELETE FROM exams WHERE id = :id")
+    abstract suspend fun deleteExamRow(id: Long)
+
+    @androidx.room.Transaction
+    open suspend fun save(exam: ExamEntity, scores: List<ExamScoreEntity>) {
+        val id = insertExam(exam)
+        insertScores(scores.map { it.copy(examId = id) })
+    }
+
+    /** Scores are removed explicitly too, so this works whether or not SQLite enforces the foreign key. */
+    @androidx.room.Transaction
+    open suspend fun deleteExam(id: Long) {
+        deleteScores(id); deleteExamRow(id)
+    }
+}
+
+/** Whole-database read / replace for the cloud backup. */
+@Dao
+abstract class BackupDao {
+    @Query("SELECT * FROM subjects") abstract suspend fun subjects(): List<SubjectEntity>
+    @Query("SELECT * FROM activities") abstract suspend fun activities(): List<ActivityEntity>
+    @Query("SELECT * FROM recurrence_rules") abstract suspend fun rules(): List<RecurrenceRuleEntity>
+    @Query("SELECT * FROM time_entries") abstract suspend fun entries(): List<TimeEntryEntity>
+    @Query("SELECT * FROM daily_goals") abstract suspend fun goals(): List<DailyGoalEntity>
+    @Query("SELECT * FROM exams") abstract suspend fun exams(): List<ExamEntity>
+    @Query("SELECT * FROM exam_scores") abstract suspend fun scores(): List<ExamScoreEntity>
+    @Query("SELECT * FROM user_preferences") abstract suspend fun prefs(): List<UserPreferenceEntity>
+
+    @Query("SELECT (SELECT COUNT(*) FROM activities) + (SELECT COUNT(*) FROM time_entries) + (SELECT COUNT(*) FROM exams)")
+    abstract suspend fun contentCount(): Int
+
+    @Query("DELETE FROM exam_scores") abstract suspend fun clearScores()
+    @Query("DELETE FROM exams") abstract suspend fun clearExams()
+    @Query("DELETE FROM time_entries") abstract suspend fun clearEntries()
+    @Query("DELETE FROM activities") abstract suspend fun clearActivities()
+    @Query("DELETE FROM recurrence_rules") abstract suspend fun clearRules()
+    @Query("DELETE FROM daily_goals") abstract suspend fun clearGoals()
+    @Query("DELETE FROM subjects") abstract suspend fun clearSubjects()
+    @Query("DELETE FROM user_preferences") abstract suspend fun clearPrefs()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putSubjects(l: List<SubjectEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putActivities(l: List<ActivityEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putRules(l: List<RecurrenceRuleEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putEntries(l: List<TimeEntryEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putGoals(l: List<DailyGoalEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putExams(l: List<ExamEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putScores(l: List<ExamScoreEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putPrefs(l: List<UserPreferenceEntity>)
+
+    /** Replaces everything in one transaction (children cleared first, parents inserted first). */
+    @androidx.room.Transaction
+    open suspend fun replaceAll(s: BackupSnapshot) {
+        clearScores(); clearExams(); clearEntries(); clearActivities(); clearRules(); clearGoals(); clearSubjects(); clearPrefs()
+        putSubjects(s.subjects); putRules(s.rules); putActivities(s.activities); putEntries(s.entries)
+        putGoals(s.goals); putExams(s.exams); putScores(s.scores); putPrefs(s.prefs)
+    }
+}

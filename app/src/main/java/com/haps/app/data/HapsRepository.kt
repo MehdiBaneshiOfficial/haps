@@ -32,7 +32,7 @@ data class PlanActual(val date: LocalDate, val activities: List<ActivityEntity>,
 /** Activities and time entries over a date range (used for daily / weekly statistics). */
 data class RangeData(val from: LocalDate, val to: LocalDate, val activities: List<ActivityEntity>, val entries: List<TimeEntryEntity>)
 
-class HapsRepository(private val db: HapsDatabase) {
+class HapsRepository(val db: HapsDatabase) {
     private val activityDao = db.activityDao()
     private val ruleDao = db.ruleDao()
     private val entryDao = db.timeEntryDao()
@@ -40,6 +40,7 @@ class HapsRepository(private val db: HapsDatabase) {
     private val goalDao = db.goalDao()
     private val prefDao = db.preferenceDao()
     private val subjectDao = db.subjectDao()
+    private val examDao = db.examDao()
 
     fun observeDay(date: LocalDate): Flow<DayData> =
         combine(
@@ -261,6 +262,16 @@ class HapsRepository(private val db: HapsDatabase) {
     }
 
     suspend fun deleteSubject(id: String) = subjectDao.deleteById(id)
+
+    /** Exams, newest first, each with its subject percents. */
+    fun observeExams(): Flow<List<com.haps.app.domain.ExamRecord>> =
+        combine(examDao.observeExams(), examDao.observeScores()) { exams, scores ->
+            val byExam = scores.groupBy { it.examId }
+            exams.map { com.haps.app.domain.ExamRecord(it, byExam[it.id].orEmpty()) }
+        }
+
+    suspend fun saveExam(exam: ExamEntity, scores: List<ExamScoreEntity>) = examDao.save(exam, scores)
+    suspend fun deleteExam(id: Long) = examDao.deleteExam(id)
 
     fun observePreference(key: String): Flow<String?> = prefDao.observe(key)
     suspend fun setPreference(key: String, value: String) = prefDao.upsert(UserPreferenceEntity(key, value))

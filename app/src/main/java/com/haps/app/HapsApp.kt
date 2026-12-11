@@ -28,6 +28,7 @@ class HapsApp : Application() {
         super.onCreate()
         LocalSettings.init(this)
         OnlineManager.init(this)
+        com.haps.app.online.CloudSync.init(this)
         TimerController.init(this)
         Notifications.createChannels(this)
         Reminders.reschedule(this)

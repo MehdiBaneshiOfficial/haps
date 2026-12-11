@@ -41,6 +41,23 @@ fun HapsRoot(vm: MainViewModel) {
 
     var subjectsReady by rememberSaveable { mutableStateOf(LocalSettings.subjectsReady) }
 
+    // Cloud backup: upload when the app leaves the screen, and let the user settle a two-sided change.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) com.haps.app.online.CloudSync.flush()
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    val conflict by com.haps.app.online.CloudSync.conflict.collectAsStateWithLifecycle()
+    conflict?.let { CloudConflictDialog(it) }
+    // A reinstall: signing in on the intro restores the subjects, so the track picker is no longer needed.
+    val restoredSubjects by vm.subjects.collectAsStateWithLifecycle()
+    LaunchedEffect(restoredSubjects.isNotEmpty()) {
+        if (!subjectsReady && LocalSettings.subjectsReady && restoredSubjects.isNotEmpty()) subjectsReady = true
+    }
+
     if (introPage >= 0) {
         // Reopened from Challenges: system back returns to the app instead of closing it.
         BackHandler(enabled = LocalSettings.onboardingSeen) { introPage = -1 }
@@ -94,4 +111,32 @@ fun HapsRoot(vm: MainViewModel) {
     }
 
     editor?.let { req -> QuickEditorSheet(vm, req, onClose = { editor = null }) }
+}
+
+@Composable
+private fun CloudConflictDialog(c: com.haps.app.online.CloudConflict) {
+    val when_ = if (c.serverUpdatedMs > 0) com.haps.app.util.PersianDate.format(
+        java.time.Instant.ofEpochMilli(c.serverUpdatedMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate(), "d MMMM",
+    ) + " ساعت " + java.time.Instant.ofEpochMilli(c.serverUpdatedMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+        .let { com.haps.app.util.formatMinutes(it.hour * 60 + it.minute) } else null
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        title = { androidx.compose.material3.Text("کدوم نسخه بمونه؟") },
+        text = {
+            androidx.compose.material3.Text(
+                "اطلاعاتت هم روی این گوشی تغییر کرده و هم روی سرور" + (when_?.let { " (آخرین بار $it)" } ?: "") +
+                    ". یکی رو انتخاب کن؛ اون یکی جایگزین می‌شه.",
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { com.haps.app.online.CloudSync.resolve(keepServer = true) }) {
+                androidx.compose.material3.Text("نسخهٔ سرور")
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { com.haps.app.online.CloudSync.resolve(keepServer = false) }) {
+                androidx.compose.material3.Text("نسخهٔ این گوشی")
+            }
+        },
+    )
 }

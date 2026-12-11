@@ -131,3 +131,29 @@ data class SubjectEntity(
     val color: Int,
     val sortOrder: Int = 0,
 )
+
+/** One mock exam (آزمون) the user took (v7). [taraz] is the overall tarāz, if the user typed one. */
+@Entity(tableName = "exams", indices = [Index("dateEpochDay")])
+data class ExamEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val dateEpochDay: Long,
+    val taraz: Int? = null,
+    val note: String = "",
+)
+
+/** Percent of one subject in one exam; [note] is the "why did I get it wrong" line. Konkoor percents may be negative. */
+@Entity(
+    tableName = "exam_scores",
+    indices = [Index("examId"), Index("subjectId")],
+    foreignKeys = [androidx.room.ForeignKey(
+        entity = ExamEntity::class, parentColumns = ["id"], childColumns = ["examId"], onDelete = androidx.room.ForeignKey.CASCADE,
+    )],
+)
+data class ExamScoreEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val examId: Long,
+    val subjectId: String,
+    val percent: Int,
+    val note: String = "",
+)

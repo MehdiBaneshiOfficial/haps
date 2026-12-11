@@ -80,3 +80,15 @@ CREATE TABLE IF NOT EXISTS study_days (
   PRIMARY KEY (user_id, day),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Cloud backup of the app's own data (subjects, plans, study log, exams). One row per user.
+-- data is opaque to the server (gzip + base64 JSON made by the app). rev grows by 1 on every upload.
+CREATE TABLE IF NOT EXISTS user_backups (
+  user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  rev INT UNSIGNED NOT NULL DEFAULT 0,
+  device VARCHAR(64) NOT NULL DEFAULT '',
+  data LONGTEXT NOT NULL,
+  size INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_ms BIGINT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4

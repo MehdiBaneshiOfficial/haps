@@ -23,6 +23,7 @@ import com.haps.app.timer.TimerSession
 import com.haps.app.data.ActivityCategory
 import com.haps.app.util.LocalSettings
 import com.haps.app.util.PersianDate
+import com.haps.app.util.fa
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -251,6 +252,141 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSubject(id: String) = launch { repo.deleteSubject(id) }
+
+    // ── Sleep guess: last phone use + 15 min → first use after the long gap ──
+    data class SleepProposal(val sleepMs: Long, val wakeMs: Long, val ids: List<Long>)
+
+    private val _sleepProposal = MutableStateFlow(parseProposal(LocalSettings.sleepProposal))
+    val sleepProposal: StateFlow<SleepProposal?> = _sleepProposal
+    val sleepAccess = MutableStateFlow(false)
+
+    private fun parseProposal(s: String): SleepProposal? = runCatching {
+        val p = s.split(",")
+        SleepProposal(p[0].toLong(), p[1].toLong(), p[2].split(";").filter { it.isNotBlank() }.map { it.toLong() })
+    }.getOrNull()
+
+    private fun storeProposal(p: SleepProposal?) {
+        LocalSettings.sleepProposal = p?.let { "${it.sleepMs},${it.wakeMs},${it.ids.joinToString(";")}" } ?: ""
+        _sleepProposal.value = p
+    }
+
+    /** Called when Home is shown. Guesses last night once per day and saves it as done sleep blocks, then asks. */
+    fun checkSleep() = launch {
+        val app = getApplication<Application>()
+        sleepAccess.value = com.haps.app.util.SleepDetector.hasAccess(app)
+        if (!sleepAccess.value) return@launch
+        val zone = java.time.ZoneId.systemDefault()
+        val nowMs = System.currentTimeMillis()
+        val moments = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.haps.app.util.SleepDetector.usageMoments(app, nowMs - 30 * 3_600_000L, nowMs)
+        }
+        val w = com.haps.app.domain.SleepGuess.guess(moments, nowMs, zone) ?: return@launch
+        val wakeDay = java.time.Instant.ofEpochMilli(w.wakeMs).atZone(zone).toLocalDate().toEpochDay()
+        if (LocalSettings.sleepHandledDay >= wakeDay) return@launch
+        LocalSettings.sleepHandledDay = wakeDay
+        val pieces = com.haps.app.domain.SleepGuess.pieces(w, zone)
+        // the user already logged this night's sleep themselves: leave it alone
+        val already = pieces.any { (d, s, e) ->
+            repo.findOverlaps(LocalDate.ofEpochDay(d), s, e, -1L)
+                .any { it.category == ActivityCategory.SLEEP && it.status == ActivityStatus.COMPLETED }
+        }
+        if (already) return@launch
+        storeProposal(SleepProposal(w.sleepMs, w.wakeMs, saveSleep(pieces)))
+    }
+
+    private suspend fun saveSleep(pieces: List<Triple<Long, Int, Int>>): List<Long> = pieces.map { (d, s, e) ->
+        repo.addActivity(
+            ActivityEntity(
+                title = "خواب", description = "ثبت خودکار از روی استفادهٔ گوشی", dateEpochDay = d, startMinute = s, endMinute = e,
+                category = ActivityCategory.SLEEP, status = ActivityStatus.COMPLETED,
+            ),
+        )
+    }
+
+    /** "درسته": keep the blocks, hide the card. */
+    fun confirmSleep() = storeProposal(null)
+
+    /** New times chosen by the user: the blocks are replaced. */
+    fun editSleep(sleepMs: Long, wakeMs: Long) = launch {
+        val p = _sleepProposal.value ?: return@launch
+        p.ids.forEach { repo.deleteActivity(it) }
+        if (wakeMs > sleepMs) saveSleep(com.haps.app.domain.SleepGuess.pieces(
+            com.haps.app.domain.SleepWindow(sleepMs, wakeMs), java.time.ZoneId.systemDefault(),
+        ))
+        storeProposal(null)
+    }
+
+    /** "اشتباهه، نخوابیده بودم": remove the blocks. */
+    fun rejectSleep() = launch {
+        _sleepProposal.value?.ids?.forEach { repo.deleteActivity(it) }
+        storeProposal(null)
+    }
+
+    // Mock exams (stage 4)
+    val exams: StateFlow<List<com.haps.app.domain.ExamRecord>> = repo.observeExams()
+        .stateIn(viewModelScope, share, emptyList())
+
+    fun saveExam(exam: com.haps.app.data.ExamEntity, scores: List<com.haps.app.data.ExamScoreEntity>, onDone: () -> Unit) = launch {
+        repo.saveExam(exam, scores); onDone()
+    }
+
+    fun deleteExam(id: Long) = launch { repo.deleteExam(id) }
+
+    // ── Coach: re-analyses everything every minute ──
+    private val dismissedCoach = MutableStateFlow(LocalSettings.coachDismissed())
+
+    private val coachData: Flow<RangeData> = today.flatMapLatest { t -> repo.observeRange(t.minusDays(13), t.plusDays(1)) }
+
+    val coach: StateFlow<List<com.haps.app.domain.CoachMessage>> =
+        combine(now, coachData, subjects, exams, timer) { n, d, subs, ex, tm -> arrayOf<Any?>(n, d, subs, ex, tm) }
+            .combine(dismissedCoach) { arr, dismissed ->
+                @Suppress("UNCHECKED_CAST")
+                val n = arr[0] as LocalDateTime; val d = arr[1] as RangeData
+                val subs = arr[2] as List<SubjectEntity>; val ex = arr[3] as List<com.haps.app.domain.ExamRecord>
+                val tm = arr[4] as TimerSession?
+                val t = n.toLocalDate().toEpochDay()
+                val sleep = d.activities.filter {
+                    it.category == ActivityCategory.SLEEP && it.status == ActivityStatus.COMPLETED &&
+                        ((it.dateEpochDay == t && it.startMinute < 12 * 60) || (it.dateEpochDay == t - 1 && it.startMinute >= 18 * 60))
+                }.sumOf { it.endMinute - it.startMinute }.takeIf { it > 0 }
+                runCatching {
+                    com.haps.app.domain.Coach.analyze(
+                        com.haps.app.domain.CoachInput(
+                            now = n, acts = d.activities, entries = d.entries, subjects = subs.map { it.id to it.name }, exams = ex,
+                            goalMinutes = LocalSettings.studyGoal.value, examDay = LocalSettings.examDay.value,
+                            timer = tm?.let { com.haps.app.domain.RunningTimer(it.activityId, it.title, it.category, it.startMillis, it.plannedMinutes, System.currentTimeMillis()) },
+                            lastSleepMinutes = sleep,
+                        ),
+                    )
+                }.getOrDefault(emptyList()).filter { "${it.key}@$t" !in dismissed }
+            }.stateIn(viewModelScope, share, emptyList())
+
+    /** "Not now": hides this observation for the rest of the day. */
+    fun dismissCoach(key: String) {
+        val k = "$key@${LocalDate.now().toEpochDay()}"
+        LocalSettings.addCoachDismissed(k)
+        dismissedCoach.value = LocalSettings.coachDismissed()
+    }
+
+    /** Runs a coach suggestion. [onTimer] opens the big timer when one was started. */
+    fun runCoach(a: com.haps.app.domain.CoachAction, onTimer: () -> Unit) = launch {
+        when (a) {
+            is com.haps.app.domain.CoachAction.StartBlock -> { startTimer(a.activityId, a.title, ActivityCategory.STUDY, a.minutes.coerceAtLeast(5)); onTimer() }
+            is com.haps.app.domain.CoachAction.StopTimer -> stopTimer(false)
+            is com.haps.app.domain.CoachAction.OpenStats -> {}
+            is com.haps.app.domain.CoachAction.Plan -> {
+                val start = a.start.coerceIn(0, 1435)
+                val end = (start + a.minutes).coerceAtMost(1440)
+                val title = com.haps.app.domain.TaskTitle.auto(a.subjectName, a.taskType, null) { it.fa() }.ifBlank { a.subjectName }
+                val id = repo.addActivity(
+                    ActivityEntity(title = title, dateEpochDay = LocalDate.now().toEpochDay(), startMinute = start, endMinute = end,
+                        category = ActivityCategory.STUDY, subject = a.subjectId, taskType = a.taskType),
+                )
+                if (a.startNow) { startTimer(id, title, ActivityCategory.STUDY, end - start); onTimer() }
+            }
+        }
+    }
+
 
     // Activities
     suspend fun getActivity(id: Long) = repo.getActivity(id)

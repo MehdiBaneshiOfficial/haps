@@ -43,8 +43,24 @@ object LocalSettings {
     fun setSnap(v: Int) { sp.edit().putInt(KEY_SNAP, v).apply(); _snap.value = v }
     fun setReminderEnabled(v: Boolean) { sp.edit().putBoolean(KEY_REMINDER, v).apply(); _reminderEnabled.value = v }
     fun setReminderLead(v: Int) { sp.edit().putInt(KEY_LEAD, v).apply(); _reminderLead.value = v }
-    fun setStudyGoal(v: Int) { sp.edit().putInt(KEY_GOAL, v).apply(); _studyGoal.value = v }
-    fun setExamDay(v: Long?) { sp.edit().putLong(KEY_EXAM, v ?: -1L).apply(); _examDay.value = v }
+    fun setStudyGoal(v: Int) { sp.edit().putInt(KEY_GOAL, v).apply(); _studyGoal.value = v; cloudChanged() }
+    fun setExamDay(v: Long?) { sp.edit().putLong(KEY_EXAM, v ?: -1L).apply(); _examDay.value = v; cloudChanged() }
+
+    private fun cloudChanged() = runCatching { com.haps.app.online.CloudSync.markDirty() }
+
+    /** The settings that belong to the user, not the phone, so they travel with the cloud backup. */
+    fun backupValues(): Map<String, String> = buildMap {
+        put(KEY_GOAL, _studyGoal.value.toString())
+        _examDay.value?.let { put(KEY_EXAM, it.toString()) }
+        put(KEY_SUBJECTS, subjectsReady.toString())
+    }
+
+    fun restoreBackupValues(m: Map<String, String>) {
+        m[KEY_GOAL]?.toIntOrNull()?.let { v -> sp.edit().putInt(KEY_GOAL, v).apply(); _studyGoal.value = v.coerceIn(30, 900) }
+        val exam = m[KEY_EXAM]?.toLongOrNull()
+        sp.edit().putLong(KEY_EXAM, exam ?: -1L).apply(); _examDay.value = exam
+        if (m[KEY_SUBJECTS] == "true") { subjectsReady = true; onboardingSeen = true }
+    }
     fun setTimerSound(v: Boolean) { sp.edit().putBoolean(KEY_SOUND, v).apply(); _timerSound.value = v }
 
     /** Epoch millis of the last reminder check, so the same reminder is never posted twice. */
@@ -61,6 +77,29 @@ object LocalSettings {
     var subjectsReady: Boolean
         get() = sp.getBoolean(KEY_SUBJECTS, false)
         set(v) { sp.edit().putBoolean(KEY_SUBJECTS, v).apply() }
+
+    /** User said "no" to the sleep-guess permission card. */
+    var sleepAskDismissed: Boolean
+        get() = sp.getBoolean("sleep_ask_dismissed", false)
+        set(v) { sp.edit().putBoolean("sleep_ask_dismissed", v).apply() }
+
+    /** Epoch day (of the wake-up) whose night was already guessed, so each night is handled once. */
+    var sleepHandledDay: Long
+        get() = sp.getLong("sleep_handled_day", -1L)
+        set(v) { sp.edit().putLong("sleep_handled_day", v).apply() }
+
+    /** The guess waiting for the user's OK: "sleepMs,wakeMs,id1;id2". Empty = nothing to ask. */
+    var sleepProposal: String
+        get() = sp.getString("sleep_proposal", "") ?: ""
+        set(v) { sp.edit().putString("sleep_proposal", v).apply() }
+
+    /** Coach observations hidden for the day, as "key@epochDay"; only today's are kept. */
+    fun coachDismissed(): Set<String> {
+        val today = java.time.LocalDate.now().toEpochDay()
+        return (sp.getStringSet("coach_dismissed", emptySet()) ?: emptySet()).filter { it.endsWith("@$today") }.toSet()
+    }
+
+    fun addCoachDismissed(k: String) { sp.edit().putStringSet("coach_dismissed", coachDismissed() + k).apply() }
 
     private const val KEY_SUBJECTS = "subjects_ready"
     private const val KEY_ONBOARDING = "onboarding_seen"

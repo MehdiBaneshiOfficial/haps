@@ -186,6 +186,8 @@ fun StatsScreen(vm: MainViewModel) {
         } else {
             val acts = remember(data, cat) { if (cat == null) data.activities else data.activities.filter { it.category == cat } }
             val spans = remember(data, cat) { StatsEngine.spans(data.activities, data.entries).filter { cat == null || it.cat == cat } }
+            // stage 4: subjects lead the screen (hidden when a non-study category is filtered)
+            if (cat == null || cat == ActivityCategory.STUDY) SubjectStatsSection(vm, w, data)
             AnimatedContent(w, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "period") { win ->
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (win.period == StatsPeriod.DAY) DayStats(win, spans, acts, today, nowMin, cat)
