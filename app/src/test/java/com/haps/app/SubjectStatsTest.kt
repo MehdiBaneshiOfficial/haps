@@ -60,6 +60,8 @@ class SubjectStatsTest {
         assertEquals(45, SubjectStats.parsePercent("۴۵٪"))
         assertEquals(-12, SubjectStats.parsePercent("-۱۲"))
         assertNull(SubjectStats.parsePercent("120"))
+        assertNull(SubjectStats.parsePercent("-34"))
+        assertEquals(-33, SubjectStats.parsePercent("-۳۳"))
         assertNull(SubjectStats.parsePercent("abc"))
     }
 }

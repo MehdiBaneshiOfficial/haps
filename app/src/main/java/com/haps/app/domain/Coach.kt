@@ -92,8 +92,11 @@ object Coach {
         val rows = SubjectStats.rows(i.acts, i.entries, today - 6, today)
         val neglected = SubjectStats.neglected(rows, i.subjects.map { it.first })
         val weekMin = rows.associate { it.subjectId to it.actualMinutes }
-        val nextQuarter = ((nowMin + 14) / 15 * 15).coerceAtMost(1425)
-        val freeNow = todayActs.none { it.startMinute <= nowMin + 5 && it.endMinute > nowMin && it.status == ActivityStatus.PENDING }
+        val nightEnd = 23 * 60
+        val imminent = todayActs.any {
+            study(it) && it.status == ActivityStatus.PENDING && it.endMinute > nowMin &&
+                it.startMinute in (nowMin - 90)..(nowMin + 15)
+        }
 
         // ── 1. a timer is running ──
         if (running != null) {
@@ -133,12 +136,16 @@ object Coach {
                 )
             }
             val soon = todayActs.filter { study(it) && it.status == ActivityStatus.PENDING && it.startMinute in nowMin..(nowMin + 10) }.minByOrNull { it.startMinute }
-            if (soon != null && late == null) out += CoachMessage(
-                "soon_${soon.id}", 70, CoachMood.FOCUSED,
-                "${dur((soon.startMinute - nowMin).coerceAtLeast(1))} دیگه «${soon.title}» شروع می‌شه. وسایلت رو آماده کن، گوشی رو بذار کنار.",
-                "پارت بعدی برنامهٔ امروزت ساعت ${clock(soon.startMinute)} شروع می‌شه.",
-                listOf(CoachAction.StartBlock(soon.id, soon.title, soon.endMinute - soon.startMinute, "▶ زودتر شروع کن")),
-            )
+            if (soon != null && late == null) {
+                val wait = soon.startMinute - nowMin
+                out += CoachMessage(
+                    "soon_${soon.id}", 70, CoachMood.FOCUSED,
+                    if (wait <= 0) "الان وقت «${soon.title}» است. وسایلت رو آماده کن، گوشی رو بذار کنار."
+                    else "${dur(wait)} دیگه «${soon.title}» شروع می‌شه. وسایلت رو آماده کن، گوشی رو بذار کنار.",
+                    "پارت بعدی برنامهٔ امروزت ساعت ${clock(soon.startMinute)} شروع می‌شه.",
+                    listOf(CoachAction.StartBlock(soon.id, soon.title, soon.endMinute - soon.startMinute, "▶ زودتر شروع کن")),
+                )
+            }
         }
 
         // ── 3. late night ──
@@ -156,24 +163,32 @@ object Coach {
         val daytime = nowMin in (7 * 60)..(22 * 60 + 30)
 
         // ── 4. daily goal pace ──
-        if (daytime && i.goalMinutes > 0) {
+        // "تا آخر شب" is 23:00. Free time is the gaps, not the clock: a full evening cannot
+        // still "make" a goal that is longer than those gaps, and a suggested part must fit in the next gap.
+        if (daytime && i.goalMinutes > 0 && !imminent) {
             val left = i.goalMinutes - todayMin
-            val dayEnd = 23 * 60
             if (left <= 0) out += CoachMessage(
                 "goal_done", 50, CoachMood.HAPPY,
                 "هدف امروزت (${dur(i.goalMinutes)}) رو زدی! " + if (todayMin > avgDay + 30 && avgDay > 0) "از میانگین دو هفتهٔ اخیرت هم بیشتر خوندی." else "هر چی از الان بخونی اضافه‌ست.",
                 "مطالعهٔ امروز: ${dur(todayMin)} · میانگین روزهای اخیر: ${dur(avgDay)}.",
-            ) else {
-                val remainingDay = (dayEnd - nowMin).coerceAtLeast(1)
-                val ratio = left.toFloat() / remainingDay
-                if (ratio > 0.45f && nowMin >= 12 * 60) {
+            ) else if (nowMin >= 12 * 60) {
+                val free = freeUntil(todayActs, nowMin, nightEnd)
+                val impossible = free < left
+                val tight = !impossible && free > 0 && left.toFloat() / free > 0.45f
+                if (impossible || tight) {
+                    val room = openAt(todayActs, nowMin, nightEnd)
+                    val part = minOf(left, 60, room)
                     val pick = neglected.firstOrNull() ?: i.subjects.firstOrNull()?.first
+                    val canStart = running == null && part >= MIN_PART && pick != null
                     out += CoachMessage(
                         "goal_pace", 75, CoachMood.THINKING,
-                        "برای رسیدن به هدف امروز هنوز ${dur(left)} مونده و تا آخر شب ${dur(remainingDay)} وقت داری. اگه از همین الان شروع کنی می‌رسی؛ دیرتر سخت می‌شه.",
-                        "خوانده‌شده: ${dur(todayMin)} از ${dur(i.goalMinutes)}.",
-                        listOfNotNull(pick?.takeIf { running == null && freeNow }?.let {
-                            CoachAction.Plan(it, name[it] ?: it, null, nowMin, minOf(left, 60), true, "▶ ${name[it] ?: ""} · ${dur(minOf(left, 60))}")
+                        if (impossible)
+                            "برای هدف امروز هنوز ${dur(left)} مونده، ولی تا آخر شب فقط ${dur(free)} وقت آزاد داری. هدف کامل امروز جا نمی‌شه."
+                        else
+                            "برای رسیدن به هدف امروز هنوز ${dur(left)} مونده و تا آخر شب ${dur(free)} وقت آزاد داری. اگه از همین الان شروع کنی می‌رسی؛ دیرتر سخت می‌شه.",
+                        "خوانده‌شده: ${dur(todayMin)} از ${dur(i.goalMinutes)}. وقت آزاد تا آخر شب: ${dur(free)}.",
+                        listOfNotNull(pick?.takeIf { canStart }?.let {
+                            CoachAction.Plan(it, name[it] ?: it, null, nowMin, part, true, "▶ ${name[it] ?: it} · ${dur(part)}")
                         }),
                     )
                 }
@@ -181,26 +196,38 @@ object Coach {
         }
 
         // ── 5. idle at the user's best hour ──
-        if (running == null && daytime && peak != null && i.now.hour in peak..(peak + 1) && freeNow) {
+        if (running == null && daytime && !imminent && peak != null && i.now.hour in peak..(peak + 1)) {
+            val room = openAt(todayActs, nowMin, MINUTES_PER_DAY)
+            val part = minOf(45, room)
             val pick = neglected.firstOrNull() ?: i.subjects.firstOrNull()?.first
-            if (pick != null) out += CoachMessage(
+            if (pick != null && part >= MIN_PART) out += CoachMessage(
                 "peak_${peak}", 72, CoachMood.FOCUSED,
-                "این ساعت‌ها (${clock(peak * 60)} تا ${clock((peak + 2) * 60)}) معمولاً بهترین زمان مطالعه‌ته و الان کاری توی برنامه‌ت نیست. ۴۵ دقیقه «${name[pick]}» بزنیم؟",
+                "این ساعت‌ها (${clock(peak * 60)} تا ${clock((peak + 2) * 60)}) معمولاً بهترین زمان مطالعه‌ته و الان این بازه خالیه. ${dur(part)} «${name[pick]}» بزنیم؟",
                 "در دو هفتهٔ اخیر بیشترین مطالعه‌ت حدود ساعت ${clock(peak * 60)} بوده (${dur(hours[peak])}).",
-                listOf(CoachAction.Plan(pick, name[pick] ?: pick, null, nowMin, 45, true, "▶ ${name[pick]} · ۴۵ دقیقه")),
+                listOf(CoachAction.Plan(pick, name[pick] ?: pick, null, nowMin, part, true, "▶ ${name[pick]} · ${dur(part)}")),
             )
         }
 
         // ── 6. neglected subject ──
         neglected.firstOrNull()?.let { id ->
             val m = weekMin[id] ?: 0
-            val top = rows.maxByOrNull { it.actualMinutes }
+            val top = rows.filter { it.subjectId != id }.maxByOrNull { it.actualMinutes }
+            val slot = freeSlot(todayActs, nowMin, 45)
+            val text = if (m == 0) {
+                "این هفته اصلاً سراغ «${name[id]}» نرفتی. نذار عقب بمونه" +
+                    if (slot != null) " — یه پارت ۴۵ دقیقه‌ای براش بذارم؟" else "."
+            } else {
+                "«${name[id]}» این هفته فقط ${dur(m)} وقت گرفته" +
+                    (top?.let { "، در حالی که «${name[it.subjectId] ?: it.subjectId}» ${dur(it.actualMinutes)}" } ?: "") +
+                    ". یه کم تعادل لازمه."
+            }
             out += CoachMessage(
                 "neglect_$id", 55, CoachMood.THINKING,
-                if (m == 0) "این هفته اصلاً سراغ «${name[id]}» نرفتی. نذار عقب بمونه — یه پارت ۴۵ دقیقه‌ای براش بذارم؟"
-                else "«${name[id]}» این هفته فقط ${dur(m)} وقت گرفته" + (top?.let { "، در حالی که «${name[it.subjectId] ?: ""}» ${dur(it.actualMinutes)}" } ?: "") + ". یه کم تعادل لازمه.",
+                text,
                 "سهم هر درس از ۷ روز اخیر رو حساب کردم؛ «${name[id]}» کمتر از نصف سهم مساوی رو داره.",
-                listOf(CoachAction.Plan(id, name[id] ?: id, null, nextQuarter, 45, false, "+ پارت ${name[id]} ساعت ${clock(nextQuarter)}")),
+                listOfNotNull(slot?.let { start ->
+                    CoachAction.Plan(id, name[id] ?: id, null, start, 45, false, "+ پارت ${name[id]} ساعت ${clock(start)}")
+                }),
             )
         }
 
@@ -210,11 +237,15 @@ object Coach {
         skipped?.let { (id, l) ->
             val avgLen = l.map { it.endMinute - it.startMinute }.average().toInt()
             val shorter = (avgLen * 0.6).toInt().coerceIn(20, 45) / 5 * 5
+            val slot = freeSlot(todayActs, nowMin, shorter)
             out += CoachMessage(
                 "skip_$id", 58, CoachMood.THINKING,
-                "${l.size.fa()} بار پارت‌های «${name[id] ?: id}» رو رد کردی. شاید زیادی طولانی‌ان (${dur(avgLen)}). این بار یه پارت کوتاه ${dur(shorter)}ی امتحان کنیم؟",
+                "${l.size.fa()} بار پارت‌های «${name[id] ?: id}» رو رد کردی. شاید زیادی طولانی‌ان (${dur(avgLen)})." +
+                    (if (slot != null) " این بار یه پارت کوتاه ${dur(shorter)}ی امتحان کنیم؟" else ""),
                 "در ۱۴ روز اخیر ${l.size.fa()} پارت این درس «انجام نشد» خورده.",
-                listOf(CoachAction.Plan(id, name[id] ?: id, null, nextQuarter, shorter, false, "+ پارت کوتاه ${dur(shorter)}")),
+                listOfNotNull(slot?.let { start ->
+                    CoachAction.Plan(id, name[id] ?: id, null, start, shorter, false, "+ پارت کوتاه ${dur(shorter)}")
+                }),
             )
         }
 
@@ -222,12 +253,17 @@ object Coach {
         i.subjects.forEach { (id, nm) ->
             val pts = SubjectStats.trend(i.exams, id)
             val ch = SubjectStats.change(pts)
-            if (ch != null && ch <= -10) out += CoachMessage(
-                "exam_drop_$id", 65, CoachMood.SURPRISED,
-                "درصد «$nm» توی آخرین آزمون ${(-ch).fa()} درصد افت کرد (${pts.last().percent.fa()}٪). یه پارت تحلیل و مرور غلط‌ها لازمه، قبل از اینکه تکرار بشه.",
-                "دو آزمون آخر: ${pts[pts.size - 2].percent.fa()}٪ ← ${pts.last().percent.fa()}٪.",
-                listOf(CoachAction.Plan(id, nm, "review", nextQuarter, 40, false, "+ مرور $nm")),
-            )
+            if (ch != null && ch <= -10) {
+                val slot = freeSlot(todayActs, nowMin, 40)
+                out += CoachMessage(
+                    "exam_drop_$id", 65, CoachMood.SURPRISED,
+                    "درصد «$nm» توی آخرین آزمون ${(-ch).fa()} درصد افت کرد (${pts.last().percent.fa()}٪). یه پارت تحلیل و مرور غلط‌ها لازمه، قبل از اینکه تکرار بشه.",
+                    "دو آزمون آخر: ${pts[pts.size - 2].percent.fa()}٪ ← ${pts.last().percent.fa()}٪.",
+                    listOfNotNull(slot?.let { start ->
+                        CoachAction.Plan(id, nm, "review", start, 40, false, "+ مرور $nm")
+                    }),
+                )
+            }
         }
         i.examDay?.let { ed ->
             val d = (ed - today).toInt()
@@ -241,12 +277,15 @@ object Coach {
         // ── 9. nothing planned for today ──
         if (daytime && nowMin < 14 * 60 && todayActs.none(study) && running == null) {
             val pick = neglected.firstOrNull() ?: i.subjects.firstOrNull()?.first
+            val slot = pick?.let { freeSlot(todayActs, nowMin, 60) }
             out += CoachMessage(
                 "empty_day", 62, CoachMood.THINKING,
                 "امروز هنوز هیچ پارت درسی نچیدی." + (if (avgDay > 0) " روزهای اخیر معمولاً ${dur(avgDay)} خوندی." else "") +
-                    (pick?.let { " با «${name[it]}» شروع کنیم؟" } ?: ""),
+                    (if (pick != null && slot != null) " با «${name[pick]}» شروع کنیم؟" else ""),
                 "برنامهٔ امروزت خالیه.",
-                listOfNotNull(pick?.let { CoachAction.Plan(it, name[it] ?: it, null, nextQuarter, 60, false, "+ ${name[it]} ساعت ${clock(nextQuarter)}") }),
+                listOfNotNull(pick?.let { id ->
+                    slot?.let { start -> CoachAction.Plan(id, name[id] ?: id, null, start, 60, false, "+ ${name[id]} ساعت ${clock(start)}") }
+                }),
             )
         }
 
@@ -266,5 +305,51 @@ object Coach {
             "چیز غیرعادی‌ای توی برنامه و سابقه‌ت ندیدم.",
         )
         return out.sortedByDescending { it.priority }
+    }
+
+    private const val MIN_PART = 15
+
+    private fun busy(acts: List<ActivityEntity>) =
+        acts.filter { it.status != ActivityStatus.SKIPPED }.sortedBy { it.startMinute }
+
+    /** Clear minutes from [start] until the next block or [until]. Zero when [start] sits inside a block. */
+    private fun openAt(acts: List<ActivityEntity>, start: Int, until: Int): Int {
+        if (start >= until) return 0
+        val blocks = busy(acts)
+        if (blocks.any { it.startMinute <= start && it.endMinute > start }) return 0
+        val next = blocks.map { it.startMinute }.filter { it in (start + 1) until until }.minOrNull() ?: until
+        return (minOf(next, until) - start).coerceAtLeast(0)
+    }
+
+    /** Free minutes in [from, until), skipping blocks that are not skipped. */
+    private fun freeUntil(acts: List<ActivityEntity>, from: Int, until: Int): Int {
+        if (from >= until) return 0
+        var t = from
+        var free = 0
+        for (b in busy(acts)) {
+            if (b.endMinute <= t || b.startMinute >= until) continue
+            val s = maxOf(b.startMinute, from)
+            val e = minOf(b.endMinute, until)
+            if (s > t) free += s - t
+            t = maxOf(t, e)
+        }
+        if (t < until) free += until - t
+        return free
+    }
+
+    /** First quarter-hour at or after [from] where [need] minutes fit before [until] without covering a block. */
+    private fun freeSlot(acts: List<ActivityEntity>, from: Int, need: Int, until: Int = MINUTES_PER_DAY): Int? {
+        if (need < MIN_PART || from >= until) return null
+        var t = ((from + 14) / 15) * 15
+        if (t < from) t += 15
+        var guard = 0
+        while (t + need <= until && guard++ < 100) {
+            if (openAt(acts, t, until) >= need) return t
+            val coverEnd = busy(acts).filter { it.startMinute <= t && it.endMinute > t }.maxOfOrNull { it.endMinute }
+            val next = if (coverEnd != null && coverEnd > t) coverEnd else t + 15
+            if (next <= t) return null
+            t = next
+        }
+        return null
     }
 }

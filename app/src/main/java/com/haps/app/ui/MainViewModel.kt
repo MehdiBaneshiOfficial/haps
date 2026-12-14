@@ -375,11 +375,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             is com.haps.app.domain.CoachAction.StopTimer -> stopTimer(false)
             is com.haps.app.domain.CoachAction.OpenStats -> {}
             is com.haps.app.domain.CoachAction.Plan -> {
-                val start = a.start.coerceIn(0, 1435)
+                val start = a.start.coerceIn(0, 1439)
                 val end = (start + a.minutes).coerceAtMost(1440)
+                if (end - start < 15) return@launch
+                val day = LocalDate.now()
+                val blocked = repo.findOverlaps(day, start, end, 0).any { it.status != ActivityStatus.SKIPPED }
+                if (blocked) return@launch
                 val title = com.haps.app.domain.TaskTitle.auto(a.subjectName, a.taskType, null) { it.fa() }.ifBlank { a.subjectName }
                 val id = repo.addActivity(
-                    ActivityEntity(title = title, dateEpochDay = LocalDate.now().toEpochDay(), startMinute = start, endMinute = end,
+                    ActivityEntity(title = title, dateEpochDay = day.toEpochDay(), startMinute = start, endMinute = end,
                         category = ActivityCategory.STUDY, subject = a.subjectId, taskType = a.taskType),
                 )
                 if (a.startNow) { startTimer(id, title, ActivityCategory.STUDY, end - start); onTimer() }

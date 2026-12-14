@@ -77,6 +77,6 @@ object SubjectStats {
                 else -> it
             }
         }.joinToString("").removeSuffix("%").removeSuffix("٪")
-        return ascii.toIntOrNull()?.takeIf { it in -34..100 }
+        return ascii.toIntOrNull()?.takeIf { it in -33..100 }
     }
 }
