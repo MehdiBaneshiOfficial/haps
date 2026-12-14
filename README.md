@@ -23,6 +23,11 @@ Step 1 (v0.14): `subjects` table (Room v5, migration 4→5), first-run track pic
 Step 2 (v0.15): editor is subject-first — subject chips, task type, count, auto title ("شیمی · ۲۰ تست", custom title optional); category is STUDY by default, sleep/exercise/rest sit behind one quiet link ("برنامهٔ غیرِ درسی"). Room v6 (migration 5→6): weekly rules now carry subject/taskType/quantity.
 Step 3 (v0.16): Home stays one hero + 6-hour strip. The hero gets one quiet chip: "N روز تا کنکور" (tap → type days left; or "+ تاریخ کنکور" when unset). "شروع مطالعه" with nothing planned asks the subject, makes a block for it and starts the timer on it, so free study counts per subject.
 
+## Notifications — design step 1 (behavior unchanged)
+The phone still posts only block-start reminders and the plain running-timer line. `NoticeCatalog` is the agreed list for the 24h study tracker: what may speak, which channel, whether quiet hours and the daily cap apply, and the Phoenix copy. New kinds are not scheduled. In-app coach cards stay in the app; they are not all pushed.
+
+Three voices: **planned** (the user's block or timer — always), **coach** (unprompted — quiet 23:00–06:00, max 4/day, never during a running timer), **report** (silent, no cap, still waits out quiet hours and a running timer). If several unprompted notices are due together, only the highest priority is posted.
+
 ## UI (v0.4 — Home + planner tabs; planner below is unchanged)
 Day feel (v0.12): custom code-drawn icon set (HapsIcons.kt, no emoji), past-hours veil + now chip on the timeline. Palette v0.13: deep green 1E8E47 + coloured service tiles.
 Palette (v0.11): brand colour is now Duolingo green 58CC02 (edge 58A700); blue 1CB0F6 stays as study category colour.

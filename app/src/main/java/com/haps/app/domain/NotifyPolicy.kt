@@ -1,8 +1,8 @@
 package com.haps.app.domain
 
 /**
- * When the Phoenix may speak unprompted (coach messages, summaries). Start-of-block reminders and the running
- * timer are things the user planned or started themselves, so they are never held back by these rules.
+ * When the Phoenix may speak unprompted. Start-of-block reminders and the running timer are things the user
+ * planned or started, so they are never held back by these rules — see [allowsPush].
  */
 object NotifyPolicy {
     const val DAILY_CAP = 4
@@ -14,4 +14,26 @@ object NotifyPolicy {
 
     fun canSpeak(minuteOfDay: Int, sentToday: Int, from: Int = QUIET_FROM, to: Int = QUIET_TO, cap: Int = DAILY_CAP): Boolean =
         sentToday < cap && !inQuietHours(minuteOfDay, from, to)
+
+    /**
+     * Gate for a push. [focusRunning] holds coach messages and reports until the timer stops;
+     * a planned reminder (the user's own block or timer) still comes through.
+     */
+    fun allowsPush(
+        voice: NoticeVoice,
+        minuteOfDay: Int,
+        coachSentToday: Int,
+        focusRunning: Boolean,
+        from: Int = QUIET_FROM,
+        to: Int = QUIET_TO,
+        cap: Int = DAILY_CAP,
+    ): PushGate {
+        if (voice == NoticeVoice.PLANNED) return PushGate.ALLOW
+        if (inQuietHours(minuteOfDay, from, to)) return PushGate.QUIET
+        if (focusRunning) return PushGate.FOCUS
+        if (voice == NoticeVoice.COACH && coachSentToday >= cap) return PushGate.CAPPED
+        return PushGate.ALLOW
+    }
 }
+
+enum class PushGate { ALLOW, QUIET, CAPPED, FOCUS }
