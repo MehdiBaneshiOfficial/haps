@@ -24,7 +24,11 @@ class HapsApp : Application() {
     val repository: HapsRepository by lazy { HapsRepository(HapsDatabase.create(this)) }
 
     /** For work that must outlive screens (writing a finished timer, arming reminders). */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            // a failed background write must never take the whole app down
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> android.util.Log.e("Haps", "background task failed", e) },
+    )
 
     override fun onCreate() {
         super.onCreate()

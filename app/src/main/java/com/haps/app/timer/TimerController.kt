@@ -7,9 +7,12 @@ import androidx.core.content.ContextCompat
 import com.haps.app.HapsApp
 import com.haps.app.data.ActivityCategory
 import com.haps.app.domain.SessionSplitter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -35,6 +38,41 @@ object TimerController {
     fun init(context: Context) {
         sp = context.applicationContext.getSharedPreferences("haps_timer", Context.MODE_PRIVATE)
         _session.value = load()
+        // A timer that was stopped but whose log never reached the database (process killed, DB error) is written now.
+        (context.applicationContext as? HapsApp)?.let { app -> pendingLogs().forEach { logPending(app, it) } }
+    }
+
+    // ---- durable "stopped but not yet logged" queue: a finished timer is never lost, whatever happens next
+
+    @Synchronized private fun pendingLogs(): List<JSONObject> {
+        val a = runCatching { JSONArray(sp.getString("pending_logs", "[]")) }.getOrDefault(JSONArray())
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    }
+
+    @Synchronized private fun addPending(rec: JSONObject) {
+        sp.edit().putString("pending_logs", JSONArray(pendingLogs() + rec).toString()).commit()
+    }
+
+    @Synchronized private fun removePending(key: String) {
+        sp.edit().putString("pending_logs", JSONArray(pendingLogs().filter { it.optString("key") != key }).toString()).apply()
+    }
+
+    private fun logPending(app: HapsApp, rec: JSONObject) {
+        app.appScope.launch {
+            try {
+                val zone = ZoneId.systemDefault()
+                val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(rec.getLong("start")), zone)
+                val end = LocalDateTime.ofInstant(Instant.ofEpochMilli(rec.getLong("end")), zone)
+                val id = rec.optLong("activityId", -1L)
+                val cat = runCatching { ActivityCategory.valueOf(rec.optString("category")) }.getOrDefault(ActivityCategory.OTHER)
+                app.repository.logTime(if (id < 0) null else id, rec.optString("title"), cat, SessionSplitter.split(start, end))
+                removePending(rec.getString("key"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // stays queued; retried the next time the app starts
+            }
+        }
     }
 
     private fun load(): TimerSession? {
@@ -52,7 +90,7 @@ object TimerController {
 
     private fun save(s: TimerSession?) {
         val e = sp.edit()
-        if (s == null) e.clear() else {
+        if (s == null) e.remove("start").remove("activityId").remove("title").remove("category").remove("planned") else {
             e.putLong("start", s.startMillis).putLong("activityId", s.activityId ?: -1L).putString("title", s.title)
                 .putString("category", s.category.name).putInt("planned", s.plannedMinutes)
         }
@@ -80,12 +118,13 @@ object TimerController {
     fun stop(context: Context): TimerSession? {
         val s = _session.value ?: return null
         val app = context.applicationContext
+        val end = System.currentTimeMillis()
+        val rec = JSONObject().put("key", "${s.startMillis}-$end").put("start", s.startMillis).put("end", end)
+            .put("activityId", s.activityId ?: -1L).put("title", s.title).put("category", s.category.name)
+        addPending(rec)      // written to disk BEFORE the timer is cleared
         save(null)
         _session.value = null
-        val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(s.startMillis), ZoneId.systemDefault())
-        val slices = SessionSplitter.split(start, LocalDateTime.now())
-        val haps = app as HapsApp
-        haps.appScope.launch { haps.repository.logTime(s.activityId, s.title, s.category, slices) }
+        logPending(app as HapsApp, rec)
         app.stopService(Intent(app, TimerService::class.java))
         return s
     }
