@@ -4,6 +4,7 @@ function route($m, $p) {
     if ($m === 'GET' && $p === '/ping') out(['ok' => true, 'server_time_ms' => (int)(microtime(true) * 1000), 'bot_url' => cfg('bot_username') ? 'https://t.me/' . cfg('bot_username') : '']);
     if ($m === 'POST' && $p === '/bot/register') { require_bot(); return bot_register(body()); }
     if ($m === 'POST' && $p === '/auth/login') return login(body());
+    if ($m === 'GET' && preg_match('#^/g/([A-Za-z0-9]{8})$#', $p, $gm)) group_invite_page(strtoupper($gm[1]));   // invite link landing page
     // ---- admin
     if (strpos($p, '/admin/') === 0) { require_admin(); return admin_route($m, $p); }
     // ---- user
@@ -37,6 +38,7 @@ function route($m, $p) {
     }
     if ($m === 'POST' && $p === '/sync') return sync($u);
     if ($m === 'GET' && $p === '/leaderboard') return leaderboard($u);
+    if (strpos($p, '/groups') === 0) return groups_route($m, $p, $u);
     if ($p === '/backup/meta' && $m === 'GET') out(backup_meta($u['id']));
     if ($p === '/backup' && $m === 'GET') {
         $st = db()->prepare('SELECT rev, device, data, updated_ms FROM user_backups WHERE user_id = ?'); $st->execute([$u['id']]);

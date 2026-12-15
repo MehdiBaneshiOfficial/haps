@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Lets a notification tap tell the UI which screen to open. */
 object AppIntents {
     val target = MutableStateFlow<String?>(null)
+    /** Group code from an opened invite link; the ranking tab consumes it (it waits there until the user is signed in). */
+    val invite = MutableStateFlow<String?>(null)
 }
 
 class HapsApp : Application() {

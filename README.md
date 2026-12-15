@@ -24,7 +24,16 @@ Step 2 (v0.15): editor is subject-first — subject chips, task type, count, aut
 Step 3 (v0.16): Home stays one hero + 6-hour strip. The hero gets one quiet chip: "N روز تا کنکور" (tap → type days left; or "+ تاریخ کنکور" when unset). "شروع مطالعه" with nothing planned asks the subject, makes a block for it and starts the timer on it, so free study counts per subject.
 
 ## Camp — ranking (step 1)
-New bottom tab **رتبه‌بندی**: day / week (Sat–Fri) / Jalali month, with previous/next to browse any period; metric = study hours or tests; top 50 plus the user's own rank (even outside the top 50). The app sends `study_days` (minutes + tests of completed test blocks) on every sync while signed in; the window is computed in the app (`RankRange`), the server only gets first/last epoch day (`GET /leaderboard`, see `backend/README.md`). Group competition is the next step.
+New bottom tab **رتبه‌بندی**: day / week (Sat–Fri) / Jalali month, with previous/next to browse any period; metric = study hours or tests; top 50 plus the user's own rank (even outside the top 50). The app sends `study_days` (minutes + tests of completed test blocks) on every sync while signed in; the window is computed in the app (`RankRange`), the server only gets first/last epoch day (`GET /leaderboard`, see `backend/README.md`). 
+## Camp — group competition (step 2)
+The ranking tab now opens with a switch **رقابت فردی | رقابت گروهی**; the period / metric / previous-next filters are shared by both, and stay when you switch.
+- **Group page** (tab → گروهی): « ساخت گروه » and « ورود با کد » buttons, « گروه‌های من » (name, public/private, members, average, rank) and the top 50 public groups. Tap a group → its page: members' standings for the chosen period, average + total, invite card (send link / copy code), leave.
+- **Score = average per member** (a big group does not win by being big). Only **public** groups with **≥ 2 members** are ranked; **private** groups are joined only by link/code and never appear in the public table (their members see the standings inside).
+- **Invite link**: `https://mehdibaneshi.ir/haps/g/CODE` → a small landing page with a button that opens the app (`haps://join/CODE`; the app also registers the https link). Opening it lands on the ranking tab, shows the group name and one « پیوستن » button; if signed out, the invite waits until sign-in. Pasting a whole shared message into « ورود با کد » also works (`InviteLink`).
+- **Manager** (the creator; leaving hands it to the longest-standing member): rename, public ↔ private any time, new code (kills a leaked link), remove a member, delete the group.
+- Limits: 50 members per group, 5 owned and 10 joined groups per user (constants at the top of `backend/src/groups.php`).
+- Numbers are the same validated `study_days` the individual ranking uses (1440 min/day cap, only recent days).
+- Backend: new tables `study_groups`, `study_group_members` (`backend/migrate_groups.sql` for an existing database), routes in `backend/src/groups.php`.
 
 ## Coach fixes
 - The evening goal line no longer says you can still finish today's goal when the free time until 23:00 is shorter than the minutes left.

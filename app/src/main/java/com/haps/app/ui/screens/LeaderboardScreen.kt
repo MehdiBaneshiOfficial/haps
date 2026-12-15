@@ -1,5 +1,6 @@
 package com.haps.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haps.app.AppIntents
 import com.haps.app.domain.MonthCalendar
 import com.haps.app.domain.RankPeriod
 import com.haps.app.domain.RankRange
@@ -50,37 +52,80 @@ import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
 import java.time.LocalDate
 
-private val MONTHS = MonthCalendar(PersianDate::monthStart, PersianDate::addMonths, PersianDate::daysInMonth)
+internal val MONTHS = MonthCalendar(PersianDate::monthStart, PersianDate::addMonths, PersianDate::daysInMonth)
 
-private enum class Metric(val key: String, val label: String) { MINUTES("minutes", "ساعت مطالعه"), TESTS("tests", "تعداد تست") }
+internal enum class Metric(val key: String, val label: String) { MINUTES("minutes", "ساعت مطالعه"), TESTS("tests", "تعداد تست") }
 
-/** Ranking tab. Signed-out users see an invitation; signed-in users see the top 50 and their own place. */
+/** Period + metric + the day/week/month being looked at. Shared by the individual and the group ranking. */
+internal data class RankFilters(val period: RankPeriod, val metric: Metric, val anchor: LocalDate) {
+    fun bounds(): Pair<Long, Long> = RankRange.bounds(period, anchor, MONTHS)
+}
+
+/** Ranking tab: individual or group competition. Signed-out users see an invitation; signed-in users see the lists. */
 @Composable
 fun LeaderboardScreen(onOpenSignIn: () -> Unit = {}) {
     val c = Clay.c
     val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
+    val invite by AppIntents.invite.collectAsStateWithLifecycle()
+    var mode by rememberSaveable { mutableStateOf(0) }            // 0 = individual, 1 = groups
+    var openGroup by rememberSaveable { mutableStateOf(-1) }       // >= 0: that group's page is open
+    var period by rememberSaveable { mutableStateOf(RankPeriod.DAY.name) }
+    var metric by rememberSaveable { mutableStateOf(Metric.MINUTES.name) }
+    var anchorDay by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
+    var ready by remember { mutableStateOf(false) }
+    val filters = RankFilters(RankPeriod.valueOf(period), Metric.valueOf(metric), LocalDate.ofEpochDay(anchorDay))
+    val setFilters: (RankFilters) -> Unit = { period = it.period.name; metric = it.metric.name; anchorDay = it.anchor.toEpochDay() }
+
+    // Push my own latest numbers first (once per visit) so the lists below already contain them.
+    LaunchedEffect(loggedIn) {
+        if (loggedIn) OnlineManager.sync()
+        ready = loggedIn
+    }
+    BackHandler(enabled = openGroup >= 0) { openGroup = -1 }
+
     Column(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
-        if (!loggedIn) SignedOut(onOpenSignIn) else Board()
+        if (!loggedIn) {
+            Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
+            SignedOut(onOpenSignIn, hasInvite = invite != null)
+        } else if (openGroup >= 0) {
+            GroupDetailPage(openGroup, filters, setFilters, onBack = { openGroup = -1 })
+        } else {
+            Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
+            Segmented(listOf("رقابت فردی", "رقابت گروهی"), mode) { mode = it }
+            if (!ready) Hint("در حال دریافت…")
+            else {
+                FilterBar(filters, setFilters)
+                if (mode == 0) Board(filters) else GroupBoardPage(filters, onOpen = { openGroup = it })
+            }
+        }
         Box(Modifier.height(96.dp)) // clear the bottom bar
+    }
+
+    val code = invite
+    if (loggedIn && code != null) {
+        InviteDialog(code, onJoined = { id -> AppIntents.invite.value = null; mode = 1; openGroup = id }, onDismiss = { AppIntents.invite.value = null })
     }
 }
 
 @Composable
-private fun SignedOut(onOpenSignIn: () -> Unit) {
+private fun SignedOut(onOpenSignIn: () -> Unit, hasInvite: Boolean) {
     val c = Clay.c
     Column(
         Modifier.fillMaxWidth().clay(24.dp, 5.dp).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Phoenix(PhoenixMood.THINKING, Modifier.size(120.dp))
-        Text("برای دیدن رتبه‌بندی وارد شو", style = MaterialTheme.typography.titleMedium, color = c.tx, textAlign = TextAlign.Center)
         Text(
-            "با حساب هاپس، ساعت مطالعه و تست‌هایت با بقیه‌ی اعضای کمپ مقایسه می‌شود.",
+            if (hasInvite) "برای پیوستن به گروه وارد شو" else "برای دیدن رتبه‌بندی وارد شو",
+            style = MaterialTheme.typography.titleMedium, color = c.tx, textAlign = TextAlign.Center,
+        )
+        Text(
+            if (hasInvite) "دعوت‌نامه‌ی گروه ذخیره شده؛ بعد از ورود همین‌جا بهت نشان داده می‌شود."
+            else "با حساب هاپس، ساعت مطالعه و تست‌هایت با بقیه‌ی اعضای کمپ مقایسه می‌شود.",
             style = MaterialTheme.typography.bodySmall, color = c.sub, textAlign = TextAlign.Center,
         )
         Box(
@@ -90,45 +135,41 @@ private fun SignedOut(onOpenSignIn: () -> Unit) {
     }
 }
 
+/** Period / metric switches and the previous-next navigator. "previous" sits on the right in RTL. */
 @Composable
-private fun Board() {
+internal fun FilterBar(f: RankFilters, onChange: (RankFilters) -> Unit) {
     val c = Clay.c
     val today = LocalDate.now()
-    var period by rememberSaveable { mutableStateOf(RankPeriod.DAY.name) }
-    var metric by rememberSaveable { mutableStateOf(Metric.MINUTES.name) }
-    var anchorDay by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    Segmented(RankPeriod.values().map { it.label }, RankPeriod.values().indexOf(f.period)) { onChange(f.copy(period = RankPeriod.values()[it])) }
+    Segmented(Metric.values().map { it.label }, Metric.values().indexOf(f.metric)) { onChange(f.copy(metric = Metric.values()[it])) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        NavText("قبلی") { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, -1, MONTHS))) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(periodTitle(f.period, f.anchor), style = MaterialTheme.typography.titleSmall, color = c.tx, textAlign = TextAlign.Center)
+            if (!RankRange.containsToday(f.period, f.anchor, today, MONTHS)) {
+                Text("برگرد به امروز", style = MaterialTheme.typography.labelSmall, color = c.ac,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onChange(f.copy(anchor = today)) }.padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+        }
+        NavText("بعدی") { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, 1, MONTHS))) }
+    }
+}
+
+/** Individual ranking: top 50 plus the user's own place. */
+@Composable
+private fun Board(f: RankFilters) {
+    val c = Clay.c
     var reload by remember { mutableStateOf(0) }
     var result by remember { mutableStateOf<LeaderResult?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var synced by remember { mutableStateOf(false) }
-
-    val p = RankPeriod.valueOf(period)
-    val m = Metric.valueOf(metric)
-    val anchor = LocalDate.ofEpochDay(anchorDay)
-    val (from, to) = RankRange.bounds(p, anchor, MONTHS)
+    val m = f.metric
+    val (from, to) = f.bounds()
 
     // A change of filter cancels the request in flight; the last list stays on screen (dimmed) until the new one arrives.
-    LaunchedEffect(p, m, anchorDay, reload) {
+    LaunchedEffect(f, reload) {
         loading = true
-        if (!synced) { OnlineManager.sync(); synced = true }   // push my own latest numbers first, once per visit
         result = OnlineManager.leaderboard(from, to, m.key)
         loading = false
-    }
-
-    Segmented(RankPeriod.values().map { it.label }, RankPeriod.values().indexOf(p)) { period = RankPeriod.values()[it].name }
-    Segmented(Metric.values().map { it.label }, Metric.values().indexOf(m)) { metric = Metric.values()[it].name }
-
-    // period navigator: "previous" sits on the right in RTL
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        NavText("قبلی") { anchorDay = RankRange.shift(p, anchor, -1, MONTHS).toEpochDay() }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(periodTitle(p, anchor), style = MaterialTheme.typography.titleSmall, color = c.tx, textAlign = TextAlign.Center)
-            if (!RankRange.containsToday(p, anchor, today, MONTHS)) {
-                Text("برگرد به امروز", style = MaterialTheme.typography.labelSmall, color = c.ac,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { anchorDay = today.toEpochDay() }.padding(horizontal = 8.dp, vertical = 2.dp))
-            }
-        }
-        NavText("بعدی") { anchorDay = RankRange.shift(p, anchor, 1, MONTHS).toEpochDay() }
     }
 
     when (val r = result) {
@@ -153,13 +194,13 @@ private fun Board() {
     }
 }
 
-private fun periodTitle(p: RankPeriod, anchor: LocalDate): String = when (p) {
+internal fun periodTitle(p: RankPeriod, anchor: LocalDate): String = when (p) {
     RankPeriod.DAY -> PersianDate.full(anchor)
     RankPeriod.WEEK -> RankRange.weekStart(anchor).let { "${PersianDate.dayMonth(it)} تا ${PersianDate.dayMonth(it.plusDays(6))}" }
     RankPeriod.MONTH -> PersianDate.monthYear(anchor)
 }
 
-private fun valueText(minutesOrTests: Int, m: Metric): String = when (m) {
+internal fun valueText(minutesOrTests: Int, m: Metric): String = when (m) {
     Metric.TESTS -> "${minutesOrTests.fa()} تست"
     Metric.MINUTES -> {
         val h = minutesOrTests / 60; val mm = minutesOrTests % 60
@@ -168,7 +209,7 @@ private fun valueText(minutesOrTests: Int, m: Metric): String = when (m) {
 }
 
 @Composable
-private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val c = Clay.c
     Row(Modifier.fillMaxWidth().clay(18.dp, 4.dp).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         labels.forEachIndexed { i, label ->
@@ -183,14 +224,14 @@ private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Un
 }
 
 @Composable
-private fun NavText(text: String, onClick: () -> Unit) {
+internal fun NavText(text: String, onClick: () -> Unit) {
     val c = Clay.c
     Text(text, style = MaterialTheme.typography.labelLarge, color = c.ac,
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     val c = Clay.c
     Column(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Phoenix(PhoenixMood.THINKING, Modifier.size(96.dp))

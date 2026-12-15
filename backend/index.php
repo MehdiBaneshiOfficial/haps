@@ -16,6 +16,7 @@ register_shutdown_function(function () {
 
 require __DIR__ . '/src/rules.php';
 require __DIR__ . '/src/routes.php';
+require __DIR__ . '/src/groups.php';
 require __DIR__ . '/src/pull.php';
 
 $base = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');

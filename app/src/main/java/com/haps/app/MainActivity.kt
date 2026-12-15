@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        intent?.data?.let { uri -> com.haps.app.domain.InviteLink.extract(uri.toString())?.let { AppIntents.invite.value = it } }
         val target = intent?.getStringExtra(EXTRA_OPEN) ?: return
         intent.removeExtra(EXTRA_OPEN)
         AppIntents.target.value = target

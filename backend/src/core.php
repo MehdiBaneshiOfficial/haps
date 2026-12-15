@@ -135,7 +135,7 @@ function serve_health() {
     try {
         $have = db()->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
         $r['db'] = 'ok';
-        $r['missing_tables'] = array_values(array_diff(['users', 'login_attempts', 'api_tokens', 'challenges', 'challenge_members', 'events', 'study_days', 'user_backups'], $have));
+        $r['missing_tables'] = array_values(array_diff(['users', 'login_attempts', 'api_tokens', 'challenges', 'challenge_members', 'events', 'study_days', 'user_backups', 'study_groups', 'study_group_members'], $have));
         $r['users'] = (int)db()->query('SELECT COUNT(*) FROM users')->fetchColumn();
     } catch (Throwable $e) {
         $r['db'] = get_class($e) . ': ' . $e->getMessage();

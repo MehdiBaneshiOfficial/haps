@@ -7,6 +7,7 @@ return [
     'worker_url'   => 'https://YOUR-WORKER.workers.dev',
     'admin_key'    => 'CHANGE_ME_64_HEX',   // sent as X-Admin-Key by the admin panel
     'install_key'  => 'CHANGE_ME_64_HEX',   // for install.php; delete install.php afterwards
+    'public_base_url' => 'https://mehdibaneshi.ir/haps',   // invite links are <this>/g/<code>
     'token_days'   => 365,
     'timezone'     => 'Asia/Tehran',
 ];

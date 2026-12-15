@@ -92,4 +92,26 @@ CREATE TABLE IF NOT EXISTS user_backups (
   size INT UNSIGNED NOT NULL DEFAULT 0,
   updated_ms BIGINT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Study groups (the in-app group competition). Private groups are joined only by code / link and never listed in the public ranking.
+CREATE TABLE IF NOT EXISTS study_groups (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(40) NOT NULL,
+  code CHAR(8) NOT NULL UNIQUE,               -- invite code (A-Z 2-9 without look-alikes); the owner can regenerate it
+  is_public TINYINT(1) NOT NULL DEFAULT 1,
+  owner_id INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL,
+  KEY (is_public),
+  FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS study_group_members (
+  group_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  joined_at DATETIME NOT NULL,
+  PRIMARY KEY (group_id, user_id),
+  KEY (user_id),
+  FOREIGN KEY (group_id) REFERENCES study_groups(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4

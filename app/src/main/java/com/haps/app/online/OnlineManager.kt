@@ -80,6 +80,14 @@ object OnlineManager {
         "phone_and_password_required" -> "شماره و رمز را وارد کن."
         "challenge_not_active" -> "این چالش فعال نیست."
         "bad_response" -> "جواب سرور درست نبود. چند دقیقه بعد دوباره امتحان کن."
+        "no_such_group" -> "این گروه پیدا نشد. شاید حذف شده یا کد عوض شده."
+        "group_full" -> "ظرفیت این گروه پر است."
+        "group_is_private" -> "این گروه خصوصی است؛ فقط با لینک دعوت می‌شود وارد شد."
+        "too_many_owned_groups" -> "حداکثر ۵ گروه می‌توانی بسازی."
+        "too_many_joined_groups" -> "حداکثر در ۱۰ گروه می‌توانی عضو باشی. از یکی خارج شو."
+        "bad_group_name" -> "نام گروه باید بین ۲ تا ۴۰ حرف باشد."
+        "not_group_owner" -> "این کار فقط با مدیر گروه است."
+        "owner_cannot_be_removed" -> "مدیر را نمی‌شود حذف کرد."
         else -> "خطا ($error). دوباره امتحان کن."
     }
 
@@ -220,5 +228,48 @@ object OnlineManager {
             is ApiResult.Ok -> try { LeaderResult.Ok(Leaderboard.parse(r.body)) } catch (_: Exception) { LeaderResult.Err(message("bad_response")) }
             is ApiResult.Fail -> { if (r.code == 401) logout(); LeaderResult.Err(message(r.error)) }
         }
+    }
+
+    // ---------------------------------------------------------------- group competition
+
+    private suspend fun <T> authed(method: String, path: String, body: JSONObject? = null, parse: (String) -> T): Res<T> {
+        val token = OnlineStore.token ?: return Res.Err("ابتدا وارد شو.")
+        return when (val r = Api.call(method, path, body, token)) {
+            is ApiResult.Ok -> try { Res.Ok(parse(r.body)) } catch (_: Exception) { Res.Err(message("bad_response")) }
+            is ApiResult.Fail -> { if (r.code == 401) logout(); Res.Err(message(r.error)) }
+        }
+    }
+
+    private fun range(from: Long, to: Long, metric: String) = "from=$from&to=$to&metric=$metric"
+
+    /** Top public groups (average per member) and the user's own groups for the epoch days [from]..[to]. */
+    suspend fun groupRank(from: Long, to: Long, metric: String): Res<GroupBoard> =
+        authed("GET", "/groups/rank?${range(from, to, metric)}") { GroupBoard.parse(it) }
+
+    suspend fun groupDetail(id: Int, from: Long, to: Long, metric: String): Res<GroupDetail> =
+        authed("GET", "/groups/$id?${range(from, to, metric)}") { GroupDetail.parse(it) }
+
+    suspend fun groupPreview(code: String): Res<GroupPreview> = authed("GET", "/groups/code/$code") { GroupPreview.parse(it) }
+
+    /** Returns the new group's id. */
+    suspend fun createGroup(name: String, isPublic: Boolean): Res<Int> =
+        authed("POST", "/groups", JSONObject().put("name", name).put("public", isPublic)) { JSONObject(it).getInt("id") }
+
+    /** Returns the joined group's id. */
+    suspend fun joinGroupByCode(code: String): Res<Int> =
+        authed("POST", "/groups/join", JSONObject().put("code", code)) { JSONObject(it).getInt("id") }
+
+    suspend fun joinPublicGroup(id: Int): Res<Unit> = authed("POST", "/groups/$id/join", JSONObject()) { }
+    suspend fun leaveGroup(id: Int): Res<Unit> = authed("POST", "/groups/$id/leave", JSONObject()) { }
+    suspend fun deleteGroup(id: Int): Res<Unit> = authed("DELETE", "/groups/$id") { }
+    suspend fun removeGroupMember(groupId: Int, userId: Int): Res<Unit> = authed("DELETE", "/groups/$groupId/members/$userId") { }
+
+    /** Owner only. Pass only what changes; [newCode] makes the old invite link stop working. */
+    suspend fun updateGroup(id: Int, name: String? = null, isPublic: Boolean? = null, newCode: Boolean = false): Res<Unit> {
+        val b = JSONObject()
+        name?.let { b.put("name", it) }
+        isPublic?.let { b.put("public", it) }
+        if (newCode) b.put("new_code", true)
+        return authed("PUT", "/groups/$id", b) { }
     }
 }
