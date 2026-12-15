@@ -23,6 +23,9 @@ Step 1 (v0.14): `subjects` table (Room v5, migration 4→5), first-run track pic
 Step 2 (v0.15): editor is subject-first — subject chips, task type, count, auto title ("شیمی · ۲۰ تست", custom title optional); category is STUDY by default, sleep/exercise/rest sit behind one quiet link ("برنامهٔ غیرِ درسی"). Room v6 (migration 5→6): weekly rules now carry subject/taskType/quantity.
 Step 3 (v0.16): Home stays one hero + 6-hour strip. The hero gets one quiet chip: "N روز تا کنکور" (tap → type days left; or "+ تاریخ کنکور" when unset). "شروع مطالعه" with nothing planned asks the subject, makes a block for it and starts the timer on it, so free study counts per subject.
 
+## Camp — ranking (step 1)
+New bottom tab **رتبه‌بندی**: day / week (Sat–Fri) / Jalali month, with previous/next to browse any period; metric = study hours or tests; top 50 plus the user's own rank (even outside the top 50). The app sends `study_days` (minutes + tests of completed test blocks) on every sync while signed in; the window is computed in the app (`RankRange`), the server only gets first/last epoch day (`GET /leaderboard`, see `backend/README.md`). Group competition is the next step.
+
 ## Coach fixes
 - The evening goal line no longer says you can still finish today's goal when the free time until 23:00 is shorter than the minutes left.
 - A suggested next part is put in a real gap (and cut to fit it). Tapping it does nothing if that gap was filled in the meantime.

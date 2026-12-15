@@ -22,7 +22,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Haps' own icon set: one 24×24 grid, rounded 2.2 strokes, flat — drawn in code so it follows the theme colours. */
-enum class HapsIconKind { HOME, PLAN, STATS, STUDY, WORK, EXERCISE, SLEEP, REST, PERSONAL, OTHER, TIMER, COACH, SUN, MOON, CHALLENGE }
+enum class HapsIconKind { HOME, PLAN, STATS, STUDY, WORK, EXERCISE, SLEEP, REST, PERSONAL, OTHER, TIMER, COACH, SUN, MOON, CHALLENGE, RANK }
 
 fun ActivityCategory.iconKind(): HapsIconKind = when (this) {
     ActivityCategory.STUDY -> HapsIconKind.STUDY
@@ -121,6 +121,12 @@ private fun DrawScope.drawKind(kind: HapsIconKind, c: Color) {
             stroke(path { moveTo(7f, 6f); lineTo(4.5f, 6f); cubicTo(4.5f, 9f, 5.5f, 10.5f, 7.5f, 11f) })
             stroke(path { moveTo(17f, 6f); lineTo(19.5f, 6f); cubicTo(19.5f, 9f, 18.5f, 10.5f, 16.5f, 11f) })
             line(12f, 15f, 12f, 19f); line(8.5f, 20f, 15.5f, 20f)
+        }
+        HapsIconKind.RANK -> {   // podium
+            stroke(path { moveTo(3.5f, 20f); lineTo(3.5f, 14f); lineTo(9f, 14f); lineTo(9f, 20f) })
+            stroke(path { moveTo(9f, 20f); lineTo(9f, 8f); lineTo(15f, 8f); lineTo(15f, 20f) })
+            stroke(path { moveTo(15f, 20f); lineTo(15f, 15f); lineTo(20.5f, 15f); lineTo(20.5f, 20f) })
+            line(2.5f, 20f, 21.5f, 20f)
         }
         HapsIconKind.SUN -> {
             drawCircle(c, 3.8f, Offset(12f, 12f), style = st)

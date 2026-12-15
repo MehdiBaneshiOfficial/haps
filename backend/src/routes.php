@@ -36,6 +36,7 @@ function route($m, $p) {
         out(['ok' => true]);
     }
     if ($m === 'POST' && $p === '/sync') return sync($u);
+    if ($m === 'GET' && $p === '/leaderboard') return leaderboard($u);
     if ($p === '/backup/meta' && $m === 'GET') out(backup_meta($u['id']));
     if ($p === '/backup' && $m === 'GET') {
         $st = db()->prepare('SELECT rev, device, data, updated_ms FROM user_backups WHERE user_id = ?'); $st->execute([$u['id']]);
@@ -97,11 +98,55 @@ function sync($u) {
     }
     foreach (array_slice($b['study_days'] ?? [], 0, 400) as $s) {
         $day = (int)($s['day'] ?? 0); $min = max(0, min(1440, (int)($s['minutes'] ?? 0)));
-        if ($day <= 0) continue;
-        db()->prepare('INSERT INTO study_days (user_id,day,minutes,updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), updated_at=VALUES(updated_at)')
-            ->execute([$u['id'], $day, $min, $now]);
+        if ($day < intdiv(time(), 86400) - 30 || $day > intdiv(time(), 86400) + 2) continue;   // only recent days, never the future
+        $tests = max(0, min(5000, (int)($s['tests'] ?? 0)));
+        db()->prepare('INSERT INTO study_days (user_id,day,minutes,tests,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), tests=VALUES(tests), updated_at=VALUES(updated_at)')
+            ->execute([$u['id'], $day, $min, $tests, $now]);
     }
     out(['results' => $res, 'server_time_ms' => (int)(microtime(true) * 1000)]);
+}
+
+/** First name + initial of the last name ("علی ر."), unless the user chose a display name. Never the phone or full name. */
+function public_name($row) {
+    $d = trim((string)($row['display_name'] ?? ''));
+    if ($d !== '') return $d;
+    $parts = preg_split('/\s+/u', trim((string)$row['full_name'])) ?: [];
+    $first = $parts[0] ?? '';
+    return count($parts) > 1 ? $first . ' ' . mb_substr($parts[count($parts) - 1], 0, 1) . '.' : $first;
+}
+
+/**
+ * Individual ranking. GET /leaderboard?from=<epochDay>&to=<epochDay>&metric=minutes|tests
+ * The app decides the window (day / week / Jalali month) and sends its first and last epoch day (max 40 days).
+ * Returns the top 50 plus the caller's own rank, even when outside the top 50. Equal values share a rank.
+ */
+function leaderboard($u) {
+    $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? 0);
+    if ($from <= 0 || $to < $from || $to - $from > 40) fail(422, 'bad_range');
+    $metric = (($_GET['metric'] ?? 'minutes') === 'tests') ? 'tests' : 'minutes';   // whitelisted: used as a column name
+    $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, SUM(s.$metric) AS v
+        FROM study_days s JOIN users u ON u.id = s.user_id
+        WHERE s.day BETWEEN ? AND ? GROUP BY u.id HAVING v > 0 ORDER BY v DESC, u.id ASC LIMIT 50");
+    $st->execute([$from, $to]);
+    $entries = []; $prev = null; $prevRank = 0; $i = 0;
+    foreach ($st->fetchAll() as $r) {
+        $i++; $v = (int)$r['v'];
+        $rank = ($v === $prev) ? $prevRank : $i;
+        $prev = $v; $prevRank = $rank;
+        $entries[] = ['rank' => $rank, 'name' => public_name($r), 'value' => $v, 'me' => (int)$r['id'] === (int)$u['id']];
+    }
+    $q = db()->prepare("SELECT COALESCE(SUM($metric), 0) FROM study_days WHERE user_id = ? AND day BETWEEN ? AND ?");
+    $q->execute([$u['id'], $from, $to]);
+    $mine = (int)$q->fetchColumn();
+    $me = null;
+    if ($mine > 0) {
+        $q = db()->prepare("SELECT COUNT(*) FROM (SELECT user_id FROM study_days WHERE day BETWEEN ? AND ? GROUP BY user_id HAVING SUM($metric) > ?) t");
+        $q->execute([$from, $to, $mine]);
+        $me = ['rank' => 1 + (int)$q->fetchColumn(), 'value' => $mine];
+    }
+    $q = db()->prepare("SELECT COUNT(*) FROM (SELECT user_id FROM study_days WHERE day BETWEEN ? AND ? GROUP BY user_id HAVING SUM($metric) > 0) t");
+    $q->execute([$from, $to]);
+    out(['metric' => $metric, 'from' => $from, 'to' => $to, 'total' => (int)$q->fetchColumn(), 'entries' => $entries, 'me' => $me]);
 }
 
 function admin_route($m, $p) {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.haps.app.ui.components.HapsBottomBar
 import com.haps.app.ui.screens.ChallengesScreen
+import com.haps.app.ui.screens.LeaderboardScreen
 import com.haps.app.ui.screens.OnboardingScreen
 import com.haps.app.util.LocalSettings
 import com.haps.app.ui.screens.HomeScreen
@@ -84,7 +85,7 @@ fun HapsRoot(vm: MainViewModel) {
     LaunchedEffect(timer == null) { if (timer == null) focus = false }
 
     val level by vm.level.collectAsStateWithLifecycle()
-    BackHandler(enabled = !focus && (tab == 2 || tab == 3 || (tab == 1 && level >= 2))) { tab = 0 }
+    BackHandler(enabled = !focus && (tab == 2 || tab == 3 || tab == 4 || (tab == 1 && level >= 2))) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Clay.c.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -94,6 +95,8 @@ fun HapsRoot(vm: MainViewModel) {
                     StatsScreen(vm)
                 } else if (tab == 3) {
                     ChallengesScreen(vm, onOpenSignIn = { introPage = 99 })
+                } else if (tab == 4) {
+                    LeaderboardScreen(onOpenSignIn = { introPage = 99 })
                 } else {
                     PlannerScreen(vm, onEdit = { editor = it }, onOpenTimer = { focus = true })
                 }

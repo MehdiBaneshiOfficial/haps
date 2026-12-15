@@ -1,0 +1,25 @@
+# کپی کن به wrangler.toml (اگر از قبل داری، فقط بخش‌های Durable Object و triggers را اضافه کن)
+name = "haps-bot"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "KV_ID_HERE"
+
+# شمارنده‌ی پیام‌ها و تذکرها برای مدیریت گروه (بدون تقاضای KV برای هر پیام)
+[[durable_objects.bindings]]
+name = "GUARD"
+class_name = "Guard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Guard"]
+
+# هر شب ۰۱:۰۰ UTC: جمع‌کردن اعضای مانده در گروه پیش‌فرض بعد از تعیین تیم
+[triggers]
+crons = ["0 1 * * *"]
+
+[vars]
+# آیدی عددی تلگرامِ ادمین‌ها، با کاما جدا شود
+ADMIN_IDS = "8013027800"

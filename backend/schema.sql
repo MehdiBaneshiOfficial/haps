@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS study_days (
   user_id INT UNSIGNED NOT NULL,
   day INT NOT NULL,
   minutes INT NOT NULL,
+  tests INT NOT NULL DEFAULT 0,      -- tests solved that day (app sends it; used for the camp tiers)
   updated_at DATETIME NOT NULL,
   PRIMARY KEY (user_id, day),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

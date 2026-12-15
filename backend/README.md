@@ -14,8 +14,9 @@
 - ثبت‌نام‌ها اصولاً **pull** می‌شوند: هاست از `worker_url/pending` می‌خواند و بعد `/ack` می‌زند — با cron و همین‌طور لحظه‌ی ورودِ شماره‌ی ناشناس
 - `GET /me`, `PUT /me {display_name}`
 - `GET /challenges`, `GET /challenges/{id}`, `POST /challenges/{id}/join|leave`
+- `GET /leaderboard?from=<epochDay>&to=<epochDay>&metric=minutes|tests` — رتبه‌بندی فردی؛ ۵۰ نفر برتر + رتبه‌ی خود کاربر (`me`). بازه را اپ تعیین می‌کند (روز/هفته/ماه شمسی، حداکثر ۴۱ روز). ارزش‌های برابر رتبه‌ی یکسان می‌گیرند. فقط نام کوچک + حرف اول فامیل نمایش داده می‌شود.
 - `POST /sync` — `{events:[{uuid,challenge_id,type:"checkin",ts_ms,tz_offset_min}], study_days:[{day,minutes}]}`
-  ارسال دوباره‌ی یک uuid بی‌ضرر است. حاضری‌های دیرهنگام `unverified` علامت می‌خورند.
+  ارسال دوباره‌ی یک uuid بی‌ضرر است. روزهای `study_days` فقط از ۳۰ روز قبل تا ۲ روز بعد پذیرفته می‌شوند. حاضری‌های دیرهنگام `unverified` علامت می‌خورند.
 - ادمین (هدر `X-Admin-Key`): `GET/POST /admin/challenges`, `GET/PUT/DELETE /admin/challenges/{id}`
 
 ## قوانین چالش (`rules`)
@@ -29,3 +30,7 @@
 ## cron (هر ۱ دقیقه)
 `php /home/<کاربر-cPanel>/public_html/haps/cron/pull.php`
 اگر cron نداشتی، pull هنگام ورود هم کار می‌کند (فقط تأخیر تا اولین تلاش ورود).
+
+## کمپ مطالعه (ربات)
+- `migrate_tests.sql`: ستون `tests` به `study_days` (یک‌بار اجرا شود، قبل از آپلود `routes.php`). `POST /sync` حالا در هر `study_days` فیلد اختیاری `tests` را هم می‌پذیرد.
+- cron هر ۳۰ دقیقه: `php /home/<کاربر>/public_html/haps/cron/push_stats.php` — از ربات می‌پرسد چه کسانی هفته‌ی آزمایشی را تمام کرده‌اند، میانگین مطالعه و تعداد تست را از `study_days` حساب می‌کند و به ربات برمی‌گرداند. تیم‌بندی و کار با تلگرام فقط داخل ربات است.

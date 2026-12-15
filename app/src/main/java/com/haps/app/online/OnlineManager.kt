@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import com.haps.app.HapsApp
 import com.haps.app.data.ActivityCategory
+import com.haps.app.data.ActivityStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -165,16 +166,23 @@ object OnlineManager {
         return CheckInResult.RECORDED
     }
 
-    /** Last 14 days of timer-recorded study minutes (manual plans never count). Sent only if a study challenge is joined. */
+    /**
+     * Last 14 days: timer-recorded study minutes (manual plans never count) and the tests of completed "test" blocks.
+     * Sent on every sync while signed in: the ranking and the camp tiers read them.
+     */
     private suspend fun studyDays(): JSONArray {
         val repo = (app as HapsApp).repository
         val today = LocalDate.now()
-        val entries = repo.observeEntries(today.minusDays(13), today).first().filter { it.category == ActivityCategory.STUDY }
+        val from = today.minusDays(13)
+        val entries = repo.observeEntries(from, today).first().filter { it.category == ActivityCategory.STUDY }
         val byDay = entries.groupBy { it.dateEpochDay }.mapValues { e -> e.value.sumOf { it.minutes } }
+        val testsByDay = repo.observeActivitiesRange(from, today).first()
+            .filter { it.taskType == "test" && it.status == ActivityStatus.COMPLETED }
+            .groupBy { it.dateEpochDay }.mapValues { e -> e.value.sumOf { it.quantity ?: 0 } }
         val arr = JSONArray()
         for (i in 13 downTo 0) {
             val d = today.minusDays(i.toLong()).toEpochDay()
-            arr.put(JSONObject().put("day", d).put("minutes", byDay[d] ?: 0))
+            arr.put(JSONObject().put("day", d).put("minutes", byDay[d] ?: 0).put("tests", testsByDay[d] ?: 0))
         }
         return arr
     }
@@ -191,10 +199,7 @@ object OnlineManager {
     private suspend fun syncLocked(): Boolean = syncLock.withLock {
         val token = OnlineStore.token ?: return false
         val events = OnlineStore.pending().take(200)
-        val needStudy = _challenges.value.any { it.type == "study" && it.joined }
-        if (events.isEmpty() && !needStudy) return true
-        val body = JSONObject().put("events", JSONArray(events))
-        if (needStudy) body.put("study_days", studyDays())
+        val body = JSONObject().put("events", JSONArray(events)).put("study_days", studyDays())
         when (val r = Api.call("POST", "/sync", body, token)) {
             is ApiResult.Ok -> {
                 val results = runCatching { JSONObject(r.body).getJSONObject("results") }.getOrNull()
@@ -205,6 +210,15 @@ object OnlineManager {
                 true
             }
             is ApiResult.Fail -> { if (r.code == 401) logout() else _offline.value = r.code == 0; false }
+        }
+    }
+
+    /** Individual ranking for the epoch days [from]..[to]. [metric] is "minutes" or "tests". Needs a connection. */
+    suspend fun leaderboard(from: Long, to: Long, metric: String): LeaderResult {
+        val token = OnlineStore.token ?: return LeaderResult.Err("ابتدا وارد شو.")
+        return when (val r = Api.call("GET", "/leaderboard?from=$from&to=$to&metric=$metric", token = token)) {
+            is ApiResult.Ok -> try { LeaderResult.Ok(Leaderboard.parse(r.body)) } catch (_: Exception) { LeaderResult.Err(message("bad_response")) }
+            is ApiResult.Fail -> { if (r.code == 401) logout(); LeaderResult.Err(message(r.error)) }
         }
     }
 }
