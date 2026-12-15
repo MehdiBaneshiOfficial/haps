@@ -141,7 +141,7 @@ private fun Board() {
             MyCard(r.data, m)
             if (r.data.entries.isEmpty()) Hint("برای این بازه هنوز کسی چیزی ثبت نکرده.")
             else {
-                Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     r.data.entries.forEach { LeaderRow(it, m) }
                 }
                 Text(
@@ -219,7 +219,8 @@ private fun LeaderRow(e: LeaderEntry, m: Metric) {
     val c = Clay.c
     val medal = when (e.rank) { 1 -> c.gold; 2 -> Color(0xFFC3CAD2); 3 -> Color(0xFFD99A5B); else -> null }
     Row(
-        Modifier.fillMaxWidth().then(if (e.me) Modifier.background(c.tint2) else Modifier).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (e.me) Modifier.background(c.tint2) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(medal ?: c.tint), contentAlignment = Alignment.Center) {
