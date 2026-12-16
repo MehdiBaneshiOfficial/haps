@@ -13,6 +13,9 @@
     <!-- Sleep guess: when the phone was last used at night / first used in the morning. Granted by the user in Settings. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+
     <application
         android:name=".HapsApp"
         android:allowBackup="true"
@@ -55,6 +58,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="user_started_activity_timer" />
+        </service>
+
+        <activity android:name=".guard.GuardActivity" android:exported="false" />
+        <activity android:name=".guard.StudyActivity" android:exported="false" android:launchMode="singleTask" />
+        <service
+            android:name=".guard.GuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="user_enabled_screen_time_guard" />
         </service>
 
         <receiver

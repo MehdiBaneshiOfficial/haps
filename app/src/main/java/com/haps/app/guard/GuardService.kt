@@ -1,0 +1,235 @@
+package com.haps.app.guard
+
+import android.Manifest
+import android.app.*
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.widget.*
+
+/** دروازه‌ی اپ‌های محرک: سؤال ورود، تایمر شناور و بازتاب بعد از خروج. */
+class GuardService : Service() {
+    private val targets = mapOf(
+        "org.telegram.messenger" to "تلگرام", "org.telegram.messenger.web" to "تلگرام",
+        "com.instagram.android" to "اینستاگرام", "com.google.android.youtube" to "یوتیوب"
+    )
+    private val nightExtra = setOf("com.android.chrome", "com.zhiliaoapp.musically", "com.twitter.android", "com.whatsapp")
+    private val handler = Handler(Looper.getMainLooper())
+    private val wm by lazy { getSystemService(WindowManager::class.java) }
+    private var fg: String? = null
+    private var lastQuery = 0L
+    private var app: String? = null      // اپِ جلسه‌ی فعلی
+    private var start = 0L
+    private var limit = 0L
+    private var awayTicks = 0
+    private var panel: View? = null
+    private var chip: TextView? = null
+    private var snoozeUntil = 0L
+
+    private val tick = object : Runnable {
+        override fun run() {
+            runCatching { step() }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel("guard", "نگهبان تمرکز", NotificationManager.IMPORTANCE_MIN))
+        startForeground(77, Notification.Builder(this, "guard")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("هاپس مراقب زمانته").build())
+        lastQuery = System.currentTimeMillis() - 10_000
+        handler.post(tick)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        closePanel(); closeChip(); gray(false)
+        super.onDestroy()
+    }
+
+    private fun readForeground() {
+        val now = System.currentTimeMillis()
+        val events = getSystemService(UsageStatsManager::class.java).queryEvents(lastQuery - 2000, now)
+        val e = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) fg = e.packageName
+        }
+        lastQuery = now
+    }
+
+    private fun step() {
+        if (!getSystemService(PowerManager::class.java).isInteractive) fg = null
+        else readForeground()
+        val until = getSharedPreferences("guard", MODE_PRIVATE).getLong("studyUntil", 0)
+        if (until in 1..System.currentTimeMillis()) Routines.complete(this)
+        if (until > System.currentTimeMillis()) {
+            app = null; closeChip(); closePanel(); gray(false)
+            val pkg = fg ?: return
+            val dialer = getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage
+            val allowed = pkg == packageName || pkg == dialer || pkg == "android" ||
+                listOf("dialer", "incallui", "telecom", "systemui", "duolingo").any { it in pkg }
+            if (!allowed) {
+                fg = null
+                startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
+        val routine = Routines.due(this)
+        if (routine == null && panel?.tag == "routine") closePanel()
+        val inCall = fg?.let { "dialer" in it || "incallui" in it || "telecom" in it } == true
+        if (routine != null && fg != null && !inCall) {
+            if (SystemClock.elapsedRealtime() >= snoozeUntil) {
+                if (panel?.tag != "routine") { app = null; closeChip(); gray(false); routinePrompt(routine) }
+                return
+            }
+            if (targets.containsKey(fg)) { home(); toast("اول ${routine.name}، بعد بقیه‌ی چیزها 🌱"); return }
+        }
+        if (Sleep.active(this) && (targets.containsKey(fg) || fg in nightExtra)) {
+            app = null; closeChip(); closePanel(); gray(false); home()
+            toast("گوشی تعطیله 🌙 کتاب، کشش یا فکر کردن؟")
+            return
+        }
+        val name = targets[fg]
+        val current = app
+        if (current == null) {
+            if (name != null && panel == null) gate(fg!!, name)
+            else if (name == null && panel?.tag == "gate") closePanel()
+            return
+        }
+        if (fg != current) {
+            chip?.visibility = View.GONE
+            if (++awayTicks >= 5 && getSystemService(PowerManager::class.java).isInteractive) finish(current)
+            return
+        }
+        awayTicks = 0
+        val left = (limit - (SystemClock.elapsedRealtime() - start)) / 1000
+        chip?.visibility = View.VISIBLE
+        chip?.text = if (left >= 0) "⏳ %d:%02d  ◐".format(left / 60, left % 60) else "⏰ وقت تمومه  ◐"
+        chip?.setBackgroundColor(if (left >= 0) 0xDD1F2937.toInt() else 0xDDB91C1C.toInt())
+        if (left in -1L..0L && panel == null) timeUp()
+    }
+
+    private fun gate(pkg: String, name: String) {
+        fun go(min: Int) {
+            app = pkg; start = SystemClock.elapsedRealtime(); limit = min * 60_000L; awayTicks = 0
+            closePanel(); showChip()
+        }
+        show("gate", "می‌خوای بری $name.\nچند دقیقه؟",
+            "۵ دقیقه" to { go(5) }, "۱۵ دقیقه" to { go(15) }, "۳۰ دقیقه" to { go(30) },
+            "نمیرم 💪" to { closePanel(); home(); toast("آفرین! یه برد کوچیک 🌱") })
+    }
+
+    private fun routinePrompt(r: Routine) {
+        fun begin(min: Int, full: Boolean) {
+            val edit = getSharedPreferences("guard", MODE_PRIVATE).edit()
+                .putLong("studyUntil", System.currentTimeMillis() + min * 60_000L)
+            if (full) edit.putString("routine", r.name) else edit.remove("routine")
+            edit.apply(); closePanel()
+            startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        val days = Routines.streak(this, r.name)
+        show("routine", "وقتِ ${r.name}ـه ⏰\n" +
+            if (days > 0) "$days روز پشت‌سرهم اومدی، زنجیره رو نگه دار!" else "امروز اولین حلقه‌ی زنجیره‌ست.",
+            "شروع می‌کنم (${r.length} دقیقه)" to { begin(r.length, true) },
+            "فقط ۲ دقیقه" to { begin(2, false) },
+            "۵ دقیقه‌ی دیگه" to { snoozeUntil = SystemClock.elapsedRealtime() + 300_000; closePanel() })
+    }
+
+    private fun timeUp() = show("time", "خب، خوش گذشت؟",
+        "بریم بیرون" to { closePanel(); home() },
+        "۵ دقیقه‌ی دیگه" to { limit += 5 * 60_000L; closePanel() })
+
+    private fun finish(pkg: String) {
+        val minutes = ((SystemClock.elapsedRealtime() - start) / 60_000).coerceAtLeast(1)
+        app = null; closeChip(); closePanel(); gray(false)
+        val input = EditText(this).apply {
+            hint = "چی یاد گرفتی؟ چه سودی داشت؟"
+            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
+        }
+        fun save(again: Boolean) {
+            val prefs = getSharedPreferences("guard", MODE_PRIVATE)
+            val log = prefs.getString("log", "").orEmpty()
+            val note = input.text.toString().replace('\n', ' ').replace('|', ' ')
+            prefs.edit().putString("log",
+                "${System.currentTimeMillis()}|$pkg|$minutes|$again|$note\n$log".take(20_000)).apply()
+            closePanel()
+            toast(if (again) "ثبت شد. آگاهانه بودنش مهمه ✨" else "همین که فهمیدی یعنی داری قوی‌تر می‌شی 🌱")
+        }
+        show("reflect", "$minutes دقیقه توی ${targets[pkg]} بودی.\nاگه برمی‌گشتی قبلش، بازم می‌رفتی؟",
+            "آره، ارزشش رو داشت" to { save(true) }, "نه، حیف شد" to { save(false) }, extra = input)
+    }
+
+    private fun params(w: Int, h: Int, flags: Int) = WindowManager.LayoutParams(
+        w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT)
+
+    private fun show(tag: String, title: String, vararg buttons: Pair<String, () -> Unit>, extra: View? = null) {
+        closePanel()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(64, 64, 64, 64); setBackgroundColor(0xF2111827.toInt()); this.tag = tag
+        }
+        box.addView(TextView(this).apply {
+            text = title; textSize = 22f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 48)
+        })
+        extra?.let { box.addView(it, -1, -2) }
+        buttons.forEach { (label, action) ->
+            box.addView(Button(this).apply { text = label; setOnClickListener { action() } }, -1, -2)
+        }
+        wm.addView(box, params(-1, -1, 0))
+        panel = box
+    }
+
+    private fun showChip() {
+        closeChip()
+        val view = TextView(this).apply {
+            textSize = 15f; setTextColor(Color.WHITE); setPadding(36, 16, 36, 16)
+            setOnClickListener { toggleGray() }
+        }
+        val p = params(-2, -2, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        wm.addView(view, p)
+        chip = view
+    }
+
+    private fun closePanel() { panel?.let { wm.removeView(it) }; panel = null }
+    private fun closeChip() { chip?.let { wm.removeView(it) }; chip = null }
+
+    private fun canGray() =
+        checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    private var grayOn = false
+    private fun gray(on: Boolean) {
+        if (!canGray() || on == grayOn) return
+        Settings.Secure.putInt(contentResolver, "accessibility_display_daltonizer", if (on) 0 else -1)
+        Settings.Secure.putInt(contentResolver, "accessibility_display_daltonizer_enabled", if (on) 1 else 0)
+        grayOn = on
+    }
+
+    private fun toggleGray() {
+        if (canGray()) gray(!grayOn) else toast("برای سیاه‌وسفید، مجوز ADB لازمه (صفحه‌ی نگهبان رو ببین)")
+    }
+
+    private fun home() {
+        fg = null
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+}

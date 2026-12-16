@@ -1,0 +1,91 @@
+package com.haps.app.guard
+
+import android.app.Activity
+import android.app.AppOpsManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Process
+import android.provider.Settings
+import android.view.View
+import android.widget.*
+
+class GuardActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(48, 120, 48, 48)
+        }
+        fun button(label: String, action: () -> Unit) =
+            box.addView(Button(this).apply { text = label; setOnClickListener { action() } }, -1, -2)
+
+        button("۱. مجوز آمار مصرف") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        button("۲. مجوز نمایش روی اپ‌ها") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        button("۳. روشن کردن نگهبان") {
+            if (hasUsage() && Settings.canDrawOverlays(this)) {
+                startForegroundService(Intent(this, GuardService::class.java))
+                toast("نگهبان روشن شد")
+            } else toast("اول هر دو مجوز رو بده")
+        }
+        button("خاموش کردن") { stopService(Intent(this, GuardService::class.java)) }
+        button("📚 حالت مطالعه") { startActivity(Intent(this, StudyActivity::class.java)) }
+        val status = TextView(this)
+        fun refresh() {
+            status.text = Sleep.tonight(this)?.let { "خاموشی امشب: ${Sleep.text(it)}" } ?: "برنامه‌ی خواب خاموشه"
+        }
+        fun pick(title: String, h: Int, m: Int, done: (Int) -> Unit) =
+            android.app.TimePickerDialog(this, { _, hh, mm -> done(hh * 60 + mm) }, h, m, true)
+                .apply { setMessage(title) }.show()
+        button("🌙 تنظیم خواب") {
+            pick("الان چه ساعتی می‌خوابی؟", 2, 30) { now ->
+                pick("هدفت چه ساعتیه؟", 22, 0) { goal ->
+                    Sleep.set(this, now, goal); refresh()
+                    toast("یادت نره نگهبان روشن باشه")
+                }
+            }
+        }
+        button("خاموش کردن برنامه‌ی خواب") { Sleep.off(this); refresh() }
+        refresh(); box.addView(status)
+        val list = TextView(this)
+        fun showRoutines() {
+            list.text = Routines.all(this).joinToString("\n") {
+                "${it.name} • ${Sleep.text(it.start)} • ${it.length} دقیقه • زنجیره: ${Routines.streak(this, it.name)}"
+            }
+        }
+        button("🔁 افزودن روتین") {
+            val name = EditText(this).apply { hint = "مثلاً زبان انگلیسی" }
+            android.app.AlertDialog.Builder(this).setTitle("اسم روتین").setView(name)
+                .setPositiveButton("بعدی") { _, _ ->
+                    val n = name.text.toString().replace('|', ' ').replace('\n', ' ').trim()
+                    if (n.isNotEmpty()) android.app.TimePickerDialog(this, { _, h, m ->
+                        val lengths = intArrayOf(15, 30, 60)
+                        android.app.AlertDialog.Builder(this).setTitle("چند دقیقه؟")
+                            .setItems(lengths.map { "$it دقیقه" }.toTypedArray()) { _, i ->
+                                Routines.add(this, Routine(n, h * 60 + m, lengths[i])); showRoutines()
+                                toast("یادت نره نگهبان روشن باشه")
+                            }.show()
+                    }, 6, 0, true).show()
+                }.show()
+        }
+        button("پاک کردن روتین‌ها") { Routines.clear(this); showRoutines() }
+        showRoutines(); box.addView(list)
+        box.addView(TextView(this).apply {
+            text = "\nسیاه‌وسفید (اختیاری)، یک بار با کامپیوتر:\nadb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+            setTextIsSelectable(true)
+        })
+        setContentView(ScrollView(this).apply { addView(box) })
+    }
+
+    private fun hasUsage(): Boolean {
+        @Suppress("DEPRECATION")
+        val mode = getSystemService(AppOpsManager::class.java)
+            .checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+}

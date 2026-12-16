@@ -124,6 +124,11 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             onStop = { vm.stopTimer(false) },
             onCycleGoal = { LocalSettings.setStudyGoal(if (goal >= 360) 120 else goal + 60) },
         )
+        val guardContext = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.material3.Button(
+            onClick = { guardContext.startActivity(android.content.Intent(guardContext, com.haps.app.guard.GuardActivity::class.java)) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        ) { androidx.compose.material3.Text("🛡️ نگهبان تمرکز") }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
