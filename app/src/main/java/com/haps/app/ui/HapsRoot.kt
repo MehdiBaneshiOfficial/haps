@@ -131,18 +131,18 @@ private fun CloudConflictDialog(c: com.haps.app.online.CloudConflict) {
         title = { androidx.compose.material3.Text("کدوم نسخه بمونه؟") },
         text = {
             androidx.compose.material3.Text(
-                "اطلاعاتت هم روی این گوشی تغییر کرده و هم روی سرور" + (when_?.let { " (آخرین بار $it)" } ?: "") +
-                    ". یکی رو انتخاب کن؛ اون یکی جایگزین می‌شه.",
+                "روی حسابت اطلاعات ذخیره‌شده‌ای هست" + (when_?.let { " (آخرین بار $it)" } ?: "") +
+                    " و این گوشی هم اطلاعات جدا دارد. اگر گوشی را تازه نصب کرده‌ای یا پارت‌هایت را از دست داده‌ای، «بازیابی از حساب» را بزن. اون یکی جایگزین می‌شه.",
             )
         },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = { com.haps.app.online.CloudSync.resolve(keepServer = true) }) {
-                androidx.compose.material3.Text("نسخهٔ سرور")
+                androidx.compose.material3.Text("بازیابی از حساب")
             }
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { com.haps.app.online.CloudSync.resolve(keepServer = false) }) {
-                androidx.compose.material3.Text("نسخهٔ این گوشی")
+                androidx.compose.material3.Text("نگه‌داشتن اطلاعات این گوشی")
             }
         },
     )

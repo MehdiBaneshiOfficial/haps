@@ -131,8 +131,14 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
-        SleepCard(vm)
+        // First days stay calm: coach and sleep cards appear only once there is something to talk about.
+        val hasHistory = studyMin > 0 || day?.activities?.isNotEmpty() == true
+        val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
+        if (hasHistory) {
+            if (!loggedIn) BackupNudge()
+            CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
+            SleepCard(vm)
+        }
         // The next 6 hours, right here: tap empty space to plan, tap a block to edit, circle = done.
         val p = day?.progress
         val tomorrow = (tomorrowState as? UiState.Success)?.data
@@ -350,5 +356,30 @@ private fun HomeMenu() {
                 )
             }
         }
+    }
+}
+
+/** One quiet line (not a card): without an account the data lives only on this phone. Hidden for 3 days when dismissed. */
+@Composable
+private fun BackupNudge() {
+    val c = Clay.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val sp = remember { ctx.getSharedPreferences("haps_ui", android.content.Context.MODE_PRIVATE) }
+    var hidden by remember { mutableStateOf(System.currentTimeMillis() < sp.getLong("backup_nudge_until", 0L)) }
+    if (hidden) return
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.tint).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "☁ برای اینکه با حذف یا نصب دوباره‌ی برنامه پارت‌هایت نپرد، وارد حساب شو (تب لیگ‌ها).",
+            Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.sub,
+        )
+        Text(
+            "بعداً", style = MaterialTheme.typography.labelLarge, color = c.ac,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                sp.edit().putLong("backup_nudge_until", System.currentTimeMillis() + 3L * 86_400_000L).apply(); hidden = true
+            }.padding(10.dp),
+        )
     }
 }

@@ -633,11 +633,12 @@ private fun CloudLine() {
     val c = Clay.c
     val st by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
     val last by com.haps.app.online.CloudSync.lastSyncMs.collectAsStateWithLifecycle()
+    val err by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val text = when (st) {
         com.haps.app.online.CloudState.SYNCING -> "☁ در حال همگام‌سازی…"
         com.haps.app.online.CloudState.OFFLINE -> "☁ بدون اینترنت؛ تغییرات بعداً روی حسابت ذخیره می‌شن"
-        com.haps.app.online.CloudState.ERROR -> "☁ همگام‌سازی نشد؛ دوباره امتحان کن"
+        com.haps.app.online.CloudState.ERROR -> "☁ همگام‌سازی نشد؛ دوباره امتحان می‌کنم" + (err?.let { " ($it)" } ?: "")
         else -> if (last > 0) {
             val mins = ((System.currentTimeMillis() - last) / 60_000).toInt()
             "☁ اطلاعاتت روی حسابت ذخیره شده · " + when {

@@ -47,6 +47,10 @@ object CloudSync {
     val state: StateFlow<CloudState> = _state
     val lastSyncMs: StateFlow<Long> = _lastSyncMs
     val conflict: StateFlow<CloudConflict?> = _conflict
+    private val _lastError = MutableStateFlow<String?>(null)
+    /** Why the last sync failed (HTTP code + server key), so a silent failure can be seen and reported. */
+    val lastError: StateFlow<String?> = _lastError
+    private var retry: Job? = null
 
     private val sp by lazy { app.getSharedPreferences("haps_cloud", Context.MODE_PRIVATE) }
     private var rev: Int
@@ -69,17 +73,24 @@ object CloudSync {
             override fun onInvalidated(tables: Set<String>) {
                 if (System.currentTimeMillis() < quietUntil) return
                 dirty = true
-                schedule(20_000)
+                schedule(5_000)
             }
         })
         if (OnlineStore.token != null) { _state.value = CloudState.IDLE; scope.launch { syncNow() } }
     }
 
     /** Exam day / goal live in LocalSettings, not Room, so their setters call this. */
-    fun markDirty() { dirty = true; schedule(20_000) }
+    fun markDirty() { dirty = true; schedule(5_000) }
 
     /** App went to the background: send what is pending right away. */
     fun flush() { if (dirty) schedule(0) }
+
+    /** A failed upload must not wait for the next edit: try again in a minute (kept apart from [debounce]). */
+    private fun scheduleRetry() {
+        if (OnlineStore.token == null) return
+        retry?.cancel()
+        retry = scope.launch { delay(60_000); syncNow() }
+    }
 
     private fun schedule(ms: Long) {
         if (OnlineStore.token == null) return
@@ -101,10 +112,12 @@ object CloudSync {
         } catch (e: CancellationException) {
             if (_state.value == CloudState.SYNCING) _state.value = CloudState.IDLE
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // Bad/unexpected server reply (HTML error page, broken JSON) or a DB error: report it, never crash the app.
             dirty = true
+            _lastError.value = e.javaClass.simpleName + (e.message?.let { ": " + it.take(80) } ?: "")
             _state.value = CloudState.ERROR
+            scheduleRetry()
         }
     }
 
@@ -130,12 +143,15 @@ object CloudSync {
             lock.withLock {
                 val token = OnlineStore.token ?: return@withLock
                 try {
-                    if (keepServer) download(token) else upload(token, force = true)
+                    // an empty phone must never replace the account's data
+                    if (keepServer || db.backupDao().contentCount() == 0) download(token) else upload(token, force = true)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     dirty = true
+                    _lastError.value = e.javaClass.simpleName + (e.message?.let { ": " + it.take(80) } ?: "")
                     _state.value = CloudState.ERROR
+                    scheduleRetry()
                 }
             }
         }
@@ -145,7 +161,7 @@ object CloudSync {
         val snap = BackupSnapshot(
             subjects = db.backupDao().subjects(), activities = db.backupDao().activities(), rules = db.backupDao().rules(),
             entries = db.backupDao().entries(), goals = db.backupDao().goals(), exams = db.backupDao().exams(),
-            scores = db.backupDao().scores(), prefs = db.backupDao().prefs(), settings = LocalSettings.backupValues(),
+            scores = db.backupDao().scores(), prefs = db.backupDao().prefs(), settings = LocalSettings.backupValues() + guardBackup(),
         )
         dirty = false   // changes made while uploading set it again
         val body = JSONObject().put("data", BackupCodec.encode(snap)).put("base_rev", rev).put("device", device).put("force", force)
@@ -166,9 +182,11 @@ object CloudSync {
             is ApiResult.Ok -> {
                 val o = runCatching { JSONObject(r.body) }.getOrElse { _state.value = CloudState.ERROR; return }
                 val snap = runCatching { BackupCodec.decode(o.getString("data")) }.getOrElse { _state.value = CloudState.ERROR; return }
+                keepSafetyCopy()
                 quietUntil = System.currentTimeMillis() + 5_000
                 db.backupDao().replaceAll(snap)
                 LocalSettings.restoreBackupValues(snap.settings)
+                guardRestore(snap.settings)
                 rev = o.optInt("rev"); dirty = false
                 done()
             }
@@ -176,7 +194,51 @@ object CloudSync {
         }
     }
 
+    /** Before a restore replaces local data, keep what was here (last 3 files) so a wrong choice can be undone by hand. */
+    private suspend fun keepSafetyCopy() {
+        if (db.backupDao().contentCount() == 0) return
+        runCatching {
+            val snap = BackupSnapshot(
+                subjects = db.backupDao().subjects(), activities = db.backupDao().activities(), rules = db.backupDao().rules(),
+                entries = db.backupDao().entries(), goals = db.backupDao().goals(), exams = db.backupDao().exams(),
+                scores = db.backupDao().scores(), prefs = db.backupDao().prefs(), settings = LocalSettings.backupValues() + guardBackup(),
+            )
+            val dir = java.io.File(app.filesDir, "safety").apply { mkdirs() }
+            java.io.File(dir, "before_restore_${System.currentTimeMillis()}.bak").writeText(BackupCodec.encode(snap))
+            dir.listFiles()?.sortedBy { it.name }?.dropLast(3)?.forEach { it.delete() }
+        }
+    }
+
+    // The guard's own data (routines + streaks, mindful-visit log, blocked sites) lives in SharedPreferences "guard".
+    private fun guardBackup(): Map<String, String> {
+        val g = app.getSharedPreferences("guard", Context.MODE_PRIVATE)
+        return buildMap {
+            for ((k, v) in g.all) when {
+                k == "routines" || k == "log" -> put("g.$k", v.toString())
+                k == "sites" -> put("g.sites", (v as? Set<*>)?.joinToString("\n").orEmpty())
+                k.startsWith("streak_") || k.startsWith("done_") -> put("g.$k", v.toString())
+            }
+        }
+    }
+
+    private fun guardRestore(m: Map<String, String>) {
+        val e = app.getSharedPreferences("guard", Context.MODE_PRIVATE).edit()
+        for ((key, v) in m) {
+            if (!key.startsWith("g.")) continue
+            val k = key.removePrefix("g.")
+            when {
+                k == "routines" || k == "log" -> e.putString(k, v)
+                k == "sites" -> e.putStringSet(k, v.lines().filter { it.isNotBlank() }.toSet())
+                k.startsWith("streak_") -> v.toIntOrNull()?.let { e.putInt(k, it) }
+                k.startsWith("done_") -> v.toLongOrNull()?.let { e.putLong(k, it) }
+            }
+        }
+        e.apply()
+    }
+
     private fun done() {
+        _lastError.value = null
+        retry?.cancel()
         val now = System.currentTimeMillis()
         sp.edit().putLong("last_ms", now).apply()
         _lastSyncMs.value = now
@@ -185,6 +247,8 @@ object CloudSync {
 
     private fun failed(r: ApiResult.Fail) {
         if (r.code == 401) { OnlineManager.logout(); return }
+        _lastError.value = if (r.code == 0) null else "${r.code} ${r.error}"
         _state.value = if (r.code == 0) CloudState.OFFLINE else CloudState.ERROR
+        scheduleRetry()
     }
 }
