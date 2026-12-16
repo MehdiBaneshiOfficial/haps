@@ -31,6 +31,8 @@ class GuardService : Service() {
     private var panel: View? = null
     private var chip: TextView? = null
     private var snoozeUntil = 0L
+    private var plan: Brain.Plan? = null
+    private var extended = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -107,7 +109,9 @@ class GuardService : Service() {
         val current = app
         if (current == null) {
             if (name != null && panel == null) gate(fg!!, name)
-            else if (name == null && panel?.tag == "gate") closePanel()
+            else if (name == null && panel?.tag == "gate") {
+                plan?.let { Brain.learn(this, it.move, true) }; plan = null; closePanel()
+            }
             return
         }
         if (fg != current) {
@@ -124,13 +128,35 @@ class GuardService : Service() {
     }
 
     private fun gate(pkg: String, name: String) {
+        val p = Brain.plan(this, pkg)
+        plan = p; extended = false
+        val reason = if (p.move == Brain.Move.INTENT)
+            EditText(this).apply { hint = "دقیقاً دنبال چی می‌ری؟"; setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY) } else null
         fun go(min: Int) {
+            if (reason != null && reason.text.toString().trim().length < 3) { toast("اول هدفت رو بنویس"); return }
             app = pkg; start = SystemClock.elapsedRealtime(); limit = min * 60_000L; awayTicks = 0
             closePanel(); showChip()
         }
-        show("gate", "می‌خوای بری $name.\nچند دقیقه؟",
-            "۵ دقیقه" to { go(5) }, "۱۵ دقیقه" to { go(15) }, "۳۰ دقیقه" to { go(30) },
-            "نمیرم 💪" to { closePanel(); home(); toast("آفرین! یه برد کوچیک 🌱") })
+        val times = if (p.move == Brain.Move.SHORT) listOf(5) else if (p.strict) listOf(5, 10) else listOf(5, 15, 30)
+        val goal = Brain.goal(this)
+        val focus = if (goal.isEmpty()) emptyList() else listOf("🎯 اول «$goal» (۲۵ دقیقه)" to {
+            Brain.learn(this, p.move, true); plan = null; closePanel()
+            getSharedPreferences("guard", MODE_PRIVATE).edit()
+                .putLong("studyUntil", System.currentTimeMillis() + 25 * 60_000L).remove("routine").apply()
+            startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        val buttons = focus + times.map { m -> "$m دقیقه" to { go(m) } } + ("نمیرم 💪" to {
+            Brain.learn(this, p.move, true); plan = null; closePanel(); home(); toast("آفرین! یه برد کوچیک 🌱 " + Brain.swap())
+        })
+        val warn = if (p.used >= p.budget) "\nسهم امروزت تموم شده." else ""
+        show("gate", "می‌خوای بری $name.\nامروز ${p.used} از ${p.budget} دقیقه.$warn" + Mentor.nudge(this, pkg),
+            *buttons.toTypedArray(), extra = reason)
+        if (p.move == Brain.Move.PAUSE) (panel as? LinearLayout)?.let { box ->
+            val locked = (0 until box.childCount).mapNotNull { box.getChildAt(it) as? Button }.drop(focus.size).take(times.size)
+            locked.forEach { it.isEnabled = false }
+            toast("ده ثانیه نفس بکش…")
+            handler.postDelayed({ locked.forEach { it.isEnabled = true } }, 10_000)
+        }
     }
 
     private fun routinePrompt(r: Routine) {
@@ -149,9 +175,12 @@ class GuardService : Service() {
             "۵ دقیقه‌ی دیگه" to { snoozeUntil = SystemClock.elapsedRealtime() + 300_000; closePanel() })
     }
 
-    private fun timeUp() = show("time", "خب، خوش گذشت؟",
-        "بریم بیرون" to { closePanel(); home() },
-        "۵ دقیقه‌ی دیگه" to { limit += 5 * 60_000L; closePanel() })
+    private fun timeUp() {
+        val out = "بریم بیرون" to { closePanel(); home() }
+        if (plan?.strict == true || extended) show("time", "وقتی که خودت انتخاب کردی تموم شد.", out)
+        else show("time", "خب، خوش گذشت؟", out,
+            "۵ دقیقه‌ی دیگه" to { extended = true; limit += 5 * 60_000L; closePanel() })
+    }
 
     private fun finish(pkg: String) {
         val minutes = ((SystemClock.elapsedRealtime() - start) / 60_000).coerceAtLeast(1)
@@ -166,6 +195,7 @@ class GuardService : Service() {
             val note = input.text.toString().replace('\n', ' ').replace('|', ' ')
             prefs.edit().putString("log",
                 "${System.currentTimeMillis()}|$pkg|$minutes|$again|$note\n$log".take(20_000)).apply()
+            plan?.let { Brain.learn(this, it.move, again && !extended) }; plan = null
             closePanel()
             toast(if (again) "ثبت شد. آگاهانه بودنش مهمه ✨" else "همین که فهمیدی یعنی داری قوی‌تر می‌شی 🌱")
         }

@@ -21,6 +21,15 @@ class GuardActivity : Activity() {
         fun button(label: String, action: () -> Unit) =
             box.addView(Button(this).apply { text = label; setOnClickListener { action() } }, -1, -2)
 
+        button("🦉 استاد هاپس چی می‌گه؟") {
+            android.app.AlertDialog.Builder(this).setTitle("استاد هاپس")
+                .setMessage(Mentor.report(this)).setPositiveButton("باشه", null).show()
+        }
+        button("🎯 مهم‌ترین کار امروز") {
+            val input = EditText(this).apply { setText(Brain.goal(this@GuardActivity)); hint = "فقط یک کار" }
+            android.app.AlertDialog.Builder(this).setTitle("اگه امروز فقط یک کار بکنی؟").setView(input)
+                .setPositiveButton("قبول") { _, _ -> Brain.setGoal(this, input.text.toString()) }.show()
+        }
         button("۱. مجوز آمار مصرف") { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         button("۲. مجوز نمایش روی اپ‌ها") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))

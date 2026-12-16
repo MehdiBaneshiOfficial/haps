@@ -71,11 +71,25 @@ class StudyActivity : Activity() {
         timer = object : CountDownTimer(prefs.getLong("studyUntil", 0) - System.currentTimeMillis(), 1000) {
             override fun onTick(ms: Long) { left.text = "%d:%02d مونده".format(ms / 60000, ms / 1000 % 60) }
             override fun onFinish() {
-                Toast.makeText(this@StudyActivity, "آفرین! تمومش کردی 🌱", Toast.LENGTH_LONG).show()
                 Routines.complete(this@StudyActivity)
-                end()
+                prefs.edit().remove("studyUntil").apply()
+                celebrate()
             }
         }.start()
+    }
+
+    private fun celebrate() {
+        val box = column()
+        val bird = ImageView(this).apply {
+            setImageResource(com.haps.app.R.drawable.phoenix_happy); scaleX = 0.3f; scaleY = 0.3f
+        }
+        box.addView(bird, 600, 600)
+        box.addView(label("آفرین! تمومش کردی 🌱\nاین حس خوب رو خودت ساختی.", 24f))
+        box.button("ادامه") { finish() }
+        setContentView(box)
+        bird.animate().scaleX(1f).scaleY(1f).setDuration(700)
+            .setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        box.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
     private fun end() {

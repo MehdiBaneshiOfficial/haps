@@ -128,7 +128,7 @@ function leaderboard($u) {
     $metric = (($_GET['metric'] ?? 'minutes') === 'tests') ? 'tests' : 'minutes';   // whitelisted: used as a column name
     $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, SUM(s.$metric) AS v
         FROM study_days s JOIN users u ON u.id = s.user_id
-        WHERE s.day BETWEEN ? AND ? GROUP BY u.id HAVING v > 0 ORDER BY v DESC, u.id ASC LIMIT 50");
+        WHERE s.day BETWEEN ? AND ? GROUP BY u.id HAVING v > 0 ORDER BY v DESC, u.id ASC LIMIT 500");
     $st->execute([$from, $to]);
     $entries = []; $prev = null; $prevRank = 0; $i = 0;
     foreach ($st->fetchAll() as $r) {

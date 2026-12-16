@@ -124,6 +124,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             onStop = { vm.stopTimer(false) },
             onCycleGoal = { LocalSettings.setStudyGoal(if (goal >= 360) 120 else goal + 60) },
         )
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) { LeagueBadge() }
         val guardContext = androidx.compose.ui.platform.LocalContext.current
         androidx.compose.material3.Button(
             onClick = { guardContext.startActivity(android.content.Intent(guardContext, com.haps.app.guard.GuardActivity::class.java)) },
