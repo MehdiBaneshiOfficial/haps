@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,7 +72,7 @@ import com.haps.app.util.formatMinutes
 /** Home: green study-hours hero with one-tap start, next task, and a slim plan-progress row. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTimer: () -> Unit, onOpenStats: () -> Unit, onEdit: (EditorRequest) -> Unit = {}) {
+fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTimer: () -> Unit, onOpenStats: () -> Unit, onOpenLeagues: () -> Unit = {}, onEdit: (EditorRequest) -> Unit = {}) {
     val c = Clay.c
     val state by vm.todayState.collectAsStateWithLifecycle()
     val tomorrowState by vm.tomorrowState.collectAsStateWithLifecycle()
@@ -123,13 +125,8 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             },
             onStop = { vm.stopTimer(false) },
             onCycleGoal = { LocalSettings.setStudyGoal(if (goal >= 360) 120 else goal + 60) },
+            onOpenLeagues = onOpenLeagues,
         )
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) { LeagueBadge() }
-        val guardContext = androidx.compose.ui.platform.LocalContext.current
-        androidx.compose.material3.Button(
-            onClick = { guardContext.startActivity(android.content.Intent(guardContext, com.haps.app.guard.GuardActivity::class.java)) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-        ) { androidx.compose.material3.Text("🛡️ نگهبان تمرکز") }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -238,7 +235,7 @@ private fun SubjectPickChip(s: SubjectEntity, onClick: () -> Unit) {
 private fun StudyHero(
     greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?,
     examText: String, onExam: () -> Unit,
-    onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit,
+    onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit, onOpenLeagues: () -> Unit,
 ) {
     val c = Clay.c
     val time = "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}".toPersianDigits()
@@ -254,24 +251,26 @@ private fun StudyHero(
             .statusBarsPadding().padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                Text(date, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HomeMenu()
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1)
+                Text(date, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
             }
-            Text(
-                examText, style = MaterialTheme.typography.labelLarge, color = Color.White,
-                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.22f))
-                    .clickable(onClick = onExam).padding(horizontal = 12.dp, vertical = 7.dp),
-            )
+            LeagueBadge(onClick = onOpenLeagues, onHero = true)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (runningTitle != null) "در حال انجام · $runningTitle" else "مطالعه‌ی امروز",
                 style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.weight(1f),
             )
-            Text("ساعت : دقیقه", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+            Text(
+                examText, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f))
+                    .clickable(onClick = onExam).padding(horizontal = 10.dp, vertical = 5.dp),
+            )
         }
         Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
         Spacer(Modifier.height(6.dp))
@@ -304,6 +303,51 @@ private fun StudyHero(
                         .clickable(onClick = onStop).padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }
+            }
+        }
+    }
+}
+
+/** Hamburger button + drop-down to every tool that used to live on the middle-of-the-page button. */
+@Composable
+private fun HomeMenu() {
+    val c = Clay.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    fun go(cls: Class<*>, section: String? = null) {
+        open = false
+        ctx.startActivity(android.content.Intent(ctx, cls).apply { if (section != null) putExtra("section", section) })
+    }
+    val guard = com.haps.app.guard.GuardActivity::class.java
+    Box {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)).clickable { open = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.End) {
+                Box(Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.width(14.dp).height(2.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(Color.White))
+            }
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.background(c.bg).widthIn(min = 210.dp),
+        ) {
+            listOf(
+                Triple("🛡️", "نگهبان تمرکز") { go(guard) },
+                Triple("🔥", "استاد هاپس") { go(com.haps.app.guard.MentorActivity::class.java) },
+                Triple("📚", "حالت مطالعه") { go(com.haps.app.guard.StudyActivity::class.java) },
+                Triple("🗓️", "روتین‌ها") { go(guard, "routines") },
+                Triple("🌙", "خواب") { go(guard, "sleep") },
+                Triple("🚫", "سایت‌های ممنوعه") { go(guard, "sites") },
+                Triple("🔑", "مجوزها") { go(guard, "permissions") },
+            ).forEach { (icon, title, action) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(title, style = MaterialTheme.typography.bodyLarge, color = c.tx) },
+                    leadingIcon = { Text(icon, fontSize = 18.sp) },
+                    onClick = action,
+                )
             }
         }
     }

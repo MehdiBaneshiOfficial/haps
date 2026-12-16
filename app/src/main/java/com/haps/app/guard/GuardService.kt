@@ -7,6 +7,8 @@ import android.app.usage.UsageStatsManager
 import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.graphics.PixelFormat
 import android.os.*
 import android.provider.Settings
@@ -147,7 +149,7 @@ class GuardService : Service() {
         val left = (limit - (SystemClock.elapsedRealtime() - start)) / 1000
         chip?.visibility = View.VISIBLE
         chip?.text = if (left >= 0) "⏳ %d:%02d  ◐".format(left / 60, left % 60) else "⏰ وقت تمومه  ◐"
-        chip?.setBackgroundColor(if (left >= 0) 0xDD1F2937.toInt() else 0xDDB91C1C.toInt())
+        chip?.background = shape(if (left >= 0) 0xEE1F2937.toInt() else 0xEEB91C1C.toInt(), 22)
         if (left in -1L..0L && panel == null) timeUp()
     }
 
@@ -155,7 +157,7 @@ class GuardService : Service() {
         val p = Brain.plan(this, pkg)
         plan = p; extended = false
         val reason = if (p.move == Brain.Move.INTENT)
-            EditText(this).apply { hint = "دقیقاً دنبال چی می‌ری؟"; setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY) } else null
+            styledInput("دقیقاً دنبال چی می‌ری؟") else null
         fun go(min: Int) {
             if (reason != null && reason.text.toString().trim().length < 3) { toast("اول هدفت رو بنویس"); return }
             app = pkg; start = SystemClock.elapsedRealtime(); lastInApp = start; limit = min * 60_000L; awayTicks = 0
@@ -174,11 +176,11 @@ class GuardService : Service() {
         val warn = if (p.used >= p.budget) "\nسهم امروزت تموم شده." else ""
         show("gate", "می‌خوای بری $name.\nامروز ${p.used} از ${p.budget} دقیقه.$warn" + Mentor.nudge(this, pkg),
             *buttons.toTypedArray(), extra = reason)
-        if (p.move == Brain.Move.PAUSE) (panel as? LinearLayout)?.let { box ->
-            val locked = (0 until box.childCount).mapNotNull { box.getChildAt(it) as? Button }.drop(focus.size).take(times.size)
-            locked.forEach { it.isEnabled = false }
+        if (p.move == Brain.Move.PAUSE) {
+            val locked = panelButtons.drop(focus.size).take(times.size)
+            locked.forEach { it.isEnabled = false; it.alpha = 0.4f }
             toast("ده ثانیه نفس بکش…")
-            handler.postDelayed({ locked.forEach { it.isEnabled = true } }, 10_000)
+            handler.postDelayed({ locked.forEach { it.isEnabled = true; it.alpha = 1f } }, 10_000)
         }
     }
 
@@ -205,10 +207,7 @@ class GuardService : Service() {
     private fun finish(pkg: String) {
         val minutes = ((lastInApp - start) / 60_000).coerceAtLeast(1)
         app = null; closeChip(); closePanel(); gray(false)
-        val input = EditText(this).apply {
-            hint = "چی یاد گرفتی؟ چه سودی داشت؟"
-            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-        }
+        val input = styledInput("چی یاد گرفتی؟ چه سودی داشت؟")
         fun save(again: Boolean) {
             val prefs = getSharedPreferences("guard", MODE_PRIVATE)
             val log = prefs.getString("log", "").orEmpty()
@@ -226,33 +225,80 @@ class GuardService : Service() {
     private fun params(w: Int, h: Int, flags: Int) = WindowManager.LayoutParams(
         w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT)
 
+    // ---------- ظاهر پنجره‌ها (View و drawable) ----------
+    private val gold = 0xFFE0B44C.toInt()
+    private val font by lazy { runCatching { resources.getFont(com.haps.app.R.font.vazirmatn_regular) }.getOrNull() }
+    private val fontBold by lazy { runCatching { resources.getFont(com.haps.app.R.font.vazirmatn_bold) }.getOrNull() }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun shape(fill: Int, radius: Int, stroke: Int = 0) = GradientDrawable().apply {
+        setColor(fill); cornerRadius = dp(radius).toFloat(); if (stroke != 0) setStroke(dp(1), stroke)
+    }
+    private var panelButtons: List<Button> = emptyList()
+
+    private fun styledInput(hintText: String) = EditText(this).apply {
+        hint = hintText; textSize = 15f; setTextColor(Color.WHITE); setHintTextColor(0xFF8A8F9C.toInt())
+        typeface = font; background = shape(0xFF252932.toInt(), 14, 0xFF343946.toInt())
+        setPadding(dp(16), dp(12), dp(16), dp(12)); gravity = Gravity.CENTER
+    }
+
+    private fun mascot(tag: String) = when (tag) {
+        "routine" -> com.haps.app.R.drawable.phoenix_focused
+        "time" -> com.haps.app.R.drawable.phoenix_surprised
+        "reflect" -> com.haps.app.R.drawable.phoenix_reading
+        else -> com.haps.app.R.drawable.phoenix_thinking
+    }
+
     private fun show(tag: String, title: String, vararg buttons: Pair<String, () -> Unit>, extra: View? = null) {
         closePanel()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(64, 64, 64, 64); setBackgroundColor(0xF2111827.toInt()); this.tag = tag
+        val root = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(24), dp(24), dp(24), dp(24)); setBackgroundColor(0xF2090B0F.toInt()); this.tag = tag
         }
-        box.addView(TextView(this).apply {
-            text = title; textSize = 22f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 48)
-        })
-        extra?.let { box.addView(it, -1, -2) }
-        buttons.forEach { (label, action) ->
-            box.addView(Button(this).apply { text = label; setOnClickListener { action() } }, -1, -2)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = shape(0xFF171A21.toInt(), 28, 0xFF2A2F3A.toInt())
+            setPadding(dp(22), dp(20), dp(22), dp(22))
         }
-        wm.addView(box, params(-1, -1, 0))
-        panel = box
+        card.addView(ImageView(this).apply { setImageResource(mascot(tag)) }, dp(104), dp(104))
+        val head = title.substringBefore('\n'); val rest = title.substringAfter('\n', "")
+        card.addView(TextView(this).apply {
+            text = head; textSize = 21f; typeface = fontBold; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(6))
+        }, -1, -2)
+        if (rest.isNotBlank()) card.addView(TextView(this).apply {
+            text = rest; textSize = 15f; typeface = font; setTextColor(0xFFB5BAC6.toInt()); gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.2f)
+        }, -1, -2)
+        card.addView(View(this), -1, dp(16))
+        extra?.let { card.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }) }
+        val primary = buttons.indexOfFirst { it.first.startsWith("نمیرم") }.takeIf { it >= 0 } ?: 0
+        val made = buttons.mapIndexed { i, (label, action) ->
+            Button(this).apply {
+                text = label; textSize = 16f; typeface = fontBold; isAllCaps = false
+                stateListAnimator = null
+                if (i == primary) { setTextColor(0xFF1B1405.toInt()); background = shape(gold, 18) }
+                else { setTextColor(Color.WHITE); background = shape(0xFF1F232C.toInt(), 18, 0xFF343946.toInt()) }
+                setOnClickListener { action() }
+            }
+        }
+        panelButtons = made
+        made.forEach { card.addView(it, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(10) }) }
+        root.addView(card, LinearLayout.LayoutParams(-1, -2))
+        wm.addView(root, params(-1, -1, 0))
+        panel = root
     }
 
     private fun showChip() {
         closeChip()
         val view = TextView(this).apply {
-            textSize = 15f; setTextColor(Color.WHITE); setPadding(36, 16, 36, 16)
+            textSize = 15f; setTextColor(Color.WHITE); typeface = fontBold
+            setPadding(dp(18), dp(8), dp(18), dp(8)); elevation = dp(6).toFloat()
+            background = shape(0xEE1F2937.toInt(), 22)
             setOnClickListener { toggleGray() }
         }
         val p = params(-2, -2, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        p.y = dp(28)
         wm.addView(view, p)
         chip = view
     }
