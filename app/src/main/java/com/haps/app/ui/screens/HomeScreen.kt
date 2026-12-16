@@ -131,6 +131,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        FocusDock()
         // First days stay calm: coach and sleep cards appear only once there is something to talk about.
         val hasHistory = studyMin > 0 || day?.activities?.isNotEmpty() == true
         val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
@@ -309,51 +310,6 @@ private fun StudyHero(
                         .clickable(onClick = onStop).padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }
-            }
-        }
-    }
-}
-
-/** Hamburger button + drop-down to every tool that used to live on the middle-of-the-page button. */
-@Composable
-private fun HomeMenu() {
-    val c = Clay.c
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    fun go(cls: Class<*>, section: String? = null) {
-        open = false
-        ctx.startActivity(android.content.Intent(ctx, cls).apply { if (section != null) putExtra("section", section) })
-    }
-    val guard = com.haps.app.guard.GuardActivity::class.java
-    Box {
-        Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)).clickable { open = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.End) {
-                Box(Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(Color.White))
-                Box(Modifier.width(14.dp).height(2.dp).clip(CircleShape).background(Color.White))
-                Box(Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(Color.White))
-            }
-        }
-        androidx.compose.material3.DropdownMenu(
-            expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.background(c.bg).widthIn(min = 210.dp),
-        ) {
-            listOf(
-                Triple("🛡️", "نگهبان تمرکز") { go(guard) },
-                Triple("🔥", "استاد هاپس") { go(com.haps.app.guard.MentorActivity::class.java) },
-                Triple("📚", "حالت مطالعه") { go(com.haps.app.guard.StudyActivity::class.java) },
-                Triple("🗓️", "روتین‌ها") { go(guard, "routines") },
-                Triple("🌙", "خواب") { go(guard, "sleep") },
-                Triple("🚫", "سایت‌های ممنوعه") { go(guard, "sites") },
-                Triple("🔑", "مجوزها") { go(guard, "permissions") },
-            ).forEach { (icon, title, action) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(title, style = MaterialTheme.typography.bodyLarge, color = c.tx) },
-                    leadingIcon = { Text(icon, fontSize = 18.sp) },
-                    onClick = action,
-                )
             }
         }
     }

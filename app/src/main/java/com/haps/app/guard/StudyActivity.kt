@@ -145,39 +145,52 @@ private fun StudyScreen(
 @Composable
 private fun Choose(ctx: Context, onStarted: () -> Unit, onClose: () -> Unit) {
     val c = Clay.c
+    var minutes by remember { mutableStateOf(FocusLock.lastMinutes(ctx).coerceIn(5, 180)) }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Phoenix(PhoenixMood.READING, Modifier.size(150.dp))
-        Spacer(Modifier.height(16.dp))
+        Phoenix(PhoenixMood.READING, Modifier.size(130.dp))
+        Spacer(Modifier.height(12.dp))
         Text("چقدر می‌خواهی مطالعه کنی؟", style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
         Text("تا پایان زمان، فقط ساعت و ماشین‌حساب دم‌دستت است.", style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(24.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(25 to "یک دور کوتاه و کامل", 50 to "تمرکز عمیق", 90 to "یک جلسه‌ی جدی").forEach { (m, hint) ->
-                Row(
-                    Modifier.fillMaxWidth().clay(20.dp, 4.dp).clip(RoundedCornerShape(20.dp)).clickable {
-                        if (!Settings.canDrawOverlays(ctx)) {
-                            Toast.makeText(ctx, "اول مجوزهای نگهبان را بده", Toast.LENGTH_LONG).show()
-                        } else {
-                            Study.start(ctx, m)
-                            ctx.startForegroundService(Intent(ctx, GuardService::class.java))
-                            onStarted()
-                        }
-                    }.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(m.toString().toPersianDigits(), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = c.ac)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("دقیقه", style = MaterialTheme.typography.titleSmall, color = c.tx)
-                        Text(hint, style = MaterialTheme.typography.labelMedium, color = c.sub)
-                    }
+        Spacer(Modifier.height(20.dp))
+        Column(Modifier.fillMaxWidth().clay(24.dp, 4.dp).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(minutes.toString().toPersianDigits(), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = c.ac)
+                Spacer(Modifier.width(8.dp))
+                Text("دقیقه", style = MaterialTheme.typography.titleMedium, color = c.sub)
+            }
+            if (minutes >= 60) Text(
+                "${(minutes / 60).toString().toPersianDigits()} ساعت" + if (minutes % 60 > 0) " و ${(minutes % 60).toString().toPersianDigits()} دقیقه" else "",
+                style = MaterialTheme.typography.labelMedium, color = c.sub,
+            )
+            androidx.compose.material3.Slider(
+                value = minutes.toFloat(), onValueChange = { minutes = ((it / 5).toInt() * 5).coerceIn(5, 180) },
+                valueRange = 5f..180f, steps = 34,
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = c.ac, activeTrackColor = c.ac, inactiveTrackColor = c.tint2),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 25, 45, 60, 90).forEach { m ->
+                    val sel = m == minutes
+                    Text(
+                        m.toString().toPersianDigits(), style = MaterialTheme.typography.labelLarge, color = if (sel) Color.White else c.tx,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (sel) c.ac else c.tint).clickable { minutes = m }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
+        Box(
+            Modifier.fillMaxWidth().height(58.dp).clayAccent(20.dp, 4.dp).clip(RoundedCornerShape(20.dp)).clickable {
+                if (!FocusLock.enable(ctx, minutes, byTimer = false)) {
+                    Toast.makeText(ctx, "اول مجوزهای نگهبان را بده", Toast.LENGTH_LONG).show()
+                    ctx.startActivity(Intent(ctx, GuardActivity::class.java).putExtra("section", "permissions"))
+                } else onStarted()
+            },
+            contentAlignment = Alignment.Center,
+        ) { Text("شروع مطالعه", style = MaterialTheme.typography.titleMedium, color = Color.White) }
         TextButton(onClick = onClose) { Text("بعداً", color = c.sub) }
     }
 }

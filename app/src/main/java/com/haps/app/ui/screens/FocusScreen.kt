@@ -53,6 +53,9 @@ import kotlin.math.roundToInt
 @Composable
 fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone: () -> Unit) {
     val c = Clay.c
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+    val doStop = { com.haps.app.guard.FocusLock.releaseTimerLock(appCtx); onStop() }
+    val doDone = { com.haps.app.guard.FocusLock.releaseTimerLock(appCtx); onDone() }
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -101,8 +104,8 @@ fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone
             style = MaterialTheme.typography.titleMedium, color = onBg.copy(alpha = 0.9f),
         )
         Text(
-            TimerMath.formatClock(remaining), fontSize = 96.sp, fontWeight = FontWeight.Bold, color = onBg,
-            lineHeight = 104.sp, textAlign = TextAlign.Center,
+            TimerMath.formatClock(remaining), fontSize = 84.sp, fontWeight = FontWeight.Bold, color = onBg,
+            lineHeight = 92.sp, textAlign = TextAlign.Center,
         )
         Text("${TimerMath.formatClock(elapsed)} گذشته", style = MaterialTheme.typography.titleSmall, color = onBg.copy(alpha = 0.85f))
 
@@ -120,15 +123,18 @@ fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone
 
         Spacer(Modifier.weight(1f))
 
+        FocusLockCard(s, remaining, nowMs)
+        Spacer(Modifier.height(14.dp))
+
         if (s.activityId != null) {
             Box(
-                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = onDone),
+                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = doDone),
                 contentAlignment = Alignment.Center,
             ) { Text("پایان و علامت «انجام شد»", style = MaterialTheme.typography.titleSmall, color = onBg) }
             Spacer(Modifier.height(10.dp))
         }
         Box(
-            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(onClick = onStop),
+            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(onClick = doStop),
             contentAlignment = Alignment.Center,
         ) { Text("پایان و ثبت", style = MaterialTheme.typography.titleMedium, color = c.ac) }
     }
