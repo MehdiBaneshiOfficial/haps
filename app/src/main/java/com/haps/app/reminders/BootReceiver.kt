@@ -27,6 +27,9 @@ class BootReceiver : BroadcastReceiver() {
         }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             runCatching { TimerController.resume(context) }
+            if (context.getSharedPreferences("guard", Context.MODE_PRIVATE).getBoolean("on", false)) runCatching {
+                context.startForegroundService(Intent(context, com.haps.app.guard.GuardService::class.java))
+            }
         }
     }
 }

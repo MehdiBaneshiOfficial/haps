@@ -18,7 +18,16 @@ class StudyActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (prefs.getLong("studyUntil", 0) > System.currentTimeMillis()) study() else choose()
+        if (prefs.getLong("studyUntil", 0) <= System.currentTimeMillis()) choose()
+    }
+
+    private var shownUntil = 0L
+
+    // صفحه ممکن است از قبل باز باشد و مطالعه‌ی تازه‌ای از بیرون شروع شده باشد
+    override fun onResume() {
+        super.onResume()
+        val until = prefs.getLong("studyUntil", 0)
+        if (until > System.currentTimeMillis() && until != shownUntil) study()
     }
 
     private fun column() = LinearLayout(this).apply {
@@ -42,7 +51,7 @@ class StudyActivity : Activity() {
                 if (!Settings.canDrawOverlays(this)) {
                     Toast.makeText(this, "اول مجوزهای نگهبان رو بده", Toast.LENGTH_LONG).show()
                 } else {
-                    prefs.edit().putLong("studyUntil", System.currentTimeMillis() + m * 60_000L).apply()
+                    Study.start(this, m)
                     startForegroundService(Intent(this, GuardService::class.java))
                     study()
                 }
@@ -52,6 +61,7 @@ class StudyActivity : Activity() {
     }
 
     private fun study() {
+        shownUntil = prefs.getLong("studyUntil", 0)
         val box = column()
         box.addView(TextClock(this).apply {
             format24Hour = "HH:mm"; format12Hour = "HH:mm"
@@ -71,8 +81,7 @@ class StudyActivity : Activity() {
         timer = object : CountDownTimer(prefs.getLong("studyUntil", 0) - System.currentTimeMillis(), 1000) {
             override fun onTick(ms: Long) { left.text = "%d:%02d مونده".format(ms / 60000, ms / 1000 % 60) }
             override fun onFinish() {
-                Routines.complete(this@StudyActivity)
-                prefs.edit().remove("studyUntil").apply()
+                Study.end(this@StudyActivity)
                 celebrate()
             }
         }.start()
@@ -93,7 +102,7 @@ class StudyActivity : Activity() {
     }
 
     private fun end() {
-        prefs.edit().remove("studyUntil").remove("routine").apply()
+        Study.end(this)
         timer?.cancel(); finish()
     }
 

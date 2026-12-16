@@ -24,7 +24,7 @@ object Routines {
     fun due(c: Context): Routine? {
         val now = LocalTime.now().let { it.hour * 60 + it.minute }
         return all(c).firstOrNull {
-            now >= it.start && now < it.start + it.length && prefs(c).getLong("done_${it.name}", 0) != today()
+            Math.floorMod(now - it.start, 1440) < it.length && prefs(c).getLong("done_${it.name}", 0) != today()
         }
     }
 

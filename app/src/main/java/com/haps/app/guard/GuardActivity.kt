@@ -37,10 +37,32 @@ class GuardActivity : Activity() {
         button("۳. روشن کردن نگهبان") {
             if (hasUsage() && Settings.canDrawOverlays(this)) {
                 startForegroundService(Intent(this, GuardService::class.java))
+                getSharedPreferences("guard", MODE_PRIVATE).edit().putBoolean("on", true).apply()
                 toast("نگهبان روشن شد")
             } else toast("اول هر دو مجوز رو بده")
         }
-        button("خاموش کردن") { stopService(Intent(this, GuardService::class.java)) }
+        button("خاموش کردن") {
+            slowConfirm("واقعاً می‌خوای نگهبانت رو خاموش کنی؟") {
+                stopService(Intent(this, GuardService::class.java))
+                getSharedPreferences("guard", MODE_PRIVATE).edit().putBoolean("on", false).apply()
+            }
+        }
+        button("🚫 روشن کردن مسدودکننده‌ی سایت‌ها") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("افزودن سایت ممنوعه") {
+            val input = EditText(this).apply { hint = "example.com" }
+            android.app.AlertDialog.Builder(this).setTitle("آدرس سایت").setView(input)
+                .setPositiveButton("ببند") { _, _ -> SiteBlockService.add(this, input.text.toString()) }.show()
+        }
+        button("پاک کردن فهرست سایت‌های من") {
+            slowConfirm("فهرست شخصی پاک بشه؟ (سایت‌های مستهجن همیشه بسته‌ان)") {
+                getSharedPreferences("guard", MODE_PRIVATE).edit().remove("sites").apply()
+            }
+        }
+        button("🔋 برداشتن محدودیت باتری") { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        box.addView(TextView(this).apply {
+            text = "لایه‌ی محکم‌تر برای همه‌ی مرورگرها: تنظیمات ← Private DNS ←\nfamily.cloudflare-dns.com"
+            setTextIsSelectable(true)
+        })
         button("📚 حالت مطالعه") { startActivity(Intent(this, StudyActivity::class.java)) }
         val status = TextView(this)
         fun refresh() {
@@ -87,6 +109,15 @@ class GuardActivity : Activity() {
             setTextIsSelectable(true)
         })
         setContentView(ScrollView(this).apply { addView(box) })
+    }
+
+    /** تأیید با سی ثانیه مکث، تا تصمیم لحظه‌ای نباشد */
+    private fun slowConfirm(message: String, action: () -> Unit) {
+        val dialog = android.app.AlertDialog.Builder(this).setMessage(message)
+            .setPositiveButton("بله") { _, _ -> action() }.setNegativeButton("نه، بمونه", null).show()
+        val yes = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        yes.isEnabled = false
+        yes.postDelayed({ yes.isEnabled = true }, 30_000)
     }
 
     private fun hasUsage(): Boolean {

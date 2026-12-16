@@ -17,13 +17,18 @@ import android.widget.*
 class GuardService : Service() {
     private val targets = mapOf(
         "org.telegram.messenger" to "تلگرام", "org.telegram.messenger.web" to "تلگرام",
+        "org.thunderdog.challegram" to "تلگرام", "org.telegram.plus" to "تلگرام", "ir.ilmili.telegraph" to "تلگرام",
         "com.instagram.android" to "اینستاگرام", "com.google.android.youtube" to "یوتیوب"
     )
     private val nightExtra = setOf("com.android.chrome", "com.zhiliaoapp.musically", "com.twitter.android", "com.whatsapp")
     private val handler = Handler(Looper.getMainLooper())
     private val wm by lazy { getSystemService(WindowManager::class.java) }
     private var fg: String? = null
+    private var raw: String? = null      // آخرین اپِ گزارش‌شده توسط سیستم
+    private var split: String? = null    // اپ محرک در نیمه‌ی دیگر صفحه
     private var lastQuery = 0L
+    private var lastEvent = 0L
+    private var lastInApp = 0L
     private var app: String? = null      // اپِ جلسه‌ی فعلی
     private var start = 0L
     private var limit = 0L
@@ -50,6 +55,8 @@ class GuardService : Service() {
         startForeground(77, Notification.Builder(this, "guard")
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("هاپس مراقب زمانته").build())
+        // اگر سرویس وسط حالت سیاه‌وسفید بسته شده باشد، رنگ را برمی‌گرداند
+        if (getSharedPreferences("guard", MODE_PRIVATE).getBoolean("gray", false)) { grayOn = true; gray(false) }
         lastQuery = System.currentTimeMillis() - 10_000
         handler.post(tick)
     }
@@ -68,16 +75,30 @@ class GuardService : Service() {
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) fg = e.packageName
+            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.timeStamp > lastEvent) {
+                raw = e.packageName; lastEvent = e.timeStamp
+            }
         }
         lastQuery = now
     }
 
     private fun step() {
-        if (!getSystemService(PowerManager::class.java).isInteractive) fg = null
+        if (!getSystemService(PowerManager::class.java).isInteractive) { raw = null; split = null }
         else readForeground()
+        // وقتی صفحه‌ی خودمان روی اپ‌هاست، پنجره‌ها دیده نمی‌شوند؛ نتیجه‌ی قبلی می‌ماند
+        if (panel == null) {
+            val studying = getSharedPreferences("guard", MODE_PRIVATE).getLong("studyUntil", 0) > System.currentTimeMillis()
+            split = SiteBlockService.instance?.splitApps().orEmpty().firstOrNull {
+                if (studying) it in targets || it in nightExtra else it in targets
+            }
+        }
+        fg = split ?: SiteBlockService.web?.takeIf { raw in SiteBlockService.browsers } ?: raw
+        // تماس هیچ‌وقت نباید زیر صفحه‌ی ما بماند
+        if (fg?.let { "dialer" in it || "incallui" in it || "telecom" in it } == true) {
+            chip?.visibility = View.GONE; closePanel(); return
+        }
         val until = getSharedPreferences("guard", MODE_PRIVATE).getLong("studyUntil", 0)
-        if (until in 1..System.currentTimeMillis()) Routines.complete(this)
+        if (until in 1..System.currentTimeMillis()) Study.end(this)
         if (until > System.currentTimeMillis()) {
             app = null; closeChip(); closePanel(); gray(false)
             val pkg = fg ?: return
@@ -85,15 +106,16 @@ class GuardService : Service() {
             val allowed = pkg == packageName || pkg == dialer || pkg == "android" ||
                 listOf("dialer", "incallui", "telecom", "systemui", "duolingo").any { it in pkg }
             if (!allowed) {
-                fg = null
+                if (split != null) SiteBlockService.instance?.performGlobalAction(
+                    android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+                fg = null; raw = null; split = null
                 startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             return
         }
         val routine = Routines.due(this)
         if (routine == null && panel?.tag == "routine") closePanel()
-        val inCall = fg?.let { "dialer" in it || "incallui" in it || "telecom" in it } == true
-        if (routine != null && fg != null && !inCall) {
+        if (routine != null && fg != null) {
             if (SystemClock.elapsedRealtime() >= snoozeUntil) {
                 if (panel?.tag != "routine") { app = null; closeChip(); gray(false); routinePrompt(routine) }
                 return
@@ -109,17 +131,19 @@ class GuardService : Service() {
         val current = app
         if (current == null) {
             if (name != null && panel == null) gate(fg!!, name)
-            else if (name == null && panel?.tag == "gate") {
+            else if (fg != null && name == null && panel?.tag == "gate") {
                 plan?.let { Brain.learn(this, it.move, true) }; plan = null; closePanel()
             }
             return
         }
         if (fg != current) {
             chip?.visibility = View.GONE
+            if (!getSystemService(PowerManager::class.java).isInteractive) { awayTicks = 0; return }
             if (++awayTicks >= 5 && getSystemService(PowerManager::class.java).isInteractive) finish(current)
             return
         }
         awayTicks = 0
+        lastInApp = SystemClock.elapsedRealtime()
         val left = (limit - (SystemClock.elapsedRealtime() - start)) / 1000
         chip?.visibility = View.VISIBLE
         chip?.text = if (left >= 0) "⏳ %d:%02d  ◐".format(left / 60, left % 60) else "⏰ وقت تمومه  ◐"
@@ -134,15 +158,14 @@ class GuardService : Service() {
             EditText(this).apply { hint = "دقیقاً دنبال چی می‌ری؟"; setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY) } else null
         fun go(min: Int) {
             if (reason != null && reason.text.toString().trim().length < 3) { toast("اول هدفت رو بنویس"); return }
-            app = pkg; start = SystemClock.elapsedRealtime(); limit = min * 60_000L; awayTicks = 0
+            app = pkg; start = SystemClock.elapsedRealtime(); lastInApp = start; limit = min * 60_000L; awayTicks = 0
             closePanel(); showChip()
         }
         val times = if (p.move == Brain.Move.SHORT) listOf(5) else if (p.strict) listOf(5, 10) else listOf(5, 15, 30)
         val goal = Brain.goal(this)
         val focus = if (goal.isEmpty()) emptyList() else listOf("🎯 اول «$goal» (۲۵ دقیقه)" to {
             Brain.learn(this, p.move, true); plan = null; closePanel()
-            getSharedPreferences("guard", MODE_PRIVATE).edit()
-                .putLong("studyUntil", System.currentTimeMillis() + 25 * 60_000L).remove("routine").apply()
+            Study.start(this, 25)
             startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
         val buttons = focus + times.map { m -> "$m دقیقه" to { go(m) } } + ("نمیرم 💪" to {
@@ -161,10 +184,7 @@ class GuardService : Service() {
 
     private fun routinePrompt(r: Routine) {
         fun begin(min: Int, full: Boolean) {
-            val edit = getSharedPreferences("guard", MODE_PRIVATE).edit()
-                .putLong("studyUntil", System.currentTimeMillis() + min * 60_000L)
-            if (full) edit.putString("routine", r.name) else edit.remove("routine")
-            edit.apply(); closePanel()
+            Study.start(this, min, if (full) r.name else null); closePanel()
             startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         val days = Routines.streak(this, r.name)
@@ -183,7 +203,7 @@ class GuardService : Service() {
     }
 
     private fun finish(pkg: String) {
-        val minutes = ((SystemClock.elapsedRealtime() - start) / 60_000).coerceAtLeast(1)
+        val minutes = ((lastInApp - start) / 60_000).coerceAtLeast(1)
         app = null; closeChip(); closePanel(); gray(false)
         val input = EditText(this).apply {
             hint = "چی یاد گرفتی؟ چه سودی داشت؟"
@@ -249,6 +269,7 @@ class GuardService : Service() {
         Settings.Secure.putInt(contentResolver, "accessibility_display_daltonizer", if (on) 0 else -1)
         Settings.Secure.putInt(contentResolver, "accessibility_display_daltonizer_enabled", if (on) 1 else 0)
         grayOn = on
+        getSharedPreferences("guard", MODE_PRIVATE).edit().putBoolean("gray", on).apply()
     }
 
     private fun toggleGray() {
@@ -256,7 +277,7 @@ class GuardService : Service() {
     }
 
     private fun home() {
-        fg = null
+        fg = null; raw = null; split = null
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
