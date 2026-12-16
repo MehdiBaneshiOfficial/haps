@@ -4,6 +4,14 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Release signing: keystore.properties (never committed) or environment variables (CI).
+val keystoreProps = java.util.Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun secret(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)?.ifBlank { null }
+val releaseStore = secret("storeFile", "KEYSTORE_FILE")
+
 android {
     namespace = "com.haps.app"
     compileSdk = 34
@@ -16,9 +24,19 @@ android {
         versionName = "0.4.2"
     }
 
+    signingConfigs {
+        if (releaseStore != null) create("release") {
+            storeFile = rootProject.file(releaseStore)
+            storePassword = secret("storePassword", "KEYSTORE_PASSWORD")
+            keyAlias = secret("keyAlias", "KEY_ALIAS")
+            keyPassword = secret("keyPassword", "KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

@@ -54,7 +54,7 @@ import com.haps.app.ui.theme.HapsPalette
 internal fun ThemePickPage(vm: MainViewModel, reveal: Float, fade: Modifier) {
     val c = Clay.c
     val current by vm.palette.collectAsStateWithLifecycle()
-    val themes = remember { HapsPalette.entries.sortedBy { it != HapsPalette.ROYAL } }
+    val themes = remember { HapsPalette.entries }
 
     Column(Modifier.fillMaxSize().then(fade), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp), contentAlignment = Alignment.Center) {

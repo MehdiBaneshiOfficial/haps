@@ -11,6 +11,7 @@
 *.aab
 *.keystore
 *.jks
+keystore.properties
 app/build/
 app/release/
 

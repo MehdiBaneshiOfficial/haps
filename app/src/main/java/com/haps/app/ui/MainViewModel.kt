@@ -229,8 +229,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setTheme(mode: ThemeMode) = launch { repo.setPreference(PREF_THEME, mode.name) }
 
     val palette: StateFlow<com.haps.app.ui.theme.HapsPalette> = repo.observePreference(PREF_PALETTE)
-        .map { v -> com.haps.app.ui.theme.HapsPalette.entries.firstOrNull { it.name == v } ?: com.haps.app.ui.theme.HapsPalette.ROYAL }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, com.haps.app.ui.theme.HapsPalette.ROYAL)
+        .map { v -> com.haps.app.ui.theme.HapsPalette.entries.firstOrNull { it.name == v } ?: com.haps.app.ui.theme.HapsPalette.PHOENIX }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.haps.app.ui.theme.HapsPalette.PHOENIX)
 
     fun setPalette(p: com.haps.app.ui.theme.HapsPalette) = launch { repo.setPreference(PREF_PALETTE, p.name) }
 
