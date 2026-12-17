@@ -3,7 +3,7 @@ import { confirmRegistration } from "./register.js";
 // Secrets: BOT_TOKEN, WEBHOOK_SECRET, BOT_KEY (same as config.php 'bot_key'). Vars: ADMIN_IDS, HOST_URL.
 import { json } from './tg.js';
 import { LIMITS } from './config.js';
-import { getSettings } from './settings.js';
+import { getSettings, labelsOf } from './settings.js';
 import { onPanelCallback } from './panel.js';
 import { getUser, putUser, listUsers, getGroups, epochDay } from './store.js';
 import { handlePrivate } from './private.js';
@@ -39,6 +39,19 @@ async function hostApi(req, env, path) {
       }
     }
     return json({ ok: true });
+  }
+  if (path === '/club-status' && req.method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    if (!Number.isSafeInteger(body.telegram_id) || body.telegram_id <= 0) return json({error: 'invalid_user'}, 422);
+    const rec = await getUser(env, body.telegram_id);
+    if (!rec) return json({ state: 'unlinked' });
+    const key = rec.st === 'assigned' && rec.tier ? rec.tier : 'default';
+    const group = (await getGroups(env))[key];
+    return json({
+      state: rec.st === 'assigned' ? 'assigned' : 'trial',
+      name: labelsOf(await getSettings(env))[key] || (key === 'default' ? 'کلاب آغاز' : ''),
+      available: Boolean(group),
+    });
   }
   // Users whose trial week is over and who have no tier yet, with the epoch-day range to measure.
   if (path === '/trial-due' && req.method === 'GET') {
@@ -87,7 +100,7 @@ async function sweep(env) {
 export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
-    if (['/pending', '/ack', '/trial-due', '/stats'].includes(path)) {
+    if (['/pending', '/ack', '/trial-due', '/stats', '/club-status'].includes(path)) {
       if (req.headers.get('x-bot-key') !== env.BOT_KEY) return json({ error: 'forbidden' }, 403);
       return hostApi(req, env, path);
     }

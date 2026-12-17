@@ -127,7 +127,7 @@ fun HapsRoot(vm: MainViewModel) {
                         tab = 0
                     })
                 } else if (tab == 3) {
-                    com.haps.app.ui.screens.LeaguesScreen(onOpenSignIn = { introPage = 99 })
+                    com.haps.app.ui.screens.LeaguesScreen(onOpenSignIn = { introPage = 99 }, onOpenStudy = { tab = 0 })
                 } else if (tab == 4) {
                     LeaderboardScreen(onOpenSignIn = { introPage = 99 })
                 } else {

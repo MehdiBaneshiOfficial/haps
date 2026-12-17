@@ -37,6 +37,7 @@ export async function handlePrivate(env, msg) {
     const rec = await getUser(env, from);
     if (!rec) return startRegistration(env, chat, from);
     await clearState(env, from);
+    if (text.split(/\s+/)[1] === 'club') return sendLink(env, chat, rec);
     return say(env, chat, `سلام ${rec.name}! 👋\nاز منوی پایین استفاده کن. (برای تعیین رمز جدید: /register)`, mainMenu());
   }
 

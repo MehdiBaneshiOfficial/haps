@@ -241,6 +241,11 @@ object OnlineManager {
         }
     }
 
+    suspend fun leagueClub(): Res<LeagueClub> = authed("GET", "/club/status") { raw ->
+        val data = JSONObject(raw)
+        LeagueClub(data.getString("state"), data.optString("name"), data.optBoolean("available"))
+    }
+
     private fun range(from: Long, to: Long, metric: String) = "from=$from&to=$to&metric=$metric"
 
     /** Top public groups (average per member) and the user's own groups for the epoch days [from]..[to]. */

@@ -42,9 +42,10 @@ export async function patchSettings(env, fn) {
   return cache.v;
 }
 
+const leagueNames = { t0: 'سهراب', t4: 'لیگ سرخ', t6: 'شاهین', t8: 'مهر', t10: 'سیمرغ' };
 export const tiersOf = (S) => [
-  ...TIER_KEYS.map(k => ({ key: k, min: S.tiers[k], label: `تیم +${fa(S.tiers[k])} ساعت` })),
-  { key: 't0', min: 0, label: `تیم زیر ${fa(S.tiers.t4)} ساعت` },
+  ...TIER_KEYS.map(k => ({ key: k, min: S.tiers[k], label: `تیم +${fa(S.tiers[k])} ساعت · ${leagueNames[k]}` })),
+  { key: 't0', min: 0, label: `تیم زیر ${fa(S.tiers.t4)} ساعت · ${leagueNames.t0}` },
 ];
 export const labelsOf = (S) => ({ default: 'گروه اصلی (هفته‌ی آزمایشی)', ...Object.fromEntries(tiersOf(S).map(t => [t.key, t.label])) });
 

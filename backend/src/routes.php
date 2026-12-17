@@ -9,6 +9,15 @@ function route($m, $p) {
     if (strpos($p, '/admin/') === 0) { require_admin(); return admin_route($m, $p); }
     // ---- user
     $u = auth_user();
+    if ($m === 'GET' && $p === '/club/status') {
+        header('Cache-Control: private, no-store');
+        if (!cfg('worker_url')) fail(503, 'club_unavailable');
+        [$body, $status] = worker_call('POST', '/club-status', ['telegram_id' => (int)$u['telegram_id']], true);
+        $club = $body ? json_decode($body, true) : null;
+        if ($status !== 200 || !is_array($club)) fail(503, 'club_unavailable');
+        out(['state' => $club['state'] ?? 'unlinked', 'name' => $club['name'] ?? '',
+            'available' => !empty($club['available'])]);
+    }
     if ($m === 'GET' && $p === '/me') out(public_user($u));
     if ($m === 'PUT' && $p === '/me') {
         $n = trim((string)(body()['display_name'] ?? ''));

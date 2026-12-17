@@ -25,3 +25,5 @@ sealed interface LeaderResult {
     data class Ok(val data: Leaderboard) : LeaderResult
     data class Err(val message: String) : LeaderResult
 }
+
+data class LeagueClub(val state: String, val name: String, val available: Boolean)

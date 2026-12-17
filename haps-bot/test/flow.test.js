@@ -155,3 +155,15 @@ test('a rejected queued registration never grants an invite or creates a bot use
   assert.equal(sent('createChatInviteLink').length, 0);
   assert.match(lastText(), /تأیید نشد/);
 });
+
+test('club status exposes team metadata without invite URLs', async () => {
+  const env = mkEnv();
+  assert.deepEqual(await host(env, '/club-status', { telegram_id: U }), { state: 'unlinked' });
+  await post(env, grpMsg(DEF, ADMIN, { text: '/bind default' }));
+  await env.STATE.put('p:' + U, JSON.stringify({ telegram_id: U, password_hash: 'pending', name: 'Ali' }));
+  await host(env, '/ack', { items: [{ telegram_id: U, password_hash: 'pending', accepted: true }] });
+  const result = await host(env, '/club-status', { telegram_id: U });
+  assert.equal(result.state, 'trial');
+  assert.equal(result.available, true);
+  assert.deepEqual(Object.keys(result).sort(), ['available', 'name', 'state']);
+});
