@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haps.app.domain.CoachFeedback
+import com.haps.app.domain.CoachTone
 import com.haps.app.domain.CoachMessage
 import com.haps.app.domain.CoachMood
 import com.haps.app.ui.MainViewModel
@@ -62,16 +64,26 @@ fun CoachCard(vm: MainViewModel, onOpenTimer: () -> Unit, onOpenStats: () -> Uni
     if (all.isEmpty()) return
     var index by remember { mutableIntStateOf(0) }
     val msg: CoachMessage = all[index.coerceIn(0, all.lastIndex)]
+    val memory by vm.coachMemory.state.collectAsStateWithLifecycle()
+    val messageText = if (msg.priority >= 70 || msg.actions.isEmpty()) msg.text else when (memory.tone) {
+        CoachTone.DEFAULT -> msg.text
+        CoachTone.SUPPORTIVE -> "اگه برات شدنیه، این پیشنهاد رو در نظر بگیر. " + msg.text
+        CoachTone.DIRECT -> "پیشنهاد من برای الان. " + msg.text
+    }
     var why by remember(msg.key) { mutableStateOf(false) }
 
     // "thinking…" then typing, only when the message itself changes (not every minute).
     var thinking by remember { mutableStateOf(true) }
     var shown by remember { mutableIntStateOf(0) }
-    LaunchedEffect(msg.key, msg.text) {
+    LaunchedEffect(msg.key, messageText) {
         thinking = true; shown = 0
         delay(700)
         thinking = false
-        while (shown < msg.text.length) { shown = (shown + 2).coerceAtMost(msg.text.length); delay(16) }
+        while (shown < messageText.length) { shown = (shown + 2).coerceAtMost(messageText.length); delay(16) }
+    }
+
+    LaunchedEffect(msg.key, thinking) {
+        if (!thinking) vm.recordCoach(msg.key)
     }
 
     Column(
@@ -90,7 +102,7 @@ fun CoachCard(vm: MainViewModel, onOpenTimer: () -> Unit, onOpenStats: () -> Uni
                     )
                 }
                 if (thinking) Text("در حال تحلیل برنامه و سابقه‌ت…", style = MaterialTheme.typography.bodyMedium, color = c.sub)
-                else Text(msg.text.take(shown), style = MaterialTheme.typography.bodyLarge, color = c.tx)
+                else Text(messageText.take(shown), style = MaterialTheme.typography.bodyLarge, color = c.tx)
             }
         }
 
@@ -101,20 +113,37 @@ fun CoachCard(vm: MainViewModel, onOpenTimer: () -> Unit, onOpenStats: () -> Uni
             )
         }
 
-        if (!thinking && shown >= msg.text.length) {
+        if (!thinking && shown >= messageText.length) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 msg.actions.forEachIndexed { i, a ->
                     Text(
                         a.label, style = MaterialTheme.typography.labelLarge, color = if (i == 0) Color.White else c.tx, maxLines = 1,
                         modifier = Modifier.then(if (i == 0) Modifier.clayAccent(12.dp, 3.dp) else Modifier.clay(12.dp, 3.dp))
                             .clip(RoundedCornerShape(12.dp)).clickable {
-                                if (a is com.haps.app.domain.CoachAction.OpenStats) onOpenStats() else vm.runCoach(a, onOpenTimer)
+                                if (a is com.haps.app.domain.CoachAction.OpenStats) {
+                                    onOpenStats()
+                                    vm.recordCoach(msg.key, CoachFeedback.APPLIED)
+                                } else vm.runCoach(msg.key, a, onOpenTimer)
                                 vm.dismissCoach(msg.key); index = 0
                             }.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
                 Chip2(if (why) "بستن" else "چرا؟") { why = !why }
-                if (msg.priority > 1) Chip2("الان نه") { vm.dismissCoach(msg.key); index = 0 }
+                Chip2("مفید بود") {
+                    vm.recordCoach(msg.key, CoachFeedback.HELPFUL)
+                    vm.dismissCoach(msg.key)
+                    index = 0
+                }
+                Chip2("مفید نبود") {
+                    vm.recordCoach(msg.key, CoachFeedback.UNHELPFUL)
+                    vm.dismissCoach(msg.key)
+                    index = 0
+                }
+                if (msg.priority > 1) Chip2("الان نه") {
+                    vm.recordCoach(msg.key, CoachFeedback.LATER)
+                    vm.dismissCoach(msg.key)
+                    index = 0
+                }
             }
         }
     }

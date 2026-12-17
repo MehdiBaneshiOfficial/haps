@@ -4,6 +4,15 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.haps.app.HapsApp
+import com.haps.app.data.CoachMemory
+import com.haps.app.domain.AdaptiveCoach
+import com.haps.app.domain.BlockCompletionModel
+import com.haps.app.domain.StudyBlockFeatures
+import com.haps.app.domain.StudyOutcome
+import com.haps.app.domain.StudyBlockPreference
+import com.haps.app.domain.StudyRoutineFilter
+import com.haps.app.domain.CoachFeedback
+import com.haps.app.domain.StatsEngine
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.DailyGoalEntity
@@ -50,6 +59,16 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
+data class CoachWeekly(
+    val recent: Int,
+    val older: Int,
+    val slowing: Boolean,
+    val completion: Double?,
+    val tomorrow: Pair<String, Double>?,
+    val preferredRescueMinutes: Int,
+)
+data class RescueSuggestion(val id: Long, val title: String, val minutes: Int)
+
 enum class ThemeMode { LIGHT, DARK, SYSTEM }
 
 enum class StatsPeriod { DAY, WEEK, MONTH, YEAR }
@@ -79,6 +98,7 @@ data class StatsWindow(val period: StatsPeriod, val from: LocalDate, val to: Loc
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as HapsApp).repository
+    val coachMemory = CoachMemory(app)
 
     private val share = SharingStarted.WhileSubscribed(5_000)
 
@@ -342,15 +362,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ── Coach: re-analyses everything every minute ──
     private val dismissedCoach = MutableStateFlow(LocalSettings.coachDismissed())
 
-    private val coachData: Flow<RangeData> = today.flatMapLatest { t -> repo.observeRange(t.minusDays(13), t.plusDays(1)) }
+    private val coachData: Flow<RangeData> = today.flatMapLatest { t -> repo.observeRange(t.minusDays(14), t.plusDays(1)) }
+
+    private data class CoachSnapshot(
+        val now: LocalDateTime,
+        val range: RangeData,
+        val subjects: List<SubjectEntity>,
+        val exams: List<com.haps.app.domain.ExamRecord>,
+        val timer: TimerSession?,
+    )
 
     val coach: StateFlow<List<com.haps.app.domain.CoachMessage>> =
-        combine(now, coachData, subjects, exams, timer) { n, d, subs, ex, tm -> arrayOf<Any?>(n, d, subs, ex, tm) }
-            .combine(dismissedCoach) { arr, dismissed ->
-                @Suppress("UNCHECKED_CAST")
-                val n = arr[0] as LocalDateTime; val d = arr[1] as RangeData
-                val subs = arr[2] as List<SubjectEntity>; val ex = arr[3] as List<com.haps.app.domain.ExamRecord>
-                val tm = arr[4] as TimerSession?
+        combine(now, coachData, subjects, exams, timer, ::CoachSnapshot)
+            .combine(combine(dismissedCoach, coachMemory.state, ::Pair)) { (n, d, subs, ex, tm), (dismissed, memory) ->
                 val t = n.toLocalDate().toEpochDay()
                 val sleep = d.activities.filter {
                     it.category == ActivityCategory.SLEEP && it.status == ActivityStatus.COMPLETED &&
@@ -365,8 +389,95 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             lastSleepMinutes = sleep,
                         ),
                     )
-                }.getOrDefault(emptyList()).filter { "${it.key}@$t" !in dismissed }
+                }.getOrDefault(emptyList()).filter { "${it.key}@$t" !in dismissed }.let {
+                    AdaptiveCoach.order(it, memory.experiences, t, n.hour / 6)
+                }
             }.stateIn(viewModelScope, share, emptyList())
+
+    val coachWeekly = combine(today, coachData) { date, data ->
+        val end = date.toEpochDay()
+        val daily = StatsEngine.spans(data.activities, data.entries)
+            .filter { it.cat == ActivityCategory.STUDY }
+            .groupBy { it.day }
+            .mapValues { (_, spans) -> spans.sumOf { it.minutes } }
+        fun past(start: Long) = (start until start + 7).map { daily[it] ?: 0 }
+        val recent = past(end - 7)
+        val older = past(end - 14)
+        val finished = data.activities.filter {
+            it.category == ActivityCategory.STUDY && it.dateEpochDay in (end - 7) until end &&
+                it.status in listOf(ActivityStatus.COMPLETED, ActivityStatus.SKIPPED)
+        }
+        fun block(a: ActivityEntity) = StudyBlockFeatures(a.startMinute, a.endMinute - a.startMinute, a.subject)
+        val example = data.activities.filter { it.dateEpochDay == end + 1 &&
+            it.category == ActivityCategory.STUDY && it.status == ActivityStatus.PENDING }.minByOrNull { it.startMinute }
+        val outcomes = finished.map { StudyOutcome(block(it), it.status == ActivityStatus.COMPLETED) }
+        val prediction = example?.let { a ->
+            BlockCompletionModel.estimate(outcomes, block(a))?.let { a.title to it }
+        }
+        val belowRoutine = StudyRoutineFilter.belowRoutine(older, recent) ?: 0.0
+        CoachWeekly(recent.sum(), older.sum(), belowRoutine >= 0.65 && AdaptiveCoach.slowing(older, recent),
+            AdaptiveCoach.completion(finished.count { it.status == ActivityStatus.COMPLETED }, finished.size),
+            prediction, StudyBlockPreference.rescueMinutes(outcomes))
+    }.stateIn(viewModelScope, share, null)
+
+    suspend fun scheduleCoachReview(topic: com.haps.app.data.CoachTopic): LocalDate? {
+        val recall = topic.recall ?: return null
+        val from = LocalDate.now()
+        val due = maxOf(from.toEpochDay(), recall.due)
+        val last = LocalDate.ofEpochDay(due + 6)
+        val dueDate = LocalDate.ofEpochDay(due)
+        repo.materialize(dueDate, last)
+        val pending = repo.observeRange(from, last).first().activities.firstOrNull {
+            it.taskType == "review" && it.title == com.haps.app.domain.ReviewPlanner.TITLE_PREFIX + topic.name &&
+                it.status == ActivityStatus.PENDING
+        }
+        if (pending != null) return pending.date
+        val acts = repo.observeRange(dueDate, last).first().activities
+            .filter { it.status != ActivityStatus.SKIPPED }
+        val planner = com.haps.app.domain.ReviewPlanner
+        val title = planner.TITLE_PREFIX + topic.name
+        val byDay = acts.groupBy { it.dateEpochDay }
+        val clock = LocalDateTime.now()
+        val earliest = if (dueDate == clock.toLocalDate()) clock.hour * 60 + clock.minute + 1 else 0
+        val slot = planner.next(due, earliest) {
+            val blocks = byDay[it].orEmpty()
+            com.haps.app.domain.ReviewPlanner.Day(blocks.map { a -> a.startMinute to a.endMinute },
+                blocks.count { a -> a.taskType == "review" })
+        } ?: return null
+        repo.addActivity(ActivityEntity(title = title, dateEpochDay = slot.day, startMinute = slot.start,
+            endMinute = slot.end, category = ActivityCategory.STUDY, taskType = "review"))
+        return LocalDate.ofEpochDay(slot.day)
+    }
+
+    fun recordCoach(key: String, feedback: CoachFeedback? = null, activityId: Long? = null) {
+        val n = LocalDateTime.now()
+        coachMemory.record(key, n.toLocalDate().toEpochDay(), n.hour / 6, feedback, activityId)
+    }
+
+    suspend fun rescueSuggestion(): RescueSuggestion? {
+        if (TimerController.session.value != null) return null
+        val n = LocalDateTime.now()
+        val acts = repo.observeRange(n.toLocalDate(), n.toLocalDate()).first().activities
+        val minute = n.hour * 60 + n.minute
+        val busy = acts.filter { it.status != ActivityStatus.SKIPPED && it.endMinute > minute }
+        val end = minOf(22 * 60, busy.minOfOrNull { it.startMinute } ?: 22 * 60)
+        val free = (end - minute).coerceAtMost(coachWeekly.value?.preferredRescueMinutes ?: 20)
+        if (free < 10) return null
+        val task = acts.filter {
+            it.category == ActivityCategory.STUDY && it.status == ActivityStatus.PENDING && it.endMinute <= minute
+        }.minByOrNull { it.startMinute } ?: return null
+        return RescueSuggestion(task.id, task.title, minOf(free, (task.endMinute - task.startMinute).coerceAtLeast(10)))
+    }
+
+    fun startRescue(expected: RescueSuggestion, onTimer: () -> Unit, onUnavailable: () -> Unit) = launch {
+        val current = rescueSuggestion()
+        if (current == null || current.id != expected.id || current.minutes < expected.minutes) {
+            onUnavailable()
+            return@launch
+        }
+        startTimer(null, current.title, ActivityCategory.STUDY, expected.minutes)
+        onTimer()
+    }
 
     /** "Not now": hides this observation for the rest of the day. */
     fun dismissCoach(key: String) {
@@ -376,12 +487,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Runs a coach suggestion. [onTimer] opens the big timer when one was started. */
-    fun runCoach(a: com.haps.app.domain.CoachAction, onTimer: () -> Unit) = launch {
+    fun runCoach(key: String, a: com.haps.app.domain.CoachAction, onTimer: () -> Unit) = launch {
         when (a) {
-            is com.haps.app.domain.CoachAction.StartBlock -> { startTimer(a.activityId, a.title, ActivityCategory.STUDY, a.minutes.coerceAtLeast(5)); onTimer() }
-            is com.haps.app.domain.CoachAction.StopTimer -> stopTimer(false)
+            is com.haps.app.domain.CoachAction.StartBlock -> {
+                if (timer.value != null || repo.getActivity(a.activityId)?.status != ActivityStatus.PENDING) return@launch
+                startTimer(a.activityId, a.title, ActivityCategory.STUDY, a.minutes.coerceAtLeast(5))
+                recordCoach(key, CoachFeedback.APPLIED, a.activityId)
+                onTimer()
+            }
+            is com.haps.app.domain.CoachAction.StopTimer -> {
+                stopTimer(false)
+                recordCoach(key, CoachFeedback.APPLIED)
+            }
             is com.haps.app.domain.CoachAction.OpenStats -> {}
             is com.haps.app.domain.CoachAction.Plan -> {
+                if (a.startNow && timer.value != null) return@launch
                 val start = a.start.coerceIn(0, 1439)
                 val end = (start + a.minutes).coerceAtMost(1440)
                 if (end - start < 15) return@launch
@@ -393,6 +513,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ActivityEntity(title = title, dateEpochDay = day.toEpochDay(), startMinute = start, endMinute = end,
                         category = ActivityCategory.STUDY, subject = a.subjectId, taskType = a.taskType),
                 )
+                recordCoach(key, CoachFeedback.APPLIED, id)
                 if (a.startNow) { startTimer(id, title, ActivityCategory.STUDY, end - start); onTimer() }
             }
         }
@@ -448,7 +569,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ended = TimerController.stop(getApplication<Application>())
         val id = ended?.activityId
         if (id != null) launch {
-            if (markDone) repo.setActivityStatus(id, ActivityStatus.COMPLETED)
+            if (markDone) {
+                repo.setActivityStatus(id, ActivityStatus.COMPLETED)
+                coachMemory.resolve(id, completed = true)
+            }
             offerReview(id)
         }
     }
@@ -491,6 +615,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteEntry(id: Long) = launch { repo.deleteEntry(id) }
     fun setStatus(id: Long, status: ActivityStatus) = launch {
         repo.setActivityStatus(id, status)
+        coachMemory.resolve(id, when (status) {
+            ActivityStatus.COMPLETED -> true
+            ActivityStatus.SKIPPED -> false
+            ActivityStatus.PENDING -> null
+        })
         if (status == ActivityStatus.COMPLETED) offerReview(id)
         else if (_reviewOffer.value?.id == id) dismissReview()
     }

@@ -4,4 +4,5 @@
     <exclude domain="sharedpref" path="haps_online.xml" />
     <exclude domain="sharedpref" path="haps_cloud.xml" />
     <exclude domain="sharedpref" path="haps_timer.xml" />
+    <exclude domain="sharedpref" path="coach_memory_v1.xml" />
 </full-backup-content>

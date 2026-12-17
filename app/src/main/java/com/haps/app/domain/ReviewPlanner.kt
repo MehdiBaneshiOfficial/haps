@@ -17,16 +17,25 @@ object ReviewPlanner {
 
     /** اگر روزی پر باشد، مرور به روز بعد می‌رود. */
     fun plan(today: Long, originalStart: Int, originalLength: Int, day: (Long) -> Day): List<Slot> {
-        val len = length(originalLength)
+        return place(today, originalStart, length(originalLength), OFFSETS, day)
+    }
+
+    /** Find a slot for a single adaptive review, starting on its due date. */
+    fun next(due: Long, earliestMinute: Int = DAY_START, day: (Long) -> Day): Slot? =
+        place(due, 16 * 60, 15, listOf(0), day, earliestMinute).firstOrNull()
+
+    private fun place(
+        today: Long, originalStart: Int, len: Int, offsets: List<Int>, day: (Long) -> Day, firstDayStart: Int = DAY_START,
+    ): List<Slot> {
         val preferred = originalStart.coerceIn(DAY_START, DAY_END - len)
         val out = mutableListOf<Slot>()
-        for (offset in OFFSETS) {
-            var d = maxOf(today + offset, (out.lastOrNull()?.day ?: today) + 1)
+        for (offset in offsets) {
+            var d = maxOf(today + offset, out.lastOrNull()?.day?.plus(1) ?: today)
             for (attempt in 0 until 7) {
                 val info = day(d)
                 val start = if (info.reviews >= MAX_PER_DAY) null else
                     ((preferred..DAY_END - len step 15) + (DAY_START until preferred step 15))
-                        .firstOrNull { s -> info.busy.none { (a, b) -> s < b && s + len > a } }
+                        .firstOrNull { s -> (d != today || s >= firstDayStart) && info.busy.none { (a, b) -> s < b && s + len > a } }
                 if (start != null) { out += Slot(d, start, start + len); break }
                 d++
             }
