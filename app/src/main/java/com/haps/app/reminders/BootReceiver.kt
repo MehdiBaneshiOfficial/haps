@@ -16,6 +16,7 @@ class BootReceiver : BroadcastReceiver() {
         val app = context.applicationContext as HapsApp
         // goAsync keeps the process alive until the database read and the alarm are done.
         val pending = goAsync()
+        CoachNotices.arm(context)
         app.appScope.launch {
             try {
                 Reminders.scheduleNext(app)

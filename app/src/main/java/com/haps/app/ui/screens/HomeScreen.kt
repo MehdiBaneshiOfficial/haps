@@ -99,7 +99,12 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     val liveMin = if (running != null && running.category == ActivityCategory.STUDY)
         ((tickMs - maxOf(running.startMillis, dayStartMs)) / 60_000L).toInt().coerceAtLeast(0) else 0
     val studyMin = savedMin + liveMin
-    val goal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
+    val baseGoal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
+    val goalVersion by com.haps.app.guard.DailyGoal.changed.collectAsStateWithLifecycle()
+    val goalContext = androidx.compose.ui.platform.LocalContext.current
+    val goal = remember(baseGoal, goalVersion) { com.haps.app.guard.DailyGoal.current(goalContext) }
+    var editGoal by remember { mutableStateOf(false) }
+    if (editGoal) com.haps.app.guard.GoalEditorDialog { editGoal = false }
     val examDay by LocalSettings.examDay.collectAsStateWithLifecycle()
     val subjects by vm.subjects.collectAsStateWithLifecycle()
     var examDialog by remember { mutableStateOf(false) }
@@ -124,7 +129,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                 }
             },
             onStop = { vm.stopTimer(false) },
-            onCycleGoal = { LocalSettings.setStudyGoal(if (goal >= 360) 120 else goal + 60) },
+            onCycleGoal = { editGoal = true },
             onOpenLeagues = onOpenLeagues,
         )
     Column(
@@ -282,7 +287,7 @@ private fun StudyHero(
         Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
         Spacer(Modifier.height(6.dp))
 
-        // Daily goal bar — tap to change the goal (2 → 3 → 4 → 5 → 6 hours).
+        // Daily goal bar — tap to open the goal editor.
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("هدف امروز: ${(goalMin / 60).fa()} ساعت", style = MaterialTheme.typography.labelMedium, color = Color.White)

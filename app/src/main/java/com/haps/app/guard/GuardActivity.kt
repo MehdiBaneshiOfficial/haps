@@ -239,6 +239,11 @@ private fun GuardScreen(ctx: Context, section: String?) {
 
             Card("sleep", "🌙", "خواب", if (sleepText.startsWith("خاموشی")) "فعال" else "خاموش", sleepText.startsWith("خاموشی")) {
                 Text(sleepText.toPersianDigits(), style = MaterialTheme.typography.bodyLarge, color = c.tx)
+                Text(
+                    if (Sleep.tonight(ctx) != null) "هدف: ${Sleep.text(Sleep.goal(ctx))}. ${Sleep.why(ctx)}".toPersianDigits()
+                    else "بعد از ۴ شب خوابِ ثبت‌شده، خودم تنظیمش می‌کنم (مگر اینکه خاموشش کرده باشی).",
+                    style = MaterialTheme.typography.labelMedium, color = c.sub,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) {
                         PrimaryButton("تنظیم خواب") {

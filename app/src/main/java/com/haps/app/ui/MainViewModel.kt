@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.map
@@ -273,6 +274,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Called when Home is shown. Guesses last night once per day and saves it as done sleep blocks, then asks. */
     fun checkSleep() = launch {
         val app = getApplication<Application>()
+        // تا وقتی خوابِ دیشب تأیید نشده، برنامه را بر اساسش عوض نکن
+        if (_sleepProposal.value == null) com.haps.app.guard.Sleep.refresh(app)
         sleepAccess.value = com.haps.app.util.SleepDetector.hasAccess(app)
         if (!sleepAccess.value) return@launch
         val zone = java.time.ZoneId.systemDefault()
@@ -304,7 +307,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** "درسته": keep the blocks, hide the card. */
-    fun confirmSleep() = storeProposal(null)
+    fun confirmSleep() = launch {
+        storeProposal(null)
+        com.haps.app.guard.Sleep.refresh(getApplication())
+    }
 
     /** New times chosen by the user: the blocks are replaced. */
     fun editSleep(sleepMs: Long, wakeMs: Long) = launch {
@@ -314,6 +320,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             com.haps.app.domain.SleepWindow(sleepMs, wakeMs), java.time.ZoneId.systemDefault(),
         ))
         storeProposal(null)
+        com.haps.app.guard.Sleep.refresh(getApplication())
     }
 
     /** "اشتباهه، نخوابیده بودم": remove the blocks. */
@@ -353,7 +360,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     com.haps.app.domain.Coach.analyze(
                         com.haps.app.domain.CoachInput(
                             now = n, acts = d.activities, entries = d.entries, subjects = subs.map { it.id to it.name }, exams = ex,
-                            goalMinutes = LocalSettings.studyGoal.value, examDay = LocalSettings.examDay.value,
+                            goalMinutes = com.haps.app.guard.DailyGoal.current(getApplication()), examDay = LocalSettings.examDay.value,
                             timer = tm?.let { com.haps.app.domain.RunningTimer(it.activityId, it.title, it.category, it.startMillis, it.plannedMinutes, System.currentTimeMillis()) },
                             lastSleepMinutes = sleep,
                         ),
@@ -440,11 +447,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun stopTimer(markDone: Boolean = false) {
         val ended = TimerController.stop(getApplication<Application>())
         val id = ended?.activityId
-        if (markDone && id != null) launch { repo.setActivityStatus(id, ActivityStatus.COMPLETED) }
+        if (id != null) launch {
+            if (markDone) repo.setActivityStatus(id, ActivityStatus.COMPLETED)
+            offerReview(id)
+        }
+    }
+
+    // Spaced review: only offered, never added without a tap
+    private val _reviewOffer = MutableStateFlow<ActivityEntity?>(null)
+    val reviewOffer: StateFlow<ActivityEntity?> = _reviewOffer
+
+    private suspend fun offerReview(id: Long) {
+        val a = repo.getActivity(id) ?: return
+        if (a.category == ActivityCategory.STUDY && a.taskType != "review" && a.taskType != "routine") _reviewOffer.value = a
+    }
+
+    fun dismissReview() { _reviewOffer.value = null }
+
+    fun acceptReview() = launch {
+        val a = _reviewOffer.value ?: return@launch
+        _reviewOffer.value = null
+        val today = LocalDate.now()
+        val last = today.plusDays(40)
+        repo.materialize(today, last)
+        val acts = repo.observeRange(today, last).first().activities
+        val title = com.haps.app.domain.ReviewPlanner.TITLE_PREFIX + a.title
+        // همین درس از قبل در صف مرور است
+        if (acts.any { it.title == title && it.dateEpochDay > today.toEpochDay() && it.status == ActivityStatus.PENDING }) return@launch
+        val byDay = acts.groupBy { it.dateEpochDay }
+        com.haps.app.domain.ReviewPlanner.plan(today.toEpochDay(), a.startMinute, a.endMinute - a.startMinute) { d ->
+            val list = byDay[d].orEmpty()
+            com.haps.app.domain.ReviewPlanner.Day(list.map { it.startMinute to it.endMinute }, list.count { it.taskType == "review" })
+        }.forEach {
+            repo.addActivity(
+                ActivityEntity(
+                    title = title, dateEpochDay = it.day, startMinute = it.start, endMinute = it.end,
+                    category = ActivityCategory.STUDY, subject = a.subject, taskType = "review",
+                ),
+            )
+        }
     }
 
     fun deleteEntry(id: Long) = launch { repo.deleteEntry(id) }
-    fun setStatus(id: Long, status: ActivityStatus) = launch { repo.setActivityStatus(id, status) }
+    fun setStatus(id: Long, status: ActivityStatus) = launch {
+        repo.setActivityStatus(id, status)
+        if (status == ActivityStatus.COMPLETED) offerReview(id)
+        else if (_reviewOffer.value?.id == id) dismissReview()
+    }
 
     // Goals
     fun saveGoal(goal: DailyGoalEntity) = launch { repo.saveGoal(goal) }

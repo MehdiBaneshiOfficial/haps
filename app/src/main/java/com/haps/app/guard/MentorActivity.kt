@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haps.app.HapsApp
+import com.haps.app.domain.UserProfile
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.components.Phoenix
 import com.haps.app.ui.components.PhoenixMood
@@ -147,6 +152,26 @@ private fun MentorScreen(onBack: () -> Unit) {
                     )
                 }
             }
+
+            // شناختِ استاد از کاربر (فقط روی خود گوشی)
+            val profile by produceState<UserProfile?>(null) {
+                val app = ctx.applicationContext as HapsApp
+                val today = LocalDate.now()
+                val data = app.repository.observeRange(today.minusDays(UserProfile.WINDOW.toLong()), today).first()
+                value = UserProfile.build(data.activities, data.entries, today.toEpochDay())
+            }
+            profile?.let { p ->
+                Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("🧠 شناختِ من از تو: ${p.knowledge}٪".toPersianDigits(), style = MaterialTheme.typography.titleMedium, color = c.tx)
+                    p.facts().ifEmpty { listOf("هنوز دارم می‌شناسمت. چند روز برنامه بچین و مطالعه و خوابت رو ثبت کن.") }.forEach {
+                        Text(it.toPersianDigits(), style = MaterialTheme.typography.bodyLarge, color = c.tx)
+                    }
+                }
+            }
+
+            StudyGoalCard()
+
+            RoutineSuggestionCards()
 
             // کارنامه
             Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

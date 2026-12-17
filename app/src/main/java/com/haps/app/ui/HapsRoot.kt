@@ -1,5 +1,7 @@
 package com.haps.app.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,6 +90,8 @@ fun HapsRoot(vm: MainViewModel) {
     }
     LaunchedEffect(timer == null) { if (timer == null) focus = false }
 
+    com.haps.app.guard.MorningGoalDialog()
+
     val level by vm.level.collectAsStateWithLifecycle()
     BackHandler(enabled = !focus && (tab == 2 || tab == 3 || tab == 4 || (tab == 1 && level >= 2))) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Clay.c.bg)) {
@@ -107,6 +111,11 @@ fun HapsRoot(vm: MainViewModel) {
             }
             HapsBottomBar(tab) { tab = it }
         }
+        val offer by vm.reviewOffer.collectAsStateWithLifecycle()
+        offer?.let { a ->
+            ReviewOffer(a.title, onAccept = { vm.acceptReview() }, onDismiss = { vm.dismissReview() },
+                Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+        }
         val s = timer
         if (focus && s != null) {
             FocusScreen(
@@ -118,6 +127,24 @@ fun HapsRoot(vm: MainViewModel) {
     }
 
     editor?.let { req -> QuickEditorSheet(vm, req, onClose = { editor = null }) }
+}
+
+/** کارت کوچک بعد از ثبت پارت درسی؛ مزاحم کار کاربر نمی‌شود و بدون لمس او چیزی اضافه نمی‌کند. */
+@Composable
+private fun ReviewOffer(title: String, onAccept: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+    androidx.compose.material3.Surface(
+        modifier.padding(start = 16.dp, end = 16.dp, bottom = 96.dp).fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = Clay.c.tint, shadowElevation = 8.dp,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            androidx.compose.material3.Text("«$title» ثبت شد. می‌خوای یادت بمونه؟", color = Clay.c.tx)
+            androidx.compose.material3.Text("مرور کوتاه در ۱، ۳، ۷ و ۳۰ روز بعد", color = Clay.c.sub)
+            androidx.compose.foundation.layout.Row {
+                androidx.compose.material3.TextButton(onClick = onAccept) { androidx.compose.material3.Text("🔁 مرور فاصله‌دار", color = Clay.c.ac) }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { androidx.compose.material3.Text("لازم نیست", color = Clay.c.sub) }
+            }
+        }
+    }
 }
 
 @Composable

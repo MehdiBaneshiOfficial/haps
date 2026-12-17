@@ -13,8 +13,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.appScope.launch {
             try {
-                Reminders.fireDue(app)
-                Reminders.scheduleNext(app)
+                if (intent.action == CoachNotices.ACTION_TICK) CoachNotices.tick(app)
+                else {
+                    Reminders.fireDue(app)
+                    Reminders.scheduleNext(app)
+                }
             } catch (_: Exception) {
                 // a database / notification error must not crash the app from a background alarm
             } finally {

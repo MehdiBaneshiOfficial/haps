@@ -38,5 +38,6 @@ class HapsApp : Application() {
         TimerController.init(this)
         Notifications.createChannels(this)
         Reminders.reschedule(this)
+        com.haps.app.reminders.CoachNotices.arm(this)
     }
 }

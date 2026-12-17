@@ -63,10 +63,9 @@ class NoticeCatalogTest {
         assertNull(NoticeCatalog.chooseUnprompted(emptyList()))
     }
 
-    @Test fun onlyBlockRemindersAreOnThePhone() {
-        val live = NoticeCatalog.all.filter { it.stage == NoticeStage.ON_PHONE }.map { it.id }
-        assertEquals(listOf("block_lead", "block_now", "snooze"), live)
-        assertTrue(NoticeCatalog.all.filter { it.id in listOf("morning", "almost", "session_done", "weekly") }.all { it.stage == NoticeStage.DESIGNED })
+    @Test fun timerNoticesAreStillOnlyDesigned() {
+        val designed = NoticeCatalog.all.filter { it.stage == NoticeStage.DESIGNED }.map { it.id }
+        assertEquals(listOf("focus", "almost", "session_done"), designed)
     }
 
     @Test fun gatesMatchTheThreeVoices() {
