@@ -297,7 +297,7 @@ fun DayPlanDialog() {
                         if (d.kept) Row {
                             TextButton({ drafts = drafts.toMutableList().also { it[i] = d.copy(start = (d.start - 30).coerceAtLeast(0)) } }) { Text("زودتر", color = c.ac) }
                             TextButton({}) { Text(Sleep.text(d.start).toPersianDigits(), color = c.tx) }
-                            TextButton({ drafts = drafts.toMutableList().also { it[i] = d.copy(start = (d.start + 30).coerceAtMost(1440 - (d.placed.end - d.start)) } }) { Text("دیرتر", color = c.ac) }
+                            TextButton({ drafts = drafts.toMutableList().also { it[i] = d.copy(start = (d.start + 30).coerceAtMost(1440 - (d.placed.end - d.start))) } }) { Text("دیرتر", color = c.ac) }
                             TextButton({ drafts = drafts.toMutableList().also { it[i] = d.copy(kept = false) } }) { Text("حذف", color = c.sub) }
                         }
                     }
