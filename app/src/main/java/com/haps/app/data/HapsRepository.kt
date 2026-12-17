@@ -2,7 +2,7 @@ package com.haps.app.data
 
 import androidx.room.withTransaction
 import com.haps.app.domain.DailyProgress
-import com.haps.app.domain.DaySlice
+import com.haps.app.domain.RecordedSlice
 import com.haps.app.domain.RecurrenceEngine
 import com.haps.app.domain.RecoveryMove
 import com.haps.app.domain.RecoveryPlanner
@@ -97,6 +97,11 @@ class HapsRepository(val db: HapsDatabase) {
         activityDao.pendingInRange(from.toEpochDay(), to.toEpochDay())
 
     suspend fun getActivity(id: Long) = activityDao.getById(id)
+    suspend fun minutesForActivity(id: Long) = entryDao.minutesForActivity(id)
+    fun observeMinutesForActivity(id: Long) = entryDao.observeMinutesForActivity(id)
+    fun observeBlockMinutes(from: LocalDate, to: LocalDate = from): Flow<Map<Long, Int>> =
+        entryDao.observeBlockMinutes(from.toEpochDay(), to.toEpochDay()).map { rows -> rows.associate { it.activityId to it.minutes } }
+
 
     suspend fun moveActivity(id: Long, startMinute: Int, endMinute: Int) {
         val old = activityDao.getById(id)
@@ -117,9 +122,10 @@ class HapsRepository(val db: HapsDatabase) {
             if (undo && moves.any { entryDao.hasWorkAfter(it.original.id, it.slot.day, it.slot.start) }) {
                 return@withTransaction false
             }
+            val logged = if (undo) emptyMap() else moves.associate { it.original.id to entryDao.minutesForActivity(it.original.id) }
             val now = LocalDateTime.now()
             if (!RecoveryPlanner.validate(moves, current, now.toLocalDate().toEpochDay(),
-                    now.hour * 60 + now.minute, runningId(), undo)
+                    now.hour * 60 + now.minute, runningId(), undo, logged)
             ) return@withTransaction false
             moves.forEach { move ->
                 val before = if (undo) move.updated() else move.original
@@ -149,6 +155,7 @@ class HapsRepository(val db: HapsDatabase) {
                 toSave = activity.copy(ruleId = null, ruleOverride = false)
             }
             activityDao.update(toSave)
+            if (old != null && old.subject != toSave.subject) entryDao.updateLinkedSubject(old.id, toSave.subject)
         }
         Unit
     }
@@ -269,13 +276,24 @@ class HapsRepository(val db: HapsDatabase) {
 
     fun observeEntriesForDay(date: LocalDate): Flow<List<TimeEntryEntity>> = entryDao.observeByDate(date.toEpochDay())
 
-    suspend fun logTime(activityId: Long?, title: String, category: ActivityCategory, slices: List<DaySlice>) {
-        if (slices.isEmpty()) return
-        if (activityId != null) activityDao.getById(activityId)?.let { act ->
-            log("TIMER", act, act.endMinute - act.startMinute, slices.sumOf { it.endMinute - it.startMinute })
+    /** Idempotent across retries of the durable stop queue. Time and completion commit together. */
+    suspend fun saveTimerResult(
+        key: String, activityId: Long?, title: String, category: ActivityCategory,
+        subject: String?, slices: List<RecordedSlice>, complete: Boolean,
+    ): ActivityEntity? = db.withTransaction {
+        if (entryDao.insertReceipt(TimerReceipt(key)) == -1L) return@withTransaction null
+        val activity = activityId?.let { activityDao.getById(it) }
+        if (slices.isNotEmpty()) {
+            entryDao.insertAll(slices.map { TimeEntryEntity(activityId = activity?.id, title = title, category = category,
+                dateEpochDay = it.epochDay, startMinute = it.startMinute, endMinute = it.endMinute,
+                subject = if (activity != null) activity.subject else subject, recordedMillis = it.millis) })
+            if (activity != null) log("TIMER", activity, activity.endMinute - activity.startMinute,
+                (slices.sumOf { it.millis } / 60_000L).toInt())
         }
-        entryDao.insertAll(slices.map { TimeEntryEntity(activityId = activityId, title = title, category = category,
-            dateEpochDay = it.epochDay, startMinute = it.startMinute, endMinute = it.endMinute) })
+        if (complete && activity?.status == ActivityStatus.PENDING) {
+            setActivityStatus(activity.id, ActivityStatus.COMPLETED)
+            activity.copy(status = ActivityStatus.COMPLETED)
+        } else null
     }
 
     suspend fun deleteEntry(id: Long) = entryDao.deleteById(id)

@@ -64,11 +64,11 @@ fun SubjectStatsSection(vm: MainViewModel, w: StatsWindow, data: RangeData) {
     val subjects by vm.subjects.collectAsStateWithLifecycle()
     val exams by vm.exams.collectAsStateWithLifecycle()
     var examSheet by remember { mutableStateOf(false) }
-    val rows = remember(data, w) { SubjectStats.rows(data.activities, data.entries, w.from.toEpochDay(), w.to.toEpochDay()) }
+    val rows = remember(data, w) { SubjectStats.rows(data.activities, data.entries, w.from.toEpochDay(), w.to.toEpochDay(), includeUntrackedCompletion = false) }
     val neglected = remember(rows, subjects) { SubjectStats.neglected(rows, subjects.map { it.id }) }
 
     // ── hours & tests per subject, with the planned time as a marker ──
-    SCard("درس‌ها", "خط کوچک روی هر نوار = زمانِ برنامه‌ریزی‌شده") {
+    SCard("درس‌ها", "نوار، زمان ثبت‌شده است. خط کوچک، زمان برنامه‌ریزی‌شده را نشان می‌دهد.") {
         if (rows.isEmpty()) {
             Text("هنوز در این بازه درسی خوانده یا برنامه‌ریزی نشده.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
         } else {

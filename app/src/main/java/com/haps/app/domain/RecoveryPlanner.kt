@@ -15,8 +15,15 @@ data class RecoverySlot(val day: Long, val start: Int, val end: Int) {
 
 enum class RecoveryReason { REVIEW, EXAM_PRACTICE, STUDY }
 
-data class RecoveryMove(val original: ActivityEntity, val slot: RecoverySlot, val reason: RecoveryReason) {
-    fun updated() = original.copy(dateEpochDay = slot.day, startMinute = slot.start, endMinute = slot.end)
+data class RecoveryMove(
+    val original: ActivityEntity,
+    val slot: RecoverySlot,
+    val reason: RecoveryReason,
+    val loggedMinutes: Int = 0,
+) {
+    fun updated() = original.copy(dateEpochDay = slot.day, startMinute = slot.start, endMinute = slot.end,
+        studyTargetMinutes = if (original.endMinute - original.startMinute != slot.end - slot.start)
+            StudyProgress.target(original) else original.studyTargetMinutes)
 }
 
 data class RecoveryPlan(val moves: List<RecoveryMove>, val unplaced: List<ActivityEntity>)
@@ -37,6 +44,7 @@ object RecoveryPlanner {
         profile: UserProfile,
         examDay: Long?,
         runningId: Long?,
+        logged: Map<Long, Int> = emptyMap(),
     ): RecoveryPlan {
         val examClose = examDay != null && examDay in today..today + 3
         fun reason(activity: ActivityEntity) = when {
@@ -55,7 +63,8 @@ object RecoveryPlanner {
         val moves = mutableListOf<RecoveryMove>()
         val unplaced = mutableListOf<ActivityEntity>()
         for (activity in candidates) {
-            val duration = activity.endMinute - activity.startMinute
+            val measured = logged[activity.id] ?: 0
+            val duration = StudyProgress.remaining(activity, measured)
             val chosen = (today..today + 1).firstNotNullOfOrNull { day ->
                 val lower = if (day == today) maxOf(minute + 1, wake) else wake
                 val first = (lower + 4) / 5 * 5
@@ -72,7 +81,7 @@ object RecoveryPlanner {
                     valid.minByOrNull { if (UserProfile.partOf(it.start) == profile.bestPart) 0 else 1 }
                 } else valid.firstOrNull()
             }
-            if (chosen == null) unplaced += activity else moves += RecoveryMove(activity, chosen, reason(activity))
+            if (chosen == null) unplaced += activity else moves += RecoveryMove(activity, chosen, reason(activity), measured)
         }
         return RecoveryPlan(moves, unplaced)
     }
@@ -85,6 +94,7 @@ object RecoveryPlanner {
         minute: Int,
         runningId: Long?,
         undo: Boolean,
+        logged: Map<Long, Int> = emptyMap(),
     ): Boolean {
         val ids = moves.map { it.original.id }.toSet()
         if (moves.isEmpty() || ids.size != moves.size || runningId in ids) return false
@@ -98,7 +108,8 @@ object RecoveryPlanner {
             if (move.original.dateEpochDay != today || move.original.endMinute > minute ||
                 slot.day !in today..today + 1 || slot.start !in 0 until slot.end || slot.end > LAST_MINUTE ||
                 (slot.day == today && slot.start <= minute) ||
-                slot.end - slot.start != move.original.endMinute - move.original.startMinute
+                (logged[move.original.id] ?: 0) != move.loggedMinutes ||
+                slot.end - slot.start != StudyProgress.remaining(move.original, move.loggedMinutes)
             ) return false
             if (targets.any(slot::overlaps) || current.any {
                     it.id !in ids && it.status != ActivityStatus.SKIPPED && slot.overlaps(RecoverySlot.of(it))

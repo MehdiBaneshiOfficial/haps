@@ -35,6 +35,7 @@ data class ActivityEntity(
     val taskType: String? = null,
     /** e.g. 20 (tests). */
     val quantity: Int? = null,
+    val studyTargetMinutes: Int? = null,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
 }
@@ -73,9 +74,15 @@ data class TimeEntryEntity(
     val dateEpochDay: Long,
     val startMinute: Int,
     val endMinute: Int,
+    val subject: String? = null,
+    val recordedMillis: Long? = null,
 ) {
-    val minutes: Int get() = endMinute - startMinute
+    val durationMillis: Long get() = recordedMillis?.coerceAtLeast(0) ?: (endMinute - startMinute).coerceAtLeast(0) * 60_000L
+    val minutes: Int get() = (durationMillis / 60_000).toInt()
 }
+
+@Entity(tableName = "timer_receipts")
+data class TimerReceipt(@PrimaryKey val sessionKey: String)
 
 @Entity(tableName = "daily_goals", indices = [Index("dateEpochDay")])
 data class DailyGoalEntity(

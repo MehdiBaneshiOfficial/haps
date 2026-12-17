@@ -34,7 +34,7 @@ object BackupCodec {
             .put("activities", arr(s.activities) {
                 JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("day", it.dateEpochDay)
                     .put("s", it.startMinute).put("e", it.endMinute).put("cat", it.category.name).put("st", it.status.name)
-                    .putOpt("rule", it.ruleId).put("ovr", it.ruleOverride).putOpt("subj", it.subject).putOpt("type", it.taskType).putOpt("q", it.quantity)
+                    .putOpt("rule", it.ruleId).put("ovr", it.ruleOverride).putOpt("subj", it.subject).putOpt("type", it.taskType).putOpt("q", it.quantity).putOpt("studyTarget", it.studyTargetMinutes)
             })
             .put("rules", arr(s.rules) {
                 JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("s", it.startMinute).put("e", it.endMinute)
@@ -43,7 +43,7 @@ object BackupCodec {
             })
             .put("entries", arr(s.entries) {
                 JSONObject().put("id", it.id).putOpt("act", it.activityId).put("title", it.title).put("cat", it.category.name)
-                    .put("day", it.dateEpochDay).put("s", it.startMinute).put("e", it.endMinute)
+                    .put("day", it.dateEpochDay).put("s", it.startMinute).put("e", it.endMinute).putOpt("subj", it.subject).putOpt("ms", it.recordedMillis)
             })
             .put("goals", arr(s.goals) { JSONObject().put("id", it.id).put("title", it.title).put("day", it.dateEpochDay).put("done", it.isCompleted) })
             .put("exams", arr(s.exams) { JSONObject().put("id", it.id).put("title", it.title).put("day", it.dateEpochDay).putOpt("taraz", it.taraz).put("note", it.note) })
@@ -70,7 +70,7 @@ object BackupCodec {
                     id = it.getLong("id"), title = it.optString("title"), description = it.optString("desc"), dateEpochDay = it.getLong("day"),
                     startMinute = it.getInt("s"), endMinute = it.getInt("e"), category = cat(it),
                     status = runCatching { ActivityStatus.valueOf(it.optString("st")) }.getOrDefault(ActivityStatus.PENDING),
-                    ruleId = lng(it, "rule"), ruleOverride = it.optBoolean("ovr"), subject = str(it, "subj"), taskType = str(it, "type"), quantity = int(it, "q"),
+                    ruleId = lng(it, "rule"), ruleOverride = it.optBoolean("ovr"), subject = str(it, "subj"), taskType = str(it, "type"), quantity = int(it, "q"), studyTargetMinutes = int(it, "studyTarget"),
                 )
             },
             rules = list(o, "rules") {
@@ -81,7 +81,7 @@ object BackupCodec {
                 )
             },
             entries = list(o, "entries") {
-                TimeEntryEntity(it.getLong("id"), lng(it, "act"), it.optString("title"), cat(it), it.getLong("day"), it.getInt("s"), it.getInt("e"))
+                TimeEntryEntity(it.getLong("id"), lng(it, "act"), it.optString("title"), cat(it), it.getLong("day"), it.getInt("s"), it.getInt("e"), str(it, "subj"), lng(it, "ms"))
             },
             goals = list(o, "goals") { DailyGoalEntity(it.getLong("id"), it.optString("title"), it.getLong("day"), it.optBoolean("done")) },
             exams = list(o, "exams") { ExamEntity(it.getLong("id"), it.optString("title"), it.getLong("day"), int(it, "taraz"), it.optString("note")) },

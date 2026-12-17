@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import com.haps.app.data.RangeData
 import com.haps.app.domain.CategoryReport
 import com.haps.app.domain.StatSpan
 import com.haps.app.domain.StatsEngine
+import com.haps.app.domain.StudyWeek
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.StatsPeriod
 import com.haps.app.ui.StatsWindow
@@ -125,7 +127,11 @@ private fun windowLabel(w: StatsWindow, today: LocalDate): String = when (w.peri
 
 /** Stats: opens on today. Period tabs + a date stepper on top, a category filter that every chart obeys, then many views of the same data. */
 @Composable
-fun StatsScreen(vm: MainViewModel) {
+fun StatsScreen(
+    vm: MainViewModel,
+    onOpenBlock: (EditorRequest) -> Unit = {},
+    onOpenRecovery: () -> Unit = {},
+) {
     val c = Clay.c
     val w by vm.statsWindow.collectAsStateWithLifecycle()
     val state by vm.statsData.collectAsStateWithLifecycle()
@@ -137,7 +143,9 @@ fun StatsScreen(vm: MainViewModel) {
     // keep showing the last data while the next window loads, so the screen never flashes empty
     val lastData = remember { arrayOfNulls<RangeData>(1) }
     (state as? UiState.Success)?.data?.let { lastData[0] = it }
-    val data = lastData[0]
+    val data = lastData[0]?.takeIf { it.from == w.prevFrom && it.to == w.to }
+    val linked by vm.statsBlockMinutes.collectAsStateWithLifecycle()
+    var details by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState())
@@ -175,6 +183,20 @@ fun StatsScreen(vm: MainViewModel) {
             ClayIconButton(Icons.Filled.ArrowBack, "بعدی", { vm.statsAnchor.value = shift(w.period, vm.statsAnchor.value, 1) }, enabled = !atNow && w.to.isBefore(today))
         }
 
+        if (w.period == StatsPeriod.WEEK) {
+            if (data != null) {
+                val model = remember(data, linked, w, today, nowMin) {
+                    StudyWeek.build(data.activities, data.entries, w.from.toEpochDay(), today.toEpochDay(), nowMin, linked)
+                }
+                WeeklyStudyCard(model, today, onOpenBlock, onOpenRecovery)
+                SubjectStatsSection(vm, w, data)
+            }
+            TextButton(onClick = { details = !details }) {
+                Text(if (details) "بستن جزئیات نمودارها" else "نمودارها و جزئیات بیشتر")
+            }
+        }
+
+        if (w.period != StatsPeriod.WEEK || details) {
         // category filter
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip("همه", null, cat == null) { catName = null }
@@ -185,9 +207,12 @@ fun StatsScreen(vm: MainViewModel) {
             Text("در حال محاسبه…", style = MaterialTheme.typography.bodyMedium, color = c.sub, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
         } else {
             val acts = remember(data, cat) { if (cat == null) data.activities else data.activities.filter { it.category == cat } }
-            val spans = remember(data, cat) { StatsEngine.spans(data.activities, data.entries).filter { cat == null || it.cat == cat } }
+            val spans = remember(data, cat) {
+                StatsEngine.spans(data.activities, data.entries)
+                    .filter { (cat == null || it.cat == cat) && (it.real || it.cat != ActivityCategory.STUDY) }
+            }
             // stage 4: subjects lead the screen (hidden when a non-study category is filtered)
-            if (cat == null || cat == ActivityCategory.STUDY) SubjectStatsSection(vm, w, data)
+            if (w.period != StatsPeriod.WEEK && (cat == null || cat == ActivityCategory.STUDY)) SubjectStatsSection(vm, w, data)
             AnimatedContent(w, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "period") { win ->
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (win.period == StatsPeriod.DAY) DayStats(win, spans, acts, today, nowMin, cat)
@@ -195,7 +220,80 @@ fun StatsScreen(vm: MainViewModel) {
                 }
             }
         }
+        }
+        if (w.period == StatsPeriod.WEEK && data == null && !details) {
+            Text("در حال محاسبه…", color = c.sub)
+        }
         Spacer(Modifier.height(96.dp)) // clear the floating bottom bar
+    }
+}
+
+@Composable
+private fun WeeklyStudyCard(
+    week: StudyWeek,
+    today: LocalDate,
+    onOpenBlock: (EditorRequest) -> Unit,
+    onOpenRecovery: () -> Unit,
+) {
+    val c = Clay.c
+    val current = today.toEpochDay()
+    var selected by remember(week.days.first().day) { mutableStateOf<Long?>(null) }
+    val shown = week.days.firstOrNull { it.day == selected } ?: week.days.lastOrNull { it.day <= current }
+    val scale = week.days.maxOf { maxOf(it.scheduled, it.recorded) }.coerceAtLeast(1)
+    Card("مطالعهٔ هفته") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile(Modifier.weight(1f), "زمان ثبت‌شده", hm(week.recorded))
+            Tile(Modifier.weight(1f), "زمان برنامه تا امروز", hm(week.scheduled))
+        }
+        Text(if (week.due == 0) "هنوز موعد هیچ پارت درسی نرسیده."
+            else "${week.completed.fa()} از ${week.due.fa()} پارتِ موعدگذشته انجام شده", color = c.tx)
+        if (week.completedWithoutTime > 0) {
+            Text("${week.completedWithoutTime.fa()} پارت انجام شد و زمان مطالعه‌اش ثبت نشده.", color = c.sub,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            week.days.forEach { day ->
+                val date = LocalDate.ofEpochDay(day.day)
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                        .background(if (shown?.day == day.day) c.tint else Color.Transparent)
+                        .clickable(enabled = day.day <= current) { selected = day.day }
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(Modifier.height(78.dp), verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.width(6.dp).height((78f * day.scheduled / scale).dp)
+                            .clip(RoundedCornerShape(4.dp)).background(c.line))
+                        Box(Modifier.width(6.dp).height((78f * day.recorded / scale).dp)
+                            .clip(RoundedCornerShape(4.dp)).background(c.ac))
+                    }
+                    Text(persianDayInitial(date.dayOfWeek), color = c.sub, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Legend(c.line, "برنامه")
+            Legend(c.ac, "ثبت‌شده")
+        }
+        shown?.let { day ->
+            Text("${PersianDate.dayMonth(LocalDate.ofEpochDay(day.day))} · ${hm(day.scheduled)} برنامه · ${hm(day.recorded)} ثبت‌شده",
+                color = c.sub, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    if (week.overdue.isNotEmpty()) {
+        val todayOverdue = week.overdue.count { it.dateEpochDay == current && com.haps.app.domain.RecoveryPlanner.canMove(it) }
+        Card("پارت‌های عقب‌افتاده", "${week.overdue.size.fa()} پارت هنوز باز است") {
+            week.overdue.take(3).forEach { part ->
+                TextButton(onClick = { onOpenBlock(EditorRequest(part.id, part.date)) }) {
+                    Text(part.title + if (part.id in week.partial) " · نیمه‌کاره" else "")
+                }
+            }
+            if (todayOverdue > 0) {
+                TextButton(onClick = onOpenRecovery) { Text("بازچینی پارت‌های امروز") }
+            }
+        }
     }
 }
 

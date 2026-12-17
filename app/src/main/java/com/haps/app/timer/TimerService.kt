@@ -33,9 +33,16 @@ class TimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
-        if (action == ACTION_STOP) {
-            cancelAlarms(this)
-            TimerController.stop(this)
+        if (action == ACTION_STOP || action == ACTION_COMPLETE) {
+            val active = TimerController.session.value
+            val expected = intent.getLongExtra(EXTRA_SESSION_START, -1L)
+            if (active == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            if (expected != active.startMillis || TimerController.stop(this, complete = action == ACTION_COMPLETE) == null) {
+                return START_STICKY
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -97,8 +104,10 @@ class TimerService : Service() {
                 .putExtra(MainActivity.EXTRA_OPEN, "timer"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val stop = PendingIntent.getService(
-            this, REQ_STOP, Intent(this, TimerService::class.java).setAction(ACTION_STOP),
+        fun actionIntent(action: String, session: TimerSession): PendingIntent = PendingIntent.getService(
+            this, REQ_STOP, Intent(this, TimerService::class.java).setAction(action)
+                .setData(android.net.Uri.parse("haps-timer:${session.startMillis}"))
+                .putExtra(EXTRA_SESSION_START, session.startMillis),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationAppearance.apply(
@@ -110,8 +119,11 @@ class TimerService : Service() {
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, "توقف و ثبت", stop)
-        if (s != null) b.setUsesChronometer(true).setShowWhen(true).setWhen(s.startMillis)
+        if (s != null) {
+            b.addAction(0, if (s.activityId != null) "ادامه بعداً" else "توقف و ثبت", actionIntent(ACTION_STOP, s))
+            if (s.activityId != null) b.addAction(0, "انجام شد", actionIntent(ACTION_COMPLETE, s))
+            b.setUsesChronometer(true).setShowWhen(true).setWhen(s.startMillis)
+        }
         return b.build()
     }
 
@@ -135,12 +147,14 @@ class TimerService : Service() {
         const val ACTION_START = "com.haps.app.timer.START"
         const val ACTION_RESUME = "com.haps.app.timer.RESUME"
         const val ACTION_STOP = "com.haps.app.timer.STOP"
+        const val ACTION_COMPLETE = "com.haps.app.timer.COMPLETE"
         const val ACTION_NEAR = "com.haps.app.timer.NEAR"
         const val ACTION_END = "com.haps.app.timer.END"
         private const val NOTIFICATION_ID = 1
         private const val REQ_NEAR = 11
         private const val REQ_END = 12
         private const val REQ_STOP = 13
+        private const val EXTRA_SESSION_START = "session_start"
 
         private fun alarmIntent(context: Context, action: String, request: Int): PendingIntent =
             PendingIntent.getForegroundService(

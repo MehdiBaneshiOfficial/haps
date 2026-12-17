@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.Upcoming
+import com.haps.app.domain.StudyProgress
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.UiState
 import com.haps.app.ui.components.HapsIcon
@@ -100,7 +102,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             delay((60_000L - (value - running.startMillis).mod(60_000L)).coerceAtLeast(500L))
         }
     }
-    val savedMin = entries.filter { it.category == ActivityCategory.STUDY }.sumOf { it.minutes }
+    val savedMin = (entries.filter { it.category == ActivityCategory.STUDY }.sumOf { it.durationMillis } / 60_000L).toInt()
     // Only the part of a running session that falls on today counts here (earlier days are logged when it stops).
     val dayStartMs = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val liveMin = if (running != null && running.category == ActivityCategory.STUDY)
@@ -116,23 +118,31 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     val subjects by vm.subjects.collectAsStateWithLifecycle()
     var examDialog by remember { mutableStateOf(false) }
     var pickSubject by remember { mutableStateOf(false) }
+    var freeSubject by remember { mutableStateOf<SubjectEntity?>(null) }
+    val blockMinutes by vm.todayBlockMinutes.collectAsStateWithLifecycle()
     val daysLeft = ExamCountdown.daysLeft(examDay, now.toLocalDate().toEpochDay())
-    val nextStudy = day?.let { Upcoming.pick(it.activities.filter { a -> a.category == ActivityCategory.STUDY }, nowMin, 1).firstOrNull() }
+    val studyBlocks = day?.activities.orEmpty().filter {
+        it.category == ActivityCategory.STUDY && it.status == ActivityStatus.PENDING
+    }
+    val upcoming = Upcoming.pick(studyBlocks, nowMin, 1).firstOrNull()
+    val paused = studyBlocks.filter { it.startMinute <= nowMin && (blockMinutes[it.id] ?: 0) > 0 }
+        .maxByOrNull { it.startMinute }
+    val nextStudy = upcoming?.takeIf { it.startMinute <= nowMin } ?: paused ?: upcoming
+    val isResume = (nextStudy?.let { blockMinutes[it.id] } ?: 0) > 0
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
         StudyHero(
             greet = greet, date = PersianDate.full(now.toLocalDate()), minutes = studyMin, goalMin = goal,
-            runningTitle = running?.title, nextTitle = nextStudy?.title,
+            runningTitle = running?.title, nextTitle = nextStudy?.title, resumeNext = isResume,
             examText = if (daysLeft != null) "${daysLeft.fa()} روز تا کنکور" else "+ تاریخ کنکور", onExam = { examDialog = true },
             onStart = {
                 when {
                     running != null -> onOpenTimer()
                     nextStudy != null -> {
-                        vm.startTimer(nextStudy.id, nextStudy.title, nextStudy.category, (nextStudy.endMinute - nextStudy.startMinute).coerceAtLeast(1))
-                        onOpenTimer()
+                        vm.startBlock(nextStudy.id, onOpenTimer)
                     }
                     subjects.isNotEmpty() -> { pickSubject = true }
-                    else -> { vm.startTimer(null, "مطالعه", ActivityCategory.STUDY, 60); onOpenTimer() }
+                    else -> vm.startFreeStudy(null, onOpenTimer)
                 }
             },
             onStop = { vm.stopTimer(false) },
@@ -143,6 +153,18 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (running == null && (nextStudy != null || subjects.isNotEmpty())) {
+            TextButton(onClick = {
+                if (subjects.isEmpty()) vm.startFreeStudy(null, onOpenTimer) else pickSubject = true
+            }) { Text("مطالعهٔ آزاد") }
+        }
+        nextStudy?.let { part ->
+            val saved = blockMinutes[part.id] ?: 0
+            if (saved > 0 && running == null) {
+                Text("${part.title} · ${saved.fa()} دقیقه ثبت شده · نیمه‌کاره", color = c.sub,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+        }
         FocusDock()
         // First days stay calm: coach and sleep cards appear only once there is something to talk about.
         val hasHistory = studyMin > 0 || day?.activities?.isNotEmpty() == true
@@ -227,13 +249,49 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             title = { Text("چی می‌خونی؟", color = c.tx) },
             text = {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    subjects.forEach { s -> SubjectPickChip(s) { pickSubject = false; vm.startFreeStudy(s, nowMin) { onOpenTimer() } } }
+                    subjects.forEach { subject ->
+                        SubjectPickChip(subject) {
+                            pickSubject = false
+                            if (StudyProgress.candidates(studyBlocks, subject.id, nowMin, blockMinutes).isEmpty()) {
+                                vm.startFreeStudy(subject, onOpenTimer)
+                            } else freeSubject = subject
+                        }
+                    }
                 }
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { pickSubject = false }) { Text("انصراف", color = c.sub) } },
         )
     }
+    freeSubject?.let { subject ->
+        val matches = StudyProgress.candidates(studyBlocks, subject.id, nowMin, blockMinutes)
+        AlertDialog(
+            onDismissRequest = { freeSubject = null },
+            title = { Text("وصل کردن مطالعه به پارت") },
+            text = {
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    matches.forEach { part ->
+                        TextButton(onClick = {
+                            freeSubject = null
+                            vm.startBlock(part.id, onOpenTimer)
+                        }) {
+                            val saved = blockMinutes[part.id] ?: 0
+                            Text("${part.title} · ${formatMinutes(part.startMinute)}" +
+                                if (saved > 0) " · ${saved.fa()} دقیقه قبلی" else "")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    freeSubject = null
+                    vm.startFreeStudy(subject, onOpenTimer)
+                }) { Text("شروع بدون اتصال") }
+            },
+            dismissButton = { TextButton(onClick = { freeSubject = null }) { Text("انصراف") } },
+        )
+    }
+
 }
 
 /** A subject chip with its colour dot, for the "what are you studying?" dialog. */
@@ -253,7 +311,7 @@ private fun SubjectPickChip(s: SubjectEntity, onClick: () -> Unit) {
 /** The green hero: today's study time (big), daily goal bar, and a one-tap start / continue / stop. */
 @Composable
 private fun StudyHero(
-    greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?,
+    greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?, resumeNext: Boolean,
     examText: String, onExam: () -> Unit,
     onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit, onOpenLeagues: () -> Unit,
 ) {
@@ -348,7 +406,7 @@ private fun StudyHero(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (runningTitle != null) "ادامه‌ی مطالعه" else if (nextTitle != null) "شروع: $nextTitle" else "شروع مطالعه",
+                    if (runningTitle != null) "ادامه‌ی مطالعه" else if (nextTitle != null) (if (resumeNext) "ادامه: $nextTitle" else "شروع: $nextTitle") else "شروع مطالعه",
                     style = MaterialTheme.typography.titleMedium, color = c.ac, maxLines = 1,
                 )
             }

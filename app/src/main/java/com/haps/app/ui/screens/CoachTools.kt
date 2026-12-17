@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import kotlin.math.roundToInt
 @Composable
 fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val recoveryRequested by vm.recoveryRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(recoveryRequested) { if (recoveryRequested) open = true }
     TextButton(onClick = { open = true }) { Text("جلسه با استاد هاپس") }
     if (!open) return
 
@@ -70,60 +73,45 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     val topic = memory.topics.firstOrNull { it.name == selectedName }
     val canRecord = selectedName.isNotBlank() && (topic != null || memory.topics.size < 100)
 
+    fun loadRecovery() {
+        if (recoveryBusy) return
+        recoveryBusy = true
+        recoveryMessage = null
+        recovery = null
+        rescue = null
+        noRescue = false
+        scope.launch {
+            try {
+                val preview = vm.previewRecovery()
+                recovery = preview
+                selectedMoves = preview.moves.map { it.original.id }.toSet()
+                if (preview.moves.isEmpty() && preview.unplaced.isEmpty()) {
+                    recoveryMessage = "برای امروز پارت درسی عقب‌افتادهٔ قابل جابه‌جایی پیدا نشد."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                recoveryMessage = "پیش‌نمایش آماده نشد. دوباره امتحان کن."
+            } finally {
+                recoveryBusy = false
+            }
+        }
+    }
+
+    LaunchedEffect(recoveryRequested) {
+        if (recoveryRequested) {
+            vm.recoveryRequested.value = false
+            loadRecovery()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!recoveryBusy) open = false },
         title = { Text("استاد هاپس") },
         text = {
             Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("گزارش دو هفتهٔ اخیر")
-                weekly?.let {
-                    Text("۷ روز گذشته: ${it.recent.fa()} دقیقه مطالعه · ۷ روز قبلش: ${it.older.fa()} دقیقه")
-                    it.completion?.let { rate ->
-                        Text("تخمین تکمیل پارت‌های تعیین‌تکلیف‌شده: ${(rate * 100).roundToInt().fa()}٪")
-                    }
-                    it.tomorrow?.let { (title, prediction) ->
-                        Text("تخمین تکمیل نخستین پارت فردا، «$title»: ${(prediction * 100).roundToInt().fa()}٪. بر اساس ساعت، مدت و سابقهٔ پارت‌های هفتهٔ اخیر.")
-                    }
-                    if (it.slowing) Text("زمان مطالعه‌ات این هفته پایین‌تر از روال هفتهٔ قبل بود. برای برگشت به روال می‌تونی با یک پارت کوتاه شروع کنی.")
-                    if (it.recent > 0) {
-                        Text("سناریوی هفتهٔ بعد با ۵ روز مطالعهٔ اضافه")
-                        FlowRow {
-                            listOf(15, 30, 45).forEach { minutes ->
-                                TextButton(onClick = { extra = minutes }) {
-                                    Text((if (extra == minutes) "✓ " else "") + "${minutes.fa()} دقیقه")
-                                }
-                            }
-                        }
-                        val estimate = it.recent + extra * 5
-                        val low = minOf(it.older, it.recent) + extra * 5
-                        val high = maxOf(it.older, it.recent) + extra * 5
-                        Text("با تکرار روال هفتهٔ اخیر: ${estimate.fa()} دقیقه. با روال دو هفتهٔ گذشته: ${low.fa()} تا ${high.fa()} دقیقه.")
-                    }
-                }
-                TextButton(enabled = !recoveryBusy, onClick = {
-                    recoveryBusy = true
-                    recoveryMessage = null
-                    recovery = null
-                    rescue = null
-                    noRescue = false
-                    scope.launch {
-                        try {
-                            val preview = vm.previewRecovery()
-                            recovery = preview
-                            selectedMoves = preview.moves.map { it.original.id }.toSet()
-                            if (preview.moves.isEmpty() && preview.unplaced.isEmpty()) {
-                                recoveryMessage = "برای امروز پارت درسی عقب‌افتادهٔ قابل جابه‌جایی پیدا نشد."
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            recoveryMessage = "پیش‌نمایش آماده نشد. دوباره امتحان کن."
-                        } finally {
-                            recoveryBusy = false
-                        }
-                    }
-                }) { Text("امروزمو نجات بده") }
+                TextButton(enabled = !recoveryBusy, onClick = ::loadRecovery) { Text("امروزمو نجات بده") }
                 recoveryMessage?.let { Text(it) }
                 recovery?.let { preview ->
                     if (preview.moves.isNotEmpty()) {
@@ -187,6 +175,31 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
                         vm.startRescue(suggestion, onTimer = { open = false; onOpenTimer() },
                             onUnavailable = { rescue = null; noRescue = true })
                     }) { Text("شروع تایمر") }
+                }
+                Text("گزارش دو هفتهٔ اخیر")
+                weekly?.let {
+                    Text("۷ روز گذشته: ${it.recent.fa()} دقیقه مطالعه · ۷ روز قبلش: ${it.older.fa()} دقیقه")
+                    it.completion?.let { rate ->
+                        Text("تخمین تکمیل پارت‌های تعیین‌تکلیف‌شده: ${(rate * 100).roundToInt().fa()}٪")
+                    }
+                    it.tomorrow?.let { (title, prediction) ->
+                        Text("تخمین تکمیل نخستین پارت فردا، «$title»: ${(prediction * 100).roundToInt().fa()}٪. بر اساس ساعت، مدت و سابقهٔ پارت‌های هفتهٔ اخیر.")
+                    }
+                    if (it.slowing) Text("زمان مطالعه‌ات این هفته پایین‌تر از روال هفتهٔ قبل بود. برای برگشت به روال می‌تونی با یک پارت کوتاه شروع کنی.")
+                    if (it.recent > 0) {
+                        Text("سناریوی هفتهٔ بعد با ۵ روز مطالعهٔ اضافه")
+                        FlowRow {
+                            listOf(15, 30, 45).forEach { minutes ->
+                                TextButton(onClick = { extra = minutes }) {
+                                    Text((if (extra == minutes) "✓ " else "") + "${minutes.fa()} دقیقه")
+                                }
+                            }
+                        }
+                        val estimate = it.recent + extra * 5
+                        val low = minOf(it.older, it.recent) + extra * 5
+                        val high = maxOf(it.older, it.recent) + extra * 5
+                        Text("با تکرار روال هفتهٔ اخیر: ${estimate.fa()} دقیقه. با روال دو هفتهٔ گذشته: ${low.fa()} تا ${high.fa()} دقیقه.")
+                    }
                 }
                 Text("لحن پیشنهادها")
                 FlowRow {

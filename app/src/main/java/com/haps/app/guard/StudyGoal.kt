@@ -2,8 +2,7 @@ package com.haps.app.guard
 
 import android.content.Context
 import com.haps.app.HapsApp
-import com.haps.app.data.ActivityCategory
-import com.haps.app.domain.StatsEngine
+import com.haps.app.domain.StudyProgress
 import com.haps.app.domain.StudyPlanner
 import com.haps.app.util.LocalSettings
 import java.time.LocalDate
@@ -24,11 +23,8 @@ object StudyGoal {
         val today = LocalDate.now()
         val day = today.toEpochDay()
         val data = (c.applicationContext as HapsApp).repository.observeRange(today.minusDays(28), today).first()
-        val spans = StatsEngine.spans(data.activities, data.entries)
-        // از اولین روزی که کاربر چیزی ثبت کرده؛ امروز هنوز تمام نشده
-        val first = spans.minOfOrNull { it.day } ?: return
-        val perDay = spans.filter { it.cat == ActivityCategory.STUDY }.groupBy { it.day }
-            .mapValues { (_, l) -> l.sumOf { it.minutes } }
+        val perDay = StudyProgress.recordedByDay(data.entries)
+        val first = perDay.keys.minOrNull() ?: return
         fun days(from: Long) = (from until day).map { perDay[it] ?: 0 }
         val goal = LocalSettings.studyGoal.value
         val current = target(c)

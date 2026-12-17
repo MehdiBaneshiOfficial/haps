@@ -24,24 +24,27 @@ object SubjectStats {
      * Minutes per subject in [from]..[to] (epoch days). Same counting rule as [StatsEngine.spans]: timer entries linked
      * to a study block count for that block's subject; a completed block with no linked entry counts as planned time.
      */
-    fun rows(acts: List<ActivityEntity>, entries: List<TimeEntryEntity>, from: Long, to: Long): List<SubjectRow> {
+    fun rows(
+        acts: List<ActivityEntity>, entries: List<TimeEntryEntity>, from: Long, to: Long,
+        includeUntrackedCompletion: Boolean = true,
+    ): List<SubjectRow> {
         val inRange = acts.filter { it.dateEpochDay in from..to }
         val byId = acts.associateBy { it.id }
         val linked = entries.mapNotNull { it.activityId }.toSet()
-        val actual = HashMap<String, Int>()
+        val actual = HashMap<String, Long>()
         entries.filter { it.dateEpochDay in from..to }.forEach { e ->
-            val s = e.activityId?.let { byId[it] }?.subject ?: return@forEach
-            actual[s] = (actual[s] ?: 0) + e.minutes
+            val s = e.activityId?.let { byId[it] }?.subject ?: e.subject ?: return@forEach
+            actual[s] = (actual[s] ?: 0L) + e.durationMillis
         }
-        inRange.filter { it.subject != null && it.status == ActivityStatus.COMPLETED && it.id !in linked }.forEach {
-            actual[it.subject!!] = (actual[it.subject] ?: 0) + (it.endMinute - it.startMinute)
+        inRange.filter { includeUntrackedCompletion && it.subject != null && it.status == ActivityStatus.COMPLETED && it.id !in linked }.forEach {
+            actual[it.subject!!] = (actual[it.subject] ?: 0L) + (it.endMinute - it.startMinute) * 60_000L
         }
         val planned = inRange.filter { it.subject != null }.groupBy { it.subject!! }
             .mapValues { (_, l) -> l.sumOf { it.endMinute - it.startMinute } }
         val tests = inRange.filter { it.subject != null && it.taskType == "test" && it.status == ActivityStatus.COMPLETED }
             .groupBy { it.subject!! }.mapValues { (_, l) -> l.sumOf { it.quantity ?: 0 } }
         return (actual.keys + planned.keys + tests.keys).map {
-            SubjectRow(it, actual[it] ?: 0, planned[it] ?: 0, tests[it] ?: 0)
+            SubjectRow(it, ((actual[it] ?: 0L) / 60_000L).toInt(), planned[it] ?: 0, tests[it] ?: 0)
         }.sortedByDescending { it.actualMinutes }
     }
 

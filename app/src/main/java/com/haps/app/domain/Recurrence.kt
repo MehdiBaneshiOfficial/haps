@@ -67,7 +67,29 @@ object RecurrenceEngine {
 /** One day's part of a time span. */
 data class DaySlice(val epochDay: Long, val startMinute: Int, val endMinute: Int)
 
+data class RecordedSlice(val epochDay: Long, val startMinute: Int, val endMinute: Int, val millis: Long)
+
 object SessionSplitter {
+    /** Use elapsed instants and local dates, including midnight and daylight-saving transitions. */
+    fun recorded(start: java.time.Instant, end: java.time.Instant, zone: java.time.ZoneId): List<RecordedSlice> {
+        val slices = mutableListOf<RecordedSlice>()
+        var cursor = start
+        while (cursor.isBefore(end)) {
+            val local = cursor.atZone(zone)
+            val date = local.toLocalDate()
+            val midnight = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val stop = minOf(end, midnight)
+            val from = local.hour * 60 + local.minute
+            val stopLocal = stop.atZone(zone)
+            val stopMinute = stopLocal.hour * 60 + stopLocal.minute +
+                if (stopLocal.second == 0 && stopLocal.nano == 0) 0 else 1
+            val to = if (stop == midnight) MINUTES_PER_DAY else stopMinute.coerceIn(from + 1, MINUTES_PER_DAY)
+            slices += RecordedSlice(date.toEpochDay(), from, to, java.time.Duration.between(cursor, stop).toMillis())
+            cursor = stop
+        }
+        return slices
+    }
+
     /** Splits [start]..[end] at midnight into per-day minute ranges; slices shorter than one minute are dropped. */
     fun split(start: LocalDateTime, end: LocalDateTime): List<DaySlice> {
         if (!end.isAfter(start)) return emptyList()

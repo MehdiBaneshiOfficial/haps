@@ -96,6 +96,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     val timer by vm.timer.collectAsStateWithLifecycle()
     val subjects by vm.subjects.collectAsStateWithLifecycle()
     val isNew = req.id == 0L
+    val tracked by remember(req.id) { vm.observeMinutesForActivity(req.id) }.collectAsStateWithLifecycle(initialValue = 0)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var loaded by remember { mutableStateOf(isNew) }
@@ -180,6 +181,9 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         subject = if (category == ActivityCategory.STUDY) subject else null,
         taskType = if (category == ActivityCategory.STUDY) taskType else null,
         quantity = if (category == ActivityCategory.STUDY) quantity else null,
+        studyTargetMinutes = original?.takeIf {
+            category == ActivityCategory.STUDY && it.endMinute - it.startMinute == end - start
+        }?.studyTargetMinutes,
         ruleId = original?.ruleId, ruleOverride = original?.ruleId != null && !(inSeries && applyAll),
     )
 
@@ -342,6 +346,9 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
             // Done / timer (existing parts only)
             if (!isNew) {
+                if (tracked > 0 && category == ActivityCategory.STUDY) {
+                    Text("${tracked.fa()} دقیقه مطالعه ثبت شده", color = c.sub)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val done = status == ActivityStatus.COMPLETED
                     Pill(if (done) "انجام شد ✓" else "انجام شد", done, Modifier.weight(1f)) {
@@ -352,9 +359,8 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                     if (running) {
                         Pill("توقف تایمر", false, Modifier.weight(1f)) { vm.stopTimer(); onClose() }
                     } else if (canStart) {
-                        Pill("▶ شروع تایمر", false, Modifier.weight(1f)) {
-                            vm.startTimer(req.id, effectiveTitle.ifBlank { "برنامه" }, category, (end - start).coerceAtLeast(1))
-                            onClose()
+                        Pill(if (tracked > 0) "▶ ادامهٔ پارت" else "▶ شروع تایمر", false, Modifier.weight(1f)) {
+                            vm.startBlock(req.id, onClose)
                         }
                     }
                 }

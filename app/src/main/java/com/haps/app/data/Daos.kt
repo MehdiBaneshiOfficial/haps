@@ -111,10 +111,30 @@ interface RuleDao {
     suspend fun deleteById(id: Long)
 }
 
+data class BlockMinutes(val activityId: Long, val minutes: Int)
+
 @Dao
 interface TimeEntryDao {
     @Query("SELECT * FROM time_entries WHERE dateEpochDay = :day ORDER BY startMinute, id")
     fun observeByDate(day: Long): Flow<List<TimeEntryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertReceipt(receipt: TimerReceipt): Long
+
+    @Query("SELECT COALESCE(SUM(COALESCE(recordedMillis, MAX(0, endMinute - startMinute) * 60000)), 0) / 60000 FROM time_entries WHERE activityId = :id")
+    suspend fun minutesForActivity(id: Long): Int
+
+    @Query("SELECT t.activityId AS activityId, SUM(COALESCE(t.recordedMillis, MAX(0, t.endMinute - t.startMinute) * 60000)) / 60000 AS minutes " +
+        "FROM time_entries t JOIN activities a ON a.id = t.activityId WHERE a.dateEpochDay BETWEEN :from AND :to GROUP BY t.activityId")
+    fun observeBlockMinutes(from: Long, to: Long): Flow<List<BlockMinutes>>
+
+    @Query("SELECT COALESCE(SUM(COALESCE(recordedMillis, MAX(0, endMinute - startMinute) * 60000)), 0) / 60000 " +
+        "FROM time_entries WHERE activityId = :id")
+    fun observeMinutesForActivity(id: Long): Flow<Int>
+
+    @Query("UPDATE time_entries SET subject = :subject WHERE activityId = :id")
+    suspend fun updateLinkedSubject(id: Long, subject: String?)
+
 
     @Query("SELECT * FROM time_entries WHERE dateEpochDay BETWEEN :from AND :to ORDER BY dateEpochDay, startMinute")
     fun observeRange(from: Long, to: Long): Flow<List<TimeEntryEntity>>

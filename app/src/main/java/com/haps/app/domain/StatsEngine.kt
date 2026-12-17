@@ -8,8 +8,9 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 /** One stretch of real time on one day. [real] = timer/log entry; false = a planned block marked done without a log. */
-data class StatSpan(val day: Long, val start: Int, val end: Int, val cat: ActivityCategory, val title: String, val real: Boolean) {
-    val minutes: Int get() = (end - start).coerceAtLeast(0)
+data class StatSpan(val day: Long, val start: Int, val end: Int, val cat: ActivityCategory, val title: String, val real: Boolean, val recordedMillis: Long? = null) {
+    val durationMillis: Long get() = recordedMillis?.coerceAtLeast(0) ?: (end - start).coerceAtLeast(0) * 60_000L
+    val minutes: Int get() = (durationMillis / 60_000L).toInt()
 }
 
 data class PlanCounts(val done: Int, val skipped: Int, val pending: Int, val plannedMinutes: Int) {
@@ -26,10 +27,10 @@ object StatsEngine {
     /** Same counting rule as [CategoryReport]: timer entries, plus done planned blocks that have no linked entry. */
     fun spans(acts: List<ActivityEntity>, entries: List<TimeEntryEntity>): List<StatSpan> {
         val linked = entries.mapNotNull { it.activityId }.toSet()
-        val real = entries.map { StatSpan(it.dateEpochDay, it.startMinute, it.endMinute, it.category, it.title, true) }
+        val real = entries.map { StatSpan(it.dateEpochDay, it.startMinute, it.endMinute, it.category, it.title, true, it.recordedMillis) }
         val doneOnly = acts.filter { it.status == ActivityStatus.COMPLETED && it.id !in linked }
             .map { StatSpan(it.dateEpochDay, it.startMinute, it.endMinute, it.category, it.title, false) }
-        return (real + doneOnly).filter { it.minutes > 0 }.sortedWith(compareBy({ it.day }, { it.start }))
+        return (real + doneOnly).filter { it.durationMillis > 0 }.sortedWith(compareBy({ it.day }, { it.start }))
     }
 
     fun inRange(spans: List<StatSpan>, from: LocalDate, to: LocalDate): List<StatSpan> {
@@ -37,10 +38,10 @@ object StatsEngine {
         return spans.filter { it.day in a..b }
     }
 
-    fun total(spans: List<StatSpan>): Int = spans.sumOf { it.minutes }
+    fun total(spans: List<StatSpan>): Int = (spans.sumOf { it.durationMillis } / 60_000L).toInt()
 
     fun byCategory(spans: List<StatSpan>): Map<ActivityCategory, Int> =
-        ActivityCategory.entries.associateWith { c -> spans.filter { it.cat == c }.sumOf { it.minutes } }
+        ActivityCategory.entries.associateWith { c -> total(spans.filter { it.cat == c }) }
 
     /** Minutes per day for every date in [from]..[to] (oldest first), split by category. */
     fun daily(spans: List<StatSpan>, from: LocalDate, to: LocalDate): List<Pair<LocalDate, Map<ActivityCategory, Int>>> {

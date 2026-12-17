@@ -3,6 +3,7 @@ package com.haps.app
 import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
+import com.haps.app.data.TimeEntryEntity
 import com.haps.app.domain.Coach
 import com.haps.app.domain.CoachAction
 import com.haps.app.domain.CoachInput
@@ -93,7 +94,10 @@ class CoachTest {
         val past = ActivityEntity(1, "شیمی", dateEpochDay = today - 1, startMinute = 0, endMinute = 300,
             category = ActivityCategory.STUDY, status = ActivityStatus.COMPLETED, subject = "chemistry")
         val busy = block(2, 16 * 60, 18 * 60)
-        val msg = Coach.analyze(at(15, 50, acts = listOf(past, busy))).first { it.key == "neglect_math" }
+        val msg = Coach.analyze(at(15, 50, acts = listOf(past, busy)).copy(entries = listOf(
+            TimeEntryEntity(activityId = past.id, title = past.title, category = ActivityCategory.STUDY,
+                dateEpochDay = past.dateEpochDay, startMinute = past.startMinute, endMinute = past.endMinute),
+        ))).first { it.key == "neglect_math" }
         val plan = msg.actions.first() as CoachAction.Plan
         assertEquals(18 * 60, plan.start)
         assertEquals(45, plan.minutes)
@@ -104,7 +108,10 @@ class CoachTest {
         val past = ActivityEntity(1, "شیمی", dateEpochDay = today - 1, startMinute = 0, endMinute = 300,
             category = ActivityCategory.STUDY, status = ActivityStatus.COMPLETED, subject = "chemistry")
         val busy = block(2, 16 * 60, 24 * 60)
-        val msg = Coach.analyze(at(15, 50, acts = listOf(past, busy))).first { it.key == "neglect_math" }
+        val msg = Coach.analyze(at(15, 50, acts = listOf(past, busy)).copy(entries = listOf(
+            TimeEntryEntity(activityId = past.id, title = past.title, category = ActivityCategory.STUDY,
+                dateEpochDay = past.dateEpochDay, startMinute = past.startMinute, endMinute = past.endMinute),
+        ))).first { it.key == "neglect_math" }
         assertTrue(msg.actions.isEmpty())
         assertFalse(msg.text.contains("بذارم"))
     }
@@ -119,4 +126,9 @@ class CoachTest {
         assertTrue(top.text.contains("الان"))
         assertFalse(top.text.contains("دقیقه دیگه"))
     }
+    @Test fun checkingOffAPlanDoesNotInventStudyTime() {
+        val done = block(3, 10 * 60, 14 * 60).copy(status = ActivityStatus.COMPLETED)
+        assertFalse(Coach.analyze(input(listOf(done))).any { it.key == "goal_done" })
+    }
+
 }

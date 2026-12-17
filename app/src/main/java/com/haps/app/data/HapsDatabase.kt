@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ActivityEntity::class, DailyGoalEntity::class, UserPreferenceEntity::class,
         RecurrenceRuleEntity::class, TimeEntryEntity::class, BehaviorEventEntity::class, SubjectEntity::class,
-        ExamEntity::class, ExamScoreEntity::class,
+        ExamEntity::class, ExamScoreEntity::class, TimerReceipt::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -114,9 +114,19 @@ abstract class HapsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE activities ADD COLUMN studyTargetMinutes INTEGER")
+                db.execSQL("ALTER TABLE time_entries ADD COLUMN subject TEXT")
+                db.execSQL("ALTER TABLE time_entries ADD COLUMN recordedMillis INTEGER")
+                db.execSQL("UPDATE time_entries SET subject = (SELECT subject FROM activities WHERE activities.id = time_entries.activityId) WHERE activityId IS NOT NULL")
+                db.execSQL("CREATE TABLE IF NOT EXISTS timer_receipts (sessionKey TEXT NOT NULL PRIMARY KEY)")
+            }
+        }
+
         fun create(context: Context): HapsDatabase =
             Room.databaseBuilder(context.applicationContext, HapsDatabase::class.java, "haps.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
     }
 }

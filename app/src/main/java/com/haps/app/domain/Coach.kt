@@ -68,28 +68,37 @@ object Coach {
         val todayActs = i.acts.filter { it.dateEpochDay == today }
         val study = { a: ActivityEntity -> a.category == ActivityCategory.STUDY }
 
-        // study minutes per day (timer entries of study blocks, plus done blocks without a timer)
-        val linked = i.entries.mapNotNull { it.activityId }.toSet()
-        fun studyMin(day: Long): Int =
-            i.entries.filter { it.dateEpochDay == day && it.category == ActivityCategory.STUDY }.sumOf { it.minutes } +
-                i.acts.filter { it.dateEpochDay == day && study(it) && it.status == ActivityStatus.COMPLETED && it.id !in linked }
-                    .sumOf { it.endMinute - it.startMinute }
+        val recorded = StudyProgress.recordedByDay(i.entries)
+        fun studyMin(day: Long): Int = recorded[day] ?: 0
         val running = i.timer
-        val todayMin = studyMin(today) + if (running?.category == ActivityCategory.STUDY) running.elapsed else 0
+        val live = if (running?.category == ActivityCategory.STUDY) {
+            val zone = java.time.ZoneId.systemDefault()
+            val midnight = java.time.Instant.ofEpochMilli(running.nowMs).atZone(zone).toLocalDate()
+                .atStartOfDay(zone).toInstant().toEpochMilli()
+            ((running.nowMs - maxOf(midnight, running.startMs)).coerceAtLeast(0) / 60_000L).toInt()
+        } else 0
+        val todayMin = studyMin(today) + live
         val pastDays = (1..13).map { today - it }
         val activeDays = pastDays.filter { studyMin(it) > 0 }
         val avgDay = if (activeDays.isEmpty()) 0 else activeDays.sumOf { studyMin(it) } / activeDays.size
 
         // the user's strongest study hours over the last two weeks
-        val hours = IntArray(24)
+        val hours = DoubleArray(24)
         i.entries.filter { it.category == ActivityCategory.STUDY }.forEach { e ->
             var m = e.startMinute
-            while (m < e.endMinute) { val h = (m / 60).coerceIn(0, 23); val nx = minOf(e.endMinute, (h + 1) * 60); hours[h] += nx - m; m = nx }
+            val scale = e.durationMillis / 60_000.0 / (e.endMinute - e.startMinute).coerceAtLeast(1)
+            while (m < e.endMinute) {
+                val h = (m / 60).coerceIn(0, 23)
+                val nx = minOf(e.endMinute, (h + 1) * 60)
+                if (nx <= m) break
+                hours[h] += (nx - m) * scale
+                m = nx
+            }
         }
         val peak = hours.indices.maxByOrNull { hours[it] }?.takeIf { hours[it] >= 120 }
 
         // subject minutes over the last 7 days (for "neglected")
-        val rows = SubjectStats.rows(i.acts, i.entries, today - 6, today)
+        val rows = SubjectStats.rows(i.acts, i.entries, today - 6, today, includeUntrackedCompletion = false)
         val neglected = SubjectStats.neglected(rows, i.subjects.map { it.first })
         val weekMin = rows.associate { it.subjectId to it.actualMinutes }
         val nightEnd = 23 * 60
@@ -203,7 +212,7 @@ object Coach {
             if (pick != null && part >= MIN_PART) out += CoachMessage(
                 "peak_${peak}", 72, CoachMood.FOCUSED,
                 "این ساعت‌ها (${clock(peak * 60)} تا ${clock((peak + 2) * 60)}) معمولاً بهترین زمان مطالعه‌ته و الان این بازه خالیه. ${dur(part)} «${name[pick]}» بزنیم؟",
-                "در دو هفتهٔ اخیر بیشترین مطالعه‌ت حدود ساعت ${clock(peak * 60)} بوده (${dur(hours[peak])}).",
+                "در دو هفتهٔ اخیر بیشترین مطالعه‌ت حدود ساعت ${clock(peak * 60)} بوده (${dur(hours[peak].toInt())}).",
                 listOf(CoachAction.Plan(pick, name[pick] ?: pick, null, nowMin, part, true, "▶ ${name[pick]} · ${dur(part)}")),
             )
         }

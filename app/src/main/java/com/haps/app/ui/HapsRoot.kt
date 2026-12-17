@@ -103,7 +103,10 @@ fun HapsRoot(vm: MainViewModel) {
                 if (tab == 0) {
                     HomeScreen(vm, onOpenPlanner = { lvl -> vm.level.value = lvl; vm.selectedDate.value = java.time.LocalDate.now(); tab = 1 }, onOpenTimer = { focus = true }, onOpenStats = { tab = 2 }, onOpenLeagues = { tab = 3 }, onEdit = { editor = it })
                 } else if (tab == 2) {
-                    StatsScreen(vm)
+                    StatsScreen(vm, onOpenBlock = { editor = it }, onOpenRecovery = {
+                        vm.recoveryRequested.value = true
+                        tab = 0
+                    })
                 } else if (tab == 3) {
                     com.haps.app.ui.screens.LeaguesScreen(onOpenSignIn = { introPage = 99 })
                 } else if (tab == 4) {

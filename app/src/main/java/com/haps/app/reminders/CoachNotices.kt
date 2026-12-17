@@ -56,8 +56,7 @@ object CoachNotices {
         val minute = LocalTime.now().let { it.hour * 60 + it.minute }
         app.repository.materialize(today, today.plusDays(7))
         val data = app.repository.observeRange(today.minusDays(30), today.plusDays(1)).first()
-        val study = StatsEngine.spans(data.activities, data.entries).filter { it.cat == ActivityCategory.STUDY }
-        val perDay = study.groupBy { it.day }.mapValues { (_, l) -> l.sumOf { it.minutes } }
+        val perDay = StudyProgress.recordedByDay(data.entries)
         val goal = DailyGoal.current(app)
         val done = perDay[day] ?: 0
         var streak = 0
@@ -93,7 +92,7 @@ object CoachNotices {
         }
 
         // پیشنهاد روتین: حداکثر هفته‌ای یک‌بار، عصرها
-        if (minute in 1020 until 1200 && study.isNotEmpty()) once(app, "idea@${day / 7}") {
+        if (minute in 1020 until 1200 && perDay.values.any { it > 0 }) once(app, "idea@${day / 7}") {
             RoutineSuggestions.load(app).firstOrNull()?.let {
                 post(app, 2004, "یه پیشنهاد برات دارم 💡", "${it.idea.title}، هر روز ${it.idea.minutes} دقیقه. ببین و اگه خواستی تأیید کن.", mentor = true)
             } ?: false

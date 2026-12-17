@@ -34,7 +34,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
             StartNotice.ACTION_START -> {
                 nm.cancel(StartNotice.notificationId(id))
                 val a = app.repository.getActivity(id) ?: return
-                TimerController.start(app, a.id, a.title, a.category, (a.endMinute - a.startMinute).coerceAtLeast(1))
+                if (a.status == ActivityStatus.PENDING) TimerController.startActivity(app, id)
             }
             StartNotice.ACTION_SNOOZE -> {
                 nm.cancel(StartNotice.notificationId(id))

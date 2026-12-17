@@ -53,9 +53,6 @@ import kotlin.math.roundToInt
 @Composable
 fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone: () -> Unit) {
     val c = Clay.c
-    val appCtx = androidx.compose.ui.platform.LocalContext.current
-    val doStop = { com.haps.app.guard.FocusLock.releaseTimerLock(appCtx); onStop() }
-    val doDone = { com.haps.app.guard.FocusLock.releaseTimerLock(appCtx); onDone() }
     val view = LocalView.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -128,14 +125,14 @@ fun FocusScreen(s: TimerSession, onClose: () -> Unit, onStop: () -> Unit, onDone
 
         if (s.activityId != null) {
             Box(
-                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = doDone),
+                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = onDone),
                 contentAlignment = Alignment.Center,
             ) { Text("پایان و علامت «انجام شد»", style = MaterialTheme.typography.titleSmall, color = onBg) }
             Spacer(Modifier.height(10.dp))
         }
         Box(
-            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(onClick = doStop),
+            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).clickable(onClick = onStop),
             contentAlignment = Alignment.Center,
-        ) { Text("پایان و ثبت", style = MaterialTheme.typography.titleMedium, color = c.ac) }
+        ) { Text(if (s.activityId != null) "ثبت و ادامه بعداً" else "پایان و ثبت", style = MaterialTheme.typography.titleMedium, color = c.ac) }
     }
 }

@@ -12,7 +12,7 @@ import com.haps.app.domain.StudyOutcome
 import com.haps.app.domain.StudyBlockPreference
 import com.haps.app.domain.StudyRoutineFilter
 import com.haps.app.domain.CoachFeedback
-import com.haps.app.domain.StatsEngine
+import com.haps.app.domain.StudyProgress
 import com.haps.app.domain.RecoveryMove
 import com.haps.app.domain.RecoveryPlan
 import com.haps.app.domain.RecoveryPlanner
@@ -106,6 +106,7 @@ data class StatsWindow(val period: StatsPeriod, val from: LocalDate, val to: Loc
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as HapsApp).repository
     val coachMemory = CoachMemory(app)
+    private val timerApp = app as HapsApp
 
     private val share = SharingStarted.WhileSubscribed(5_000)
 
@@ -178,6 +179,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, share, emptyList())
 
     /** Real time logged today — feeds the study-hours hero on Home. */
+    val todayBlockMinutes = today.flatMapLatest { repo.observeBlockMinutes(it) }
+        .stateIn(viewModelScope, share, emptyMap())
+    val recoveryRequested = MutableStateFlow(false)
+
     val todayEntries: StateFlow<List<TimeEntryEntity>> = today
         .flatMapLatest { repo.observeEntriesForDay(it) }
         .stateIn(viewModelScope, share, emptyList())
@@ -212,11 +217,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.stateIn(viewModelScope, share, UiState.Loading)
 
     /** Stats screen: which period and which date inside it. Opens on today. */
-    val statsPeriod = MutableStateFlow(StatsPeriod.DAY)
+    val statsPeriod = MutableStateFlow(StatsPeriod.WEEK)
     val statsAnchor = MutableStateFlow(LocalDate.now())
     val statsWindow: StateFlow<StatsWindow> = combine(statsPeriod, statsAnchor) { p, a -> StatsWindow.of(p, a) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, StatsWindow.of(StatsPeriod.DAY, LocalDate.now()))
     /** Activities + entries of the comparison window and the shown window together (prevFrom..to). */
+    val statsBlockMinutes = statsWindow.flatMapLatest { repo.observeBlockMinutes(it.from, it.to) }
+        .stateIn(viewModelScope, share, emptyMap())
+
     val statsData: StateFlow<UiState<RangeData>> =
         statsWindow.flatMapLatest { w ->
             flow<UiState<RangeData>> {
@@ -403,10 +411,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val coachWeekly = combine(today, coachData) { date, data ->
         val end = date.toEpochDay()
-        val daily = StatsEngine.spans(data.activities, data.entries)
-            .filter { it.cat == ActivityCategory.STUDY }
-            .groupBy { it.day }
-            .mapValues { (_, spans) -> spans.sumOf { it.minutes } }
+        val daily = StudyProgress.recordedByDay(data.entries)
         fun past(start: Long) = (start until start + 7).map { daily[it] ?: 0 }
         val recent = past(end - 7)
         val older = past(end - 14)
@@ -473,8 +478,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val now = LocalDateTime.now()
         if (now.toLocalDate() != date) return RecoveryPlan(emptyList(), emptyList())
         val day = date.toEpochDay()
+        TimerController.flushPending(timerApp)
+        val due = data.activities.filter { it.dateEpochDay == day && RecoveryPlanner.canMove(it) }
+        val logged = due.associate { it.id to repo.minutesForActivity(it.id) }
         return RecoveryPlanner.plan(data.activities, day, now.hour * 60 + now.minute,
-            UserProfile.build(data.activities, data.entries, day), LocalSettings.examDay.value, timer.value?.activityId)
+            UserProfile.build(data.activities, data.entries, day), LocalSettings.examDay.value, timer.value?.activityId, logged)
     }
 
     fun applyRecovery(moves: List<RecoveryMove>, onResult: (Boolean) -> Unit) = launch {
@@ -531,8 +539,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             onUnavailable()
             return@launch
         }
-        startTimer(null, current.title, ActivityCategory.STUDY, expected.minutes)
-        onTimer()
+        if (TimerController.startActivity(timerApp, current.id, expected.minutes)) onTimer() else onUnavailable()
     }
 
     /** "Not now": hides this observation for the rest of the day. */
@@ -547,7 +554,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (a) {
             is com.haps.app.domain.CoachAction.StartBlock -> {
                 if (timer.value != null || repo.getActivity(a.activityId)?.status != ActivityStatus.PENDING) return@launch
-                startTimer(a.activityId, a.title, ActivityCategory.STUDY, a.minutes.coerceAtLeast(5))
+                if (!TimerController.startActivity(timerApp, a.activityId, a.minutes.coerceAtLeast(5))) return@launch
                 recordCoach(key, CoachFeedback.APPLIED, a.activityId)
                 onTimer()
             }
@@ -570,7 +577,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         category = ActivityCategory.STUDY, subject = a.subjectId, taskType = a.taskType),
                 )
                 recordCoach(key, CoachFeedback.APPLIED, id)
-                if (a.startNow) { startTimer(id, title, ActivityCategory.STUDY, end - start); onTimer() }
+                if (a.startNow && TimerController.startActivity(timerApp, id)) onTimer()
             }
         }
     }
@@ -578,26 +585,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // Activities
     suspend fun getActivity(id: Long) = repo.getActivity(id)
+    fun observeMinutesForActivity(id: Long) = repo.observeMinutesForActivity(id)
     suspend fun recommend(spec: com.haps.app.domain.TaskSpec) = repo.recommend(spec)
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =
         repo.findOverlaps(date, start, end, excludeId)
 
     fun saveActivity(activity: ActivityEntity, onDone: () -> Unit) = launch {
-        repo.saveActivity(activity); onDone()
+        val previous = activity.id.takeIf { it > 0 }?.let { repo.getActivity(it) }
+        val finishing = previous?.status != ActivityStatus.COMPLETED && activity.status == ActivityStatus.COMPLETED
+        if (finishing && previous != null && timer.value?.activityId == activity.id) {
+            repo.saveActivity(activity.copy(status = ActivityStatus.PENDING))
+            stopTimer(markDone = true)
+        } else {
+            repo.saveActivity(activity)
+            if (finishing && previous != null) {
+                coachMemory.resolve(activity.id, completed = true)
+                offerReview(activity.id)
+            }
+        }
+        onDone()
     }
 
-    /** "Start studying" with no planned block: makes a block for [subject] starting now and runs the timer on it. */
-    fun startFreeStudy(subject: SubjectEntity, nowMinute: Int, onStarted: () -> Unit) = launch {
-        val start = nowMinute.coerceIn(0, 1439)
-        val end = (start + 60).coerceAtMost(1440)
-        val id = repo.addActivity(
-            ActivityEntity(
-                title = subject.name, dateEpochDay = LocalDate.now().toEpochDay(), startMinute = start, endMinute = end,
-                category = ActivityCategory.STUDY, subject = subject.id,
-            ),
-        )
-        startTimer(id, subject.name, ActivityCategory.STUDY, end - start)
-        onStarted()
+    fun startFreeStudy(subject: SubjectEntity?, onStarted: () -> Unit) {
+        if (TimerController.start(timerApp, null, subject?.name ?: "مطالعهٔ آزاد", ActivityCategory.STUDY, 60, subject?.id)) {
+            onStarted()
+        }
+    }
+
+    fun startBlock(id: Long, onStarted: () -> Unit = {}) = launch {
+        if (TimerController.startActivity(timerApp, id)) onStarted()
     }
 
     fun deleteActivity(id: Long, onDone: () -> Unit) = launch { repo.deleteActivity(id); onDone() }
@@ -617,29 +633,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSeriesFrom(id: Long, onDone: () -> Unit) = launch { repo.deleteSeriesFrom(id); onDone() }
 
     // Timer
-    fun startTimer(activityId: Long?, title: String, category: ActivityCategory, plannedMinutes: Int) =
-        TimerController.start(getApplication<Application>(), activityId, title, category, plannedMinutes)
-
-    /** Ends the timer (its real time is logged); [markDone] also completes the linked activity. */
     fun stopTimer(markDone: Boolean = false) {
-        val ended = TimerController.stop(getApplication<Application>())
-        val id = ended?.activityId
-        if (id != null) launch {
-            if (markDone) {
-                repo.setActivityStatus(id, ActivityStatus.COMPLETED)
-                coachMemory.resolve(id, completed = true)
-            }
-            offerReview(id)
-        }
+        TimerController.stop(timerApp, complete = markDone)
     }
 
     // Spaced review: only offered, never added without a tap
     private val _reviewOffer = MutableStateFlow<ActivityEntity?>(null)
     val reviewOffer: StateFlow<ActivityEntity?> = _reviewOffer
 
+    init {
+        viewModelScope.launch {
+            TimerController.completions.collect { activity ->
+                coachMemory.resolve(activity.id, completed = true)
+                offerReview(activity.id)
+            }
+        }
+    }
+
     private suspend fun offerReview(id: Long) {
         val a = repo.getActivity(id) ?: return
-        if (a.category == ActivityCategory.STUDY && a.taskType != "review" && a.taskType != "routine") _reviewOffer.value = a
+        if (a.status == ActivityStatus.COMPLETED && a.category == ActivityCategory.STUDY && a.taskType != "review" && a.taskType != "routine") _reviewOffer.value = a
     }
 
     fun dismissReview() { _reviewOffer.value = null }
@@ -670,6 +683,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteEntry(id: Long) = launch { repo.deleteEntry(id) }
     fun setStatus(id: Long, status: ActivityStatus) = launch {
+        if (repo.getActivity(id)?.status == status) return@launch
+        if (timer.value?.activityId == id) {
+            if (status == ActivityStatus.COMPLETED) {
+                stopTimer(markDone = true)
+                return@launch
+            }
+            if (status == ActivityStatus.SKIPPED) stopTimer()
+        }
         repo.setActivityStatus(id, status)
         coachMemory.resolve(id, when (status) {
             ActivityStatus.COMPLETED -> true
