@@ -33,24 +33,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.CoachFeedback
 import com.haps.app.domain.CoachTone
 import com.haps.app.domain.CoachMessage
-import com.haps.app.domain.CoachMood
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.components.Phoenix
 import com.haps.app.ui.components.PhoenixMood
+import com.haps.app.ui.components.phoenix
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.fa
 import kotlinx.coroutines.delay
 
-private fun CoachMood.phoenix() = when (this) {
-    CoachMood.HAPPY -> PhoenixMood.HAPPY
-    CoachMood.FOCUSED -> PhoenixMood.FOCUSED
-    CoachMood.THINKING -> PhoenixMood.THINKING
-    CoachMood.SLEEPING -> PhoenixMood.SLEEPING
-    CoachMood.READING -> PhoenixMood.READING
-    CoachMood.SURPRISED -> PhoenixMood.SURPRISED
-}
+
 
 /**
  * The coach on Home. It re-analyses every minute; when what it wants to say changes it "thinks" for a moment and
@@ -91,7 +84,13 @@ fun CoachCard(vm: MainViewModel, onOpenTimer: () -> Unit, onOpenStats: () -> Uni
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Phoenix(msg.mood.phoenix(), Modifier.size(54.dp))
+            val pose = when (msg.key) {
+                "long_session" -> PhoenixMood.BREAK
+                "goal_done", "streak" -> PhoenixMood.ACHIEVEMENT
+                "goal_pace", "empty_day" -> PhoenixMood.REPLAN
+                else -> if (msg.key.startsWith("soon_")) PhoenixMood.REMINDER else msg.mood.phoenix()
+            }
+            Phoenix(pose, Modifier.size(54.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(c.ac))

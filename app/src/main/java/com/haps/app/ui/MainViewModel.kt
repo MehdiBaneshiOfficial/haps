@@ -13,6 +13,10 @@ import com.haps.app.domain.StudyBlockPreference
 import com.haps.app.domain.StudyRoutineFilter
 import com.haps.app.domain.CoachFeedback
 import com.haps.app.domain.StatsEngine
+import com.haps.app.domain.RecoveryMove
+import com.haps.app.domain.RecoveryPlan
+import com.haps.app.domain.RecoveryPlanner
+import com.haps.app.domain.UserProfile
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.DailyGoalEntity
@@ -50,6 +54,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -452,6 +459,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun recordCoach(key: String, feedback: CoachFeedback? = null, activityId: Long? = null) {
         val n = LocalDateTime.now()
         coachMemory.record(key, n.toLocalDate().toEpochDay(), n.hour / 6, feedback, activityId)
+    }
+
+    private val recoveryMutex = Mutex()
+    private val recoveryUndo = MutableStateFlow<List<RecoveryMove>>(emptyList())
+    val canUndoRecovery = recoveryUndo.map { it.isNotEmpty() }.stateIn(viewModelScope, share, false)
+
+    suspend fun previewRecovery(): RecoveryPlan {
+        val date = LocalDate.now()
+        val tomorrow = date.plusDays(1)
+        repo.materialize(date, tomorrow)
+        val data = repo.observeRange(date.minusDays(UserProfile.WINDOW.toLong()), tomorrow).first()
+        val now = LocalDateTime.now()
+        if (now.toLocalDate() != date) return RecoveryPlan(emptyList(), emptyList())
+        val day = date.toEpochDay()
+        return RecoveryPlanner.plan(data.activities, day, now.hour * 60 + now.minute,
+            UserProfile.build(data.activities, data.entries, day), LocalSettings.examDay.value, timer.value?.activityId)
+    }
+
+    fun applyRecovery(moves: List<RecoveryMove>, onResult: (Boolean) -> Unit) = launch {
+        val applied = recoveryMutex.withLock {
+            if (!saveRecovery(moves, undo = false)) false else {
+                recoveryUndo.value = moves.toList()
+                true
+            }
+        }
+        onResult(applied)
+    }
+
+    fun undoRecovery(onResult: (Boolean) -> Unit) = launch {
+        val restored = recoveryMutex.withLock {
+            val moves = recoveryUndo.value
+            if (!saveRecovery(moves, undo = true)) false else {
+                recoveryUndo.value = emptyList()
+                true
+            }
+        }
+        onResult(restored)
+    }
+
+    private suspend fun saveRecovery(moves: List<RecoveryMove>, undo: Boolean): Boolean = try {
+        if (!undo) {
+            val date = LocalDate.now()
+            repo.materialize(date, date.plusDays(1))
+        }
+        repo.applyRecovery(moves, undo) { timer.value?.activityId }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     suspend fun rescueSuggestion(): RescueSuggestion? {

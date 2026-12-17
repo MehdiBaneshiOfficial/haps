@@ -15,6 +15,9 @@ interface ActivityDao {
     @Query("SELECT * FROM activities WHERE dateEpochDay BETWEEN :from AND :to")
     fun observeRange(from: Long, to: Long): Flow<List<ActivityEntity>>
 
+    @Query("SELECT * FROM activities WHERE dateEpochDay BETWEEN :from AND :to")
+    suspend fun getRange(from: Long, to: Long): List<ActivityEntity>
+
     @Query("SELECT * FROM activities WHERE id = :id")
     suspend fun getById(id: Long): ActivityEntity?
 
@@ -115,6 +118,10 @@ interface TimeEntryDao {
 
     @Query("SELECT * FROM time_entries WHERE dateEpochDay BETWEEN :from AND :to ORDER BY dateEpochDay, startMinute")
     fun observeRange(from: Long, to: Long): Flow<List<TimeEntryEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM time_entries WHERE activityId = :id AND " +
+        "(dateEpochDay > :day OR (dateEpochDay = :day AND endMinute > :start)))")
+    suspend fun hasWorkAfter(id: Long, day: Long, start: Int): Boolean
 
     @Insert suspend fun insertAll(entries: List<TimeEntryEntity>)
 

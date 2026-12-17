@@ -44,10 +44,9 @@ fun Modifier.clay(radius: Dp = 20.dp, depth: Dp = 5.dp, fill: Color? = null, lip
     val edge = lip ?: p.line
     drawBehind {
         val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
-        val lipPx = depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
-        val sw = 2.dp.toPx()
-        // lip
-        drawRoundRect(edge, Offset(0f, lipPx), size, r)
+        val lipPx = if (p.softSurfaces) 0f else depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
+        val sw = (if (p.softSurfaces) 1.dp else 2.dp).toPx()
+        if (lipPx > 0) drawRoundRect(edge, Offset(0f, lipPx), size, r)
         // face
         drawRoundRect(face, Offset.Zero, size, r)
         // outline
@@ -60,7 +59,7 @@ fun Modifier.clayAccent(radius: Dp = 16.dp, depth: Dp = 4.dp): Modifier = compos
     val p = LocalClay.current
     drawBehind {
         val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
-        val lipPx = depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
+        val lipPx = if (p.softSurfaces) 1.dp.toPx() else depth.toPx().coerceIn(2.dp.toPx(), 4.dp.toPx())
         drawRoundRect(p.acEdge, Offset(0f, lipPx), size, r)
         drawRoundRect(p.ac, Offset.Zero, size, r)
     }

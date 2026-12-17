@@ -5,8 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.haps.app.R
-import com.haps.app.domain.CoachMood
+import androidx.annotation.DrawableRes
 
 object Notifications {
     const val CHANNEL_TIMER = "timer"
@@ -45,15 +44,7 @@ object Notifications {
     private val mascotCache = HashMap<Int, Bitmap>()
 
     /** The Phoenix in the given mood, scaled down for a notification's large icon. Null if it cannot be decoded. */
-    fun mascot(context: Context, mood: CoachMood): Bitmap? {
-        val res = when (mood) {
-            CoachMood.HAPPY -> R.drawable.phoenix_happy
-            CoachMood.FOCUSED -> R.drawable.phoenix_focused
-            CoachMood.THINKING -> R.drawable.phoenix_thinking
-            CoachMood.SLEEPING -> R.drawable.phoenix_sleeping
-            CoachMood.READING -> R.drawable.phoenix_reading
-            CoachMood.SURPRISED -> R.drawable.phoenix_surprised
-        }
+    fun mascot(context: Context, @DrawableRes res: Int): Bitmap? {
         synchronized(mascotCache) { mascotCache[res]?.let { return it } }
         return runCatching {
             val target = 256

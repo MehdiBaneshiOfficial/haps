@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import com.haps.app.data.SubjectEntity
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityStatus
 import com.haps.app.ui.components.MiniTimeline
+import com.haps.app.ui.components.Phoenix
+import com.haps.app.ui.components.PhoenixMood
 import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -49,9 +52,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -251,16 +258,33 @@ private fun StudyHero(
     onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit, onOpenLeagues: () -> Unit,
 ) {
     val c = Clay.c
+    val host = LocalContext.current as? android.app.Activity
+    val view = LocalView.current
+    if (c.softSurfaces && host != null) {
+        DisposableEffect(host, view, c.dark) {
+            val bars = WindowCompat.getInsetsController(host.window, view)
+            bars.isAppearanceLightStatusBars = false
+            onDispose { bars.isAppearanceLightStatusBars = !c.dark }
+        }
+    }
     val time = "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}".toPersianDigits()
     val frac = (minutes.toFloat() / goalMin).coerceIn(0f, 1f)
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-            .background(c.ac)
-            .drawBehind {
-                drawCircle(Color.White.copy(alpha = 0.10f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
-                drawCircle(Color.White.copy(alpha = 0.07f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
-            }
+            .then(if (c.softSurfaces) {
+                Modifier.background(Brush.horizontalGradient(listOf(c.acEdge, Color(0xFF141E3C)))).drawBehind {
+                    val center = Offset(size.width * 0.19f, size.height * 0.53f)
+                    for (radius in listOf(70.dp, 90.dp, 112.dp)) {
+                        drawCircle(c.gold.copy(alpha = 0.24f), radius.toPx(), center, style = Stroke(1.dp.toPx()))
+                    }
+                }
+            } else {
+                Modifier.background(c.ac).drawBehind {
+                    drawCircle(Color.White.copy(alpha = 0.10f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
+                    drawCircle(Color.White.copy(alpha = 0.07f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
+                }
+            })
             .statusBarsPadding().padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -285,7 +309,25 @@ private fun StudyHero(
                     .clickable(onClick = onExam).padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
-        Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
+        if (c.softSurfaces) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(time, modifier = Modifier.weight(1f), fontSize = 64.sp, fontWeight = FontWeight.Bold,
+                    color = Color.White, lineHeight = 74.sp, maxLines = 1)
+                val pose = when {
+                    runningTitle != null -> PhoenixMood.FOCUSED
+                    frac >= 1f -> PhoenixMood.ACHIEVEMENT
+                    nextTitle != null -> PhoenixMood.REMINDER
+                    else -> PhoenixMood.HAPPY
+                }
+                Phoenix(pose, Modifier.size(92.dp), animate = false)
+            }
+        } else {
+            Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
+        }
         Spacer(Modifier.height(6.dp))
 
         // Daily goal bar — tap to open the goal editor.
@@ -295,7 +337,7 @@ private fun StudyHero(
                 Text("${(frac * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
             Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(if (c.softSurfaces) c.gold else Color.White))
             }
         }
         Spacer(Modifier.height(12.dp))

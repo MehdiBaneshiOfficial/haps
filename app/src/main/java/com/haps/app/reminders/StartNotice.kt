@@ -7,7 +7,6 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.haps.app.MainActivity
-import com.haps.app.R
 import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityEntity
 import com.haps.app.domain.NotificationCopy
@@ -58,16 +57,13 @@ object StartNotice {
             context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val b = NotificationCompat.Builder(context, Notifications.CHANNEL_REMINDERS)
-            .setSmallIcon(R.drawable.ic_stat_haps)
-            .setContentTitle(t.title)
-            .setContentText(t.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(t.body))
-            .setContentIntent(open)
+        val b = NotificationAppearance.apply(
+            NotificationCompat.Builder(context, Notifications.CHANNEL_REMINDERS),
+            context, t.title, t.body, NotificationAppearance.activity(a.category),
+        ).setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-        Notifications.mascot(context, t.mood)?.let { b.setLargeIcon(it) }
         if (a.category != ActivityCategory.SLEEP) b.addAction(0, "▶ شروع", actionPi(context, ACTION_START, a.id, 0))
         b.addAction(0, "${SNOOZE_MINUTES.fa()} دقیقه بعد", actionPi(context, ACTION_SNOOZE, a.id, 1))
         b.addAction(0, "ردش کن", actionPi(context, ACTION_SKIP, a.id, 2))

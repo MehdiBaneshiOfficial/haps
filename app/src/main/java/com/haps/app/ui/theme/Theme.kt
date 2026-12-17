@@ -48,24 +48,21 @@ private val HapsTypography = Typography(
     labelSmall = style(11, FontWeight.Medium, 16),
 )
 
-/**
- * Haps design tokens — "chunky" Duolingo-style surfaces: flat fills, a 2dp outline and a solid bottom lip.
- * Colour ratio is white > blue > black: white canvas and cards, blue only for action / progress / selection,
- * near-black ink for text. (Class and field names kept from the old clay theme so screens need no changes.)
- */
+/** Shared colors and surface style for each palette. */
 @Immutable
 class ClayPalette(
-    val bg: Color,      // screen canvas (white in light)
-    val tint: Color,    // sunken fields, tracks, soft fills (pale blue)
-    val tint2: Color,   // stronger soft fill (selected container)
-    val tx: Color,      // ink (near-black navy)
-    val sub: Color,     // secondary text
-    val ac: Color,      // the one brand colour (Duolingo green)
-    val acEdge: Color,  // darker blue for the bottom lip of accent buttons
-    val line: Color,    // card outline + bottom lip of neutral surfaces
+    val bg: Color,
+    val tint: Color,
+    val tint2: Color,
+    val tx: Color,
+    val sub: Color,
+    val ac: Color,
+    val acEdge: Color,
+    val line: Color,
     val danger: Color,
     val dark: Boolean,
-    val gold: Color = Color(0xFFF6C453), // signature / highlight colour (sun, streaks, overtime)
+    val gold: Color = Color(0xFFF6C453),
+    val softSurfaces: Boolean = false,
 )
 
 val LightClay = ClayPalette(
@@ -86,7 +83,22 @@ val DarkClay = ClayPalette(
  */
 enum class HapsPalette(val title: String, val subtitle: String, val light: ClayPalette, val darkP: ClayPalette) {
     PHOENIX(
-        "ققنوس", "امضای هاپس: کاغذ گرم و اخگر آرام — پیش‌فرض",
+        "لاجورد", "لاجوردی، کاغذ روشن و زعفران",
+        ClayPalette(
+            bg = Color(0xFFF8F7F2), tint = Color(0xFFEEEDF4), tint2 = Color(0xFFE0E5F8),
+            tx = Color(0xFF182039), sub = Color(0xFF535D73), ac = Color(0xFF354D9B), acEdge = Color(0xFF243373),
+            line = Color(0xFFD8DDE9), danger = Color(0xFFB42336), dark = false, gold = Color(0xFFD69D39),
+            softSurfaces = true,
+        ),
+        ClayPalette(
+            bg = Color(0xFF101726), tint = Color(0xFF1B2437), tint2 = Color(0xFF283550),
+            tx = Color(0xFFF2F3FA), sub = Color(0xFFB9C1D5), ac = Color(0xFF4962B2), acEdge = Color(0xFF303F81),
+            line = Color(0xFF35415C), danger = Color(0xFFFF8A94), dark = true, gold = Color(0xFFF6C36B),
+            softSurfaces = true,
+        ),
+    ),
+    EMBER(
+        "ققنوس", "کاغذ گرم و اخگر آرام",
         ClayPalette(
             bg = Color(0xFFFAF7F2), tint = Color(0xFFF2ECE3), tint2 = Color(0xFFF3DFD3),
             tx = Color(0xFF2B2624), sub = Color(0xFF6F655F), ac = Color(0xFFA94F32), acEdge = Color(0xFF7F3822),
@@ -273,6 +285,6 @@ private fun animated(t: ClayPalette): ClayPalette {
     @Composable fun a(c: Color) = androidx.compose.animation.animateColorAsState(c, androidx.compose.animation.core.tween(450), label = "theme").value
     return ClayPalette(
         bg = a(t.bg), tint = a(t.tint), tint2 = a(t.tint2), tx = a(t.tx), sub = a(t.sub), ac = a(t.ac),
-        acEdge = a(t.acEdge), line = a(t.line), danger = a(t.danger), dark = t.dark, gold = a(t.gold),
+        acEdge = a(t.acEdge), line = a(t.line), danger = a(t.danger), dark = t.dark, gold = a(t.gold), softSurfaces = t.softSurfaces,
     )
 }

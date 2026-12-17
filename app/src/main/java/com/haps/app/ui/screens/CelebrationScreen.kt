@@ -76,7 +76,7 @@ fun CelebrationScreen(cel: Celebration, onContinue: () -> Unit) {
     ) {
         Spacer(Modifier.weight(1f))
         Phoenix(
-            PhoenixMood.HAPPY,
+            PhoenixMood.ACHIEVEMENT,
             Modifier.size(230.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) },
         )
         Spacer(Modifier.height(18.dp))

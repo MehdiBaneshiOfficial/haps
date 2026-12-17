@@ -8,7 +8,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.haps.app.HapsApp
 import com.haps.app.MainActivity
-import com.haps.app.R
 import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityStatus
 import com.haps.app.domain.*
@@ -20,6 +19,8 @@ import com.haps.app.guard.StudyGoal
 import com.haps.app.guard.DailyGoal
 import com.haps.app.guard.DayPlanOffers
 import com.haps.app.timer.TimerController
+import com.haps.app.ui.components.PhoenixMood
+import com.haps.app.ui.components.phoenix
 import com.haps.app.util.Alarms
 import com.haps.app.util.LocalSettings
 import com.haps.app.util.NotifyLog
@@ -76,18 +77,18 @@ object CoachNotices {
         // ۱) قرارهای شخصی خودِ کاربر: ساعت سکوت و سقف روزانه ندارند
         Routines.due(app)?.let {
             once(app, "routine@${it.name}@$day") {
-                post(app, 2001, "وقتِ ${it.name} 🗓️", "${it.length} دقیقه، همین الان. زنجیره‌ات منتظر امروزه.")
+                post(app, 2001, "وقتِ ${it.name} 🗓️", "${it.length} دقیقه، همین الان. زنجیره‌ات منتظر امروزه.", pose = NotificationAppearance.coach("routine", PhoenixMood.FOCUSED))
             }
         }
         if (bed != null) {
             if (CoachSchedule.within(minute, bed - 30, 45)) {
                 val night = if (minute < 720) day - 1 else day
                 once(app, "bedtime@$night") {
-                    post(app, 2002, "کم‌کم وقت خوابه 🌙", "خاموشی امشب ${Sleep.text(bed)}. گوشی رو بذار کنار و نور رو کم کن.", mentor = true)
+                    post(app, 2002, "کم‌کم وقت خوابه 🌙", "خاموشی امشب ${Sleep.text(bed)}. گوشی رو بذار کنار و نور رو کم کن.", mentor = true, pose = PhoenixMood.SLEEPING)
                 }
             }
             if (minute in 540 until 1320) once(app, "bedplan@$bed") {
-                post(app, 2003, "برنامه‌ی خوابت تنظیم شد 🌙", "خاموشی جدید: ${Sleep.text(bed)}. ${Sleep.why(app)}", mentor = true)
+                post(app, 2003, "برنامه‌ی خوابت تنظیم شد 🌙", "خاموشی جدید: ${Sleep.text(bed)}. ${Sleep.why(app)}", mentor = true, pose = PhoenixMood.SLEEPING)
             }
         }
 
@@ -104,7 +105,7 @@ object CoachNotices {
                 val prop = DayPlanOffers.load(app)
                 if (prop.parts.isEmpty()) false else post(
                     app, 2005, "برنامه‌ی امروز آماده‌ست ✨",
-                    "برای امروز ${prop.parts.size} پارت (${prop.placedMinutes} دقیقه) در ساعات خالی‌ات پیدا کردم. یه نگاه بنداز و تأیید کن.",
+                    "برای امروز ${prop.parts.size} پارت (${prop.placedMinutes} دقیقه) در ساعات خالی‌ات پیدا کردم. یه نگاه بنداز و تأیید کن.", pose = PhoenixMood.REPLAN,
                 )
             }
         }
@@ -117,7 +118,7 @@ object CoachNotices {
                 val prop = DayPlanOffers.load(app)
                 if (prop.parts.isEmpty()) false else {
                     DayPlanOffers.requestReplan(app)
-                    post(app, 2006, "عقب افتادی؛ اشکال نداره 🌱", "بقیه‌ی امروز رو دوباره می‌چینم: ${prop.parts.size} پارت در ساعات خالی جا می‌شه. تأییدش کن.")
+                    post(app, 2006, "عقب افتادی؛ اشکال نداره 🌱", "بقیه‌ی امروز رو دوباره می‌چینم: ${prop.parts.size} پارت در ساعات خالی جا می‌شه. تأییدش کن.", pose = PhoenixMood.REPLAN)
                 }
             } else false
         }
@@ -155,7 +156,8 @@ object CoachNotices {
             append("\n📈 هدف مطالعه‌ی امروز: $goal دقیقه")
             if (bed != null) append("\n🌙 خاموشی ${Sleep.text(bed)}")
         }
-        val shown = post(app, 2100 + spec.priority, text.title, body, spec.channel, mentor = spec.id == "morning")
+        val shown = post(app, 2100 + spec.priority, text.title, body, spec.channel,
+            mentor = spec.id == "morning", pose = NotificationAppearance.coach(spec.id, text.mood.phoenix()))
         if (!shown) return
         mark(app, key(spec.id))
         NotifyLog.remember(app, text.poolKey, text.index)
@@ -172,7 +174,7 @@ object CoachNotices {
     @SuppressLint("MissingPermission")
     private fun post(
         c: Context, id: Int, title: String, body: String,
-        channel: NoticeChannel = NoticeChannel.COACH, mentor: Boolean = false,
+        channel: NoticeChannel = NoticeChannel.COACH, mentor: Boolean = false, pose: PhoenixMood = PhoenixMood.THINKING,
     ): Boolean {
         val nm = NotificationManagerCompat.from(c)
         if (!nm.areNotificationsEnabled()) return false
@@ -185,11 +187,9 @@ object CoachNotices {
         val text = body.toPersianDigits()
         nm.notify(
             id,
-            NotificationCompat.Builder(c, channelId)
-                .setSmallIcon(R.drawable.ic_stat_haps)
-                .setContentTitle(title.toPersianDigits())
-                .setContentText(text.lineSequence().first())
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            NotificationAppearance.apply(
+                NotificationCompat.Builder(c, channelId), c, title.toPersianDigits(), text, pose,
+            )
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build(),

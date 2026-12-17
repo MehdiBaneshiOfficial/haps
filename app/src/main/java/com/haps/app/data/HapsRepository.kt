@@ -4,6 +4,8 @@ import androidx.room.withTransaction
 import com.haps.app.domain.DailyProgress
 import com.haps.app.domain.DaySlice
 import com.haps.app.domain.RecurrenceEngine
+import com.haps.app.domain.RecoveryMove
+import com.haps.app.domain.RecoveryPlanner
 import com.haps.app.domain.DaySummary
 import com.haps.app.domain.DayPlan
 import com.haps.app.domain.PlanTask
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 data class DayData(
     val date: LocalDate,
@@ -99,6 +102,33 @@ class HapsRepository(val db: HapsDatabase) {
         val old = activityDao.getById(id)
         activityDao.updateTimes(id, startMinute, endMinute)
         if (old != null && old.startMinute != startMinute) log("MOVE", old, old.startMinute, startMinute)
+    }
+
+    suspend fun applyRecovery(
+        moves: List<RecoveryMove>,
+        undo: Boolean,
+        runningId: () -> Long?,
+    ): Boolean {
+        if (moves.isEmpty()) return false
+        val first = moves.minOf { minOf(it.original.dateEpochDay, it.slot.day) }
+        val last = moves.maxOf { maxOf(it.original.dateEpochDay, it.slot.day) }
+        return db.withTransaction {
+            val current = activityDao.getRange(first, last)
+            if (undo && moves.any { entryDao.hasWorkAfter(it.original.id, it.slot.day, it.slot.start) }) {
+                return@withTransaction false
+            }
+            val now = LocalDateTime.now()
+            if (!RecoveryPlanner.validate(moves, current, now.toLocalDate().toEpochDay(),
+                    now.hour * 60 + now.minute, runningId(), undo)
+            ) return@withTransaction false
+            moves.forEach { move ->
+                val before = if (undo) move.updated() else move.original
+                val after = if (undo) move.original else move.updated()
+                activityDao.update(after)
+                log(if (undo) "REPLAN_UNDO" else "REPLAN", after, before.startMinute, after.startMinute)
+            }
+            true
+        }
     }
 
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =

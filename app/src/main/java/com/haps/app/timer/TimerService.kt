@@ -15,11 +15,12 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.haps.app.MainActivity
-import com.haps.app.R
 import com.haps.app.domain.TimerMath
 import com.haps.app.util.Alarms
 import com.haps.app.util.LocalSettings
 import com.haps.app.util.Notifications
+import com.haps.app.reminders.NotificationAppearance
+import com.haps.app.ui.components.PhoenixMood
 
 /**
  * Foreground service of the running timer: ongoing notification with a chronometer and a stop action,
@@ -100,11 +101,11 @@ class TimerService : Service() {
             this, REQ_STOP, Intent(this, TimerService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val b = NotificationCompat.Builder(this, Notifications.CHANNEL_TIMER)
-            .setSmallIcon(R.drawable.ic_stat_haps)
-            .setContentTitle(s?.title ?: "تایمر")
-            .setContentText(if (overtime) "زمان برنامه‌ریزی‌شده تمام شد؛ تایمر ادامه دارد" else "تایمر در حال اجراست")
-            .setContentIntent(open)
+        val b = NotificationAppearance.apply(
+            NotificationCompat.Builder(this, Notifications.CHANNEL_TIMER), this, s?.title ?: "تایمر",
+            if (overtime) "زمان برنامه‌ریزی‌شده تمام شد؛ تایمر ادامه دارد" else "تایمر در حال اجراست",
+            if (overtime) PhoenixMood.BREAK else PhoenixMood.FOCUSED, compact = false,
+        ).setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)

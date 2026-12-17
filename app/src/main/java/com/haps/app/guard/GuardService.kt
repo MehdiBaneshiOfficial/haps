@@ -14,6 +14,9 @@ import android.os.*
 import android.provider.Settings
 import android.view.*
 import android.widget.*
+import androidx.core.app.NotificationCompat
+import com.haps.app.reminders.NotificationAppearance
+import com.haps.app.ui.components.PhoenixMood
 
 /** دروازه‌ی اپ‌های محرک: سؤال ورود، تایمر شناور و بازتاب بعد از خروج. */
 class GuardService : Service() {
@@ -54,9 +57,12 @@ class GuardService : Service() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("guard", "نگهبان تمرکز", NotificationManager.IMPORTANCE_MIN))
-        startForeground(77, Notification.Builder(this, "guard")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("هاپس مراقب زمانته").build())
+        val notice = NotificationAppearance.apply(
+            NotificationCompat.Builder(this, "guard"), this, "نگهبان تمرکز فعاله",
+            "هاپس زمان استفاده از برنامه‌های انتخابی رو پیگیری می‌کنه.",
+            PhoenixMood.FOCUSED, compact = false,
+        ).setOngoing(true).setOnlyAlertOnce(true).build()
+        startForeground(77, notice)
         // اگر سرویس وسط حالت سیاه‌وسفید بسته شده باشد، رنگ را برمی‌گرداند
         if (getSharedPreferences("guard", MODE_PRIVATE).getBoolean("gray", false)) { grayOn = true; gray(false) }
         lastQuery = System.currentTimeMillis() - 10_000

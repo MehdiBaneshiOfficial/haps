@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,14 +22,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.CoachTone
+import com.haps.app.domain.RecoveryPlan
+import com.haps.app.domain.RecoveryReason
+import com.haps.app.domain.RecoverySlot
 import com.haps.app.domain.RecallGrade
 import com.haps.app.ui.MainViewModel
+import com.haps.app.ui.components.Phoenix
+import com.haps.app.ui.components.PhoenixMood
 import com.haps.app.ui.RescueSuggestion
 import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
+import com.haps.app.util.formatMinutes
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -47,6 +57,11 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var rescue by remember { mutableStateOf<RescueSuggestion?>(null) }
     var noRescue by remember { mutableStateOf(false) }
+    var recovery by remember { mutableStateOf<RecoveryPlan?>(null) }
+    var selectedMoves by remember { mutableStateOf(setOf<Long>()) }
+    var recoveryBusy by remember { mutableStateOf(false) }
+    var recoveryMessage by remember { mutableStateOf<String?>(null) }
+    val canUndo by vm.canUndoRecovery.collectAsStateWithLifecycle()
     var extra by remember { mutableStateOf(30) }
     var scheduling by remember { mutableStateOf(false) }
     var scheduleResult by remember(selectedTopicKey(name)) { mutableStateOf<String?>(null) }
@@ -56,7 +71,7 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     val canRecord = selectedName.isNotBlank() && (topic != null || memory.topics.size < 100)
 
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = { if (!recoveryBusy) open = false },
         title = { Text("استاد هاپس") },
         text = {
             Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
@@ -86,16 +101,89 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
                         Text("با تکرار روال هفتهٔ اخیر: ${estimate.fa()} دقیقه. با روال دو هفتهٔ گذشته: ${low.fa()} تا ${high.fa()} دقیقه.")
                     }
                 }
-                TextButton(onClick = {
+                TextButton(enabled = !recoveryBusy, onClick = {
+                    recoveryBusy = true
+                    recoveryMessage = null
+                    recovery = null
+                    rescue = null
+                    noRescue = false
+                    scope.launch {
+                        try {
+                            val preview = vm.previewRecovery()
+                            recovery = preview
+                            selectedMoves = preview.moves.map { it.original.id }.toSet()
+                            if (preview.moves.isEmpty() && preview.unplaced.isEmpty()) {
+                                recoveryMessage = "برای امروز پارت درسی عقب‌افتادهٔ قابل جابه‌جایی پیدا نشد."
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            recoveryMessage = "پیش‌نمایش آماده نشد. دوباره امتحان کن."
+                        } finally {
+                            recoveryBusy = false
+                        }
+                    }
+                }) { Text("امروزمو نجات بده") }
+                recoveryMessage?.let { Text(it) }
+                recovery?.let { preview ->
+                    if (preview.moves.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Phoenix(PhoenixMood.REPLAN, Modifier.size(58.dp), animate = false)
+                            Text("تغییرهایی رو که می‌خوای اعمال بشن، انتخاب کن.")
+                        }
+                    }
+                    preview.moves.forEach { move ->
+                        val id = move.original.id
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = id in selectedMoves, enabled = !recoveryBusy, onCheckedChange = {
+                                selectedMoves = if (it) selectedMoves + id else selectedMoves - id
+                            })
+                            Column {
+                                Text(move.original.title)
+                                Text("${recoveryTime(RecoverySlot.of(move.original))} ← ${recoveryTime(move.slot)}")
+                                val reason = when (move.reason) {
+                                    RecoveryReason.REVIEW -> "مرور عقب‌افتاده در اولویت است."
+                                    RecoveryReason.EXAM_PRACTICE -> "تست عقب‌افتاده با توجه به نزدیکی آزمون در اولویت است."
+                                    RecoveryReason.STUDY -> "جا‌به‌جایی به بازهٔ آزاد با حفظ مدت پارت."
+                                }
+                                Text(reason)
+                            }
+                        }
+                    }
+                    preview.unplaced.forEach { Text("«${it.title}» وقت آزاد کافی پیدا نکرد و در برنامه می‌مونه.") }
+                    if (preview.moves.isNotEmpty()) TextButton(
+                        enabled = selectedMoves.isNotEmpty() && !recoveryBusy,
+                        onClick = {
+                            recoveryBusy = true
+                            vm.applyRecovery(preview.moves.filter { it.original.id in selectedMoves }) { saved ->
+                                recoveryBusy = false
+                                recovery = null
+                                recoveryMessage = if (saved) "تغییرهای انتخاب‌شده ذخیره شدند."
+                                else "تغییرها ذخیره نشدند. پیش‌نمایش تازه بگیر."
+                            }
+                        },
+                    ) { Text("اعمال ${selectedMoves.size.fa()} تغییر") }
+                }
+                if (canUndo) TextButton(enabled = !recoveryBusy, onClick = {
+                    recoveryBusy = true
+                    vm.undoRecovery { restored ->
+                        recoveryBusy = false
+                        recovery = null
+                        recoveryMessage = if (restored) "آخرین بازچینی برگردانده شد."
+                        else "بازگردانی انجام نشد. ممکنه یکی از پارت‌ها از زمان بازچینی تغییر کرده باشه."
+                    }
+                }) { Text("بازگردانی آخرین بازچینی") }
+
+                TextButton(enabled = !recoveryBusy, onClick = {
                     scope.launch {
                         rescue = vm.rescueSuggestion()
                         noRescue = rescue == null
                     }
-                }) { Text("امروزمو نجات بده") }
+                }) { Text("پیشنهاد شروع سریع") }
                 if (noRescue) Text("الان برای یک پارت عقب‌افتاده، بازهٔ آزاد قابل‌استفاده پیدا نشد.")
                 rescue?.let { suggestion ->
                     Text("پیشنهاد شروع: ${suggestion.minutes.fa()} دقیقه برای «${suggestion.title}». این زمان تا کار بعدی و قبل از ساعت ۲۲ جا می‌شه.")
-                    TextButton(onClick = {
+                    TextButton(enabled = !recoveryBusy, onClick = {
                         vm.startRescue(suggestion, onTimer = { open = false; onOpenTimer() },
                             onUnavailable = { rescue = null; noRescue = true })
                     }) { Text("شروع تایمر") }
@@ -162,7 +250,7 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
                 TextButton(onClick = { confirmClear = true }) { Text("پاک کردن حافظهٔ استاد") }
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("بستن") } },
+        confirmButton = { TextButton(enabled = !recoveryBusy, onClick = { open = false }) { Text("بستن") } },
     )
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
@@ -174,3 +262,6 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
 }
 
 private fun selectedTopicKey(name: String) = name.trim().replace(Regex("\\s+"), " ")
+
+private fun recoveryTime(slot: RecoverySlot): String =
+    "${PersianDate.full(LocalDate.ofEpochDay(slot.day))}، ${formatMinutes(slot.start)} تا ${formatMinutes(slot.end)}"

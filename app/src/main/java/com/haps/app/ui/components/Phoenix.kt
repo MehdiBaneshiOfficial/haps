@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.haps.app.R
+import com.haps.app.domain.CoachMood
 import com.haps.app.ui.theme.Clay
 
 /**
@@ -46,7 +47,20 @@ enum class PhoenixMood(@DrawableRes val res: Int) {
     THINKING(R.drawable.phoenix_thinking),   // empty states, "what now?"
     SLEEPING(R.drawable.phoenix_sleeping),   // night, sleep stats
     READING(R.drawable.phoenix_reading),     // studying
-    SURPRISED(R.drawable.phoenix_surprised), // over the planned time, halfway there
+    SURPRISED(R.drawable.phoenix_surprised),
+    REMINDER(R.drawable.phoenix_reminder),
+    REPLAN(R.drawable.phoenix_replan),
+    BREAK(R.drawable.phoenix_break),
+    ACHIEVEMENT(R.drawable.phoenix_achievement),
+}
+
+fun CoachMood.phoenix() = when (this) {
+    CoachMood.HAPPY -> PhoenixMood.HAPPY
+    CoachMood.FOCUSED -> PhoenixMood.FOCUSED
+    CoachMood.THINKING -> PhoenixMood.THINKING
+    CoachMood.SLEEPING -> PhoenixMood.SLEEPING
+    CoachMood.READING -> PhoenixMood.READING
+    CoachMood.SURPRISED -> PhoenixMood.SURPRISED
 }
 
 /** The phoenix sticker. Size it with [modifier] (it scales to fit). Idles with a soft bob (or "breathes" while asleep). */
@@ -78,7 +92,7 @@ fun Phoenix(mood: PhoenixMood, modifier: Modifier = Modifier, animate: Boolean =
 
 /** A white speech bubble whose tail points at the phoenix sitting at the start side of the row. */
 @Composable
-fun SpeechBubble(text: String, modifier: Modifier = Modifier, fill: Color = Color.White, ink: Color = Clay.c.tx) {
+fun SpeechBubble(text: String, modifier: Modifier = Modifier, fill: Color = Clay.c.tint, ink: Color = Clay.c.tx) {
     Text(
         text, style = MaterialTheme.typography.titleSmall, color = ink,
         modifier = modifier
