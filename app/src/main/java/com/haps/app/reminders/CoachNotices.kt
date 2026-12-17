@@ -18,6 +18,7 @@ import com.haps.app.guard.RoutineSuggestions
 import com.haps.app.guard.Sleep
 import com.haps.app.guard.StudyGoal
 import com.haps.app.guard.DailyGoal
+import com.haps.app.guard.DayPlanOffers
 import com.haps.app.timer.TimerController
 import com.haps.app.util.Alarms
 import com.haps.app.util.LocalSettings
@@ -46,6 +47,8 @@ object CoachNotices {
         arm(app, EVERY)
         Sleep.refresh(app)
         StudyGoal.refresh(app)
+        // یادگیریِ آخر شب: سرنوشت پارت‌های پیشنهادیِ روزهای تمام‌شده
+        DayPlanOffers.settle(app)
         if (!LocalSettings.reminderEnabled.value) return
         val today = LocalDate.now()
         val day = today.toEpochDay()
@@ -93,6 +96,30 @@ object CoachNotices {
             RoutineSuggestions.load(app).firstOrNull()?.let {
                 post(app, 2004, "یه پیشنهاد برات دارم 💡", "${it.idea.title}، هر روز ${it.idea.minutes} دقیقه. ببین و اگه خواستی تأیید کن.", mentor = true)
             } ?: false
+        }
+
+        // ۳) برنامه‌ی روزانه (مرحله‌ی ۶): صبح بعد از هدف مطالعه، کاربر با اعلان خبردار می‌شود
+        if (minute in 300 until 720 && !DailyGoal.shouldAsk(app) && !DayPlanOffers.decided(app)) {
+            once(app, "dayplan@$day") {
+                val prop = DayPlanOffers.load(app)
+                if (prop.parts.isEmpty()) false else post(
+                    app, 2005, "برنامه‌ی امروز آماده‌ست ✨",
+                    "برای امروز ${prop.parts.size} پارت (${prop.placedMinutes} دقیقه) در ساعات خالی‌ات پیدا کردم. یه نگاه بنداز و تأیید کن.",
+                )
+            }
+        }
+
+        // عقب افتاده؟ بقیه‌ی روز دوباره چیده می‌شود؛ حداکثر یک‌بار در روز
+        if (minute in 900 until 1230) once(app, "replan@$day") {
+            val skippedToday = todays.count { it.category == ActivityCategory.STUDY && it.status == ActivityStatus.SKIPPED }
+            val behind = goal - done
+            if (skippedToday > 0 && behind >= 60) {
+                val prop = DayPlanOffers.load(app)
+                if (prop.parts.isEmpty()) false else {
+                    DayPlanOffers.requestReplan(app)
+                    post(app, 2006, "عقب افتادی؛ اشکال نداره 🌱", "بقیه‌ی امروز رو دوباره می‌چینم: ${prop.parts.size} پارت در ساعات خالی جا می‌شه. تأییدش کن.")
+                }
+            } else false
         }
 
         // ۲) حرف‌های ققنوس: در هر نوبت حداکثر یکی

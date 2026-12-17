@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.first
 /** هدفِ هر روز: انتخاب‌های کاربر به شکل «روز|دقیقه» نگه داشته می‌شوند. */
 object DailyGoal {
     private fun prefs(c: Context) = c.getSharedPreferences("daily_goal", Context.MODE_PRIVATE)
-    /** تا ساعت ۴ صبح هنوز «دیروز» است */
-    private fun day() = LocalDateTime.now().minusHours(4).toLocalDate()
+    /** تا ساعت ۴ صبح هنوز «دیروز» است؛ استاد و برنامه‌ی روزانه هم با همین روز کار می‌کنند */
+    fun day(): LocalDate = LocalDateTime.now().minusHours(4).toLocalDate()
 
     private fun choices(c: Context): Map<Long, Int> = prefs(c).getString("log", "").orEmpty().lines().mapNotNull {
         val p = it.split('|')

@@ -92,6 +92,9 @@ fun HapsRoot(vm: MainViewModel) {
 
     com.haps.app.guard.MorningGoalDialog()
 
+    // بعد از هدفِ صبح، پیشنهاد برنامه‌ی روزانه (مرحله‌ی ۶)؛ هر دو پنجره پشت هم باز نمی‌شوند
+    com.haps.app.guard.DayPlanDialog()
+
     val level by vm.level.collectAsStateWithLifecycle()
     BackHandler(enabled = !focus && (tab == 2 || tab == 3 || tab == 4 || (tab == 1 && level >= 2))) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Clay.c.bg)) {
