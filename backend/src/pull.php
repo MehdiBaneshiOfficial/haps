@@ -49,7 +49,7 @@ function pull_registrations($throttle = false) {
             }
             if ($r['code'] === 200 || $r['code'] === 201) $stored++;
             else hlog('WARN', "registration not stored: code " . $r['code'], ['telegram_id' => $tg]);
-            if ($r['code'] < 500) $ack[] = ['telegram_id' => $tg, 'password_hash' => $it['password_hash'] ?? ''];   // stored, or permanently unusable
+            if ($r['code'] < 500) $ack[] = ['accepted' => in_array($r['code'], [200, 201], true), 'telegram_id' => $tg, 'password_hash' => $it['password_hash'] ?? ''];   // stored, or permanently unusable
         }
         if ($ack) worker_call('POST', '/ack', ['items' => $ack]);
         if ($items) hlog('INFO', 'pull: ' . count($items) . ' pending, ' . $stored . ' stored, ' . count($ack) . ' acked');

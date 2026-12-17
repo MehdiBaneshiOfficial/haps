@@ -19,7 +19,7 @@ async function pushToHost(env, reg) {
       headers: { 'content-type': 'application/json', 'x-bot-key': env.BOT_KEY, 'user-agent': 'Mozilla/5.0 (compatible; HapsBot/1.0)' },
       body: JSON.stringify(reg),
     });
-    if (r.ok) return 'ok';
+    if (r.ok && (r.headers.get('content-type') || '').includes('json') && (await r.json()).ok === true) return 'ok';
     const t = await r.text();
     console.log('push blocked/failed', r.status, t.replace(/\s+/g, ' ').slice(0, 200));
     if ((r.headers.get('content-type') || '').includes('json') && (r.status === 409 || r.status === 422)) return 'rejected:' + t.slice(0, 80);
@@ -75,22 +75,31 @@ export async function registrationStep(env, msg, s) {
       if (res !== 'ok' && res !== 'retry') {
         return say(env, chat, '⚠️ ثبت‌نام قبول نشد. اگه این شماره قبلاً با اکانت تلگرام دیگه‌ای ثبت شده، به پشتیبانی بگو.');
       }
-      if (res === 'retry') await env.STATE.put('p:' + from, JSON.stringify(reg), { expirationTtl: 7 * 86400 });
-      return finishRegistration(env, chat, from, s, res);
+      if (res === 'retry') {
+        await env.STATE.put('p:' + from, JSON.stringify(reg), { expirationTtl: 7 * 86400 });
+        return say(env, chat, 'درخواست ثبت شد و منتظر تأیید سروره. بعد از تأیید، پیام ورود رو می‌فرستم.');
+      }
+      await env.STATE.delete('p:' + from);
+      return finishRegistration(env, chat, from, s);
     }
   }
 }
 
 // A repeat registration (new password) keeps the trial start and the tier.
-async function finishRegistration(env, chat, from, s, res) {
+async function finishRegistration(env, chat, from, s) {
   let rec = await getUser(env, from);
   if (!rec) rec = { tg: from, name: s.name, reg_at: Date.now(), st: 'trial', tier: null, in: {}, link: null };
   else rec.name = s.name;
   const link = await giveLink(env, rec);
   await putUser(env, rec);
-  const note = res === 'retry' ? '\nاگه اپ هنوز شماره‌ات رو نشناخت، یک دقیقه صبر کن و دوباره وارد شو.' : '';
   const first = rec.st === 'trial'
     ? '\n\nیک هفته‌ی آزمایشی داری: مطالعه‌ات رو توی اپ ثبت کن؛ بعدش بر اساس میانگین ساعت مطالعه و تعداد تست‌هات توی تیم خودت قرار می‌گیری.'
     : '';
-  return say(env, chat, `✅ ثبت‌نام انجام شد.\nحالا با شماره‌ات و همین رمز وارد اپ هاپس شو.${note}\n\n${linkText(link)}${first}`, mainMenu());
+  return say(env, chat, `✅ ثبت‌نام انجام شد.\nحالا با شماره‌ات و همین رمز وارد اپ هاپس شو.\n\n${linkText(link)}${first}`, mainMenu());
+}
+
+export async function confirmRegistration(env, pending, accepted) {
+  const id = pending.telegram_id;
+  if (accepted) return finishRegistration(env, id, id, pending);
+  return say(env, id, 'ثبت‌نام تأیید نشد. اگر شماره قبلاً به حساب دیگری وصل شده، با پشتیبانی تماس بگیر.');
 }

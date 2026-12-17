@@ -39,6 +39,7 @@ function route($m, $p) {
     if ($m === 'POST' && $p === '/sync') return sync($u);
     if ($m === 'GET' && $p === '/leaderboard') return leaderboard($u);
     if (strpos($p, '/groups') === 0) return groups_route($m, $p, $u);
+    if ($p === '/backup' || $p === '/backup/meta') header('Cache-Control: private, no-store');
     if ($p === '/backup/meta' && $m === 'GET') out(backup_meta($u['id']));
     if ($p === '/backup' && $m === 'GET') {
         $st = db()->prepare('SELECT rev, device, data, updated_ms FROM user_backups WHERE user_id = ?'); $st->execute([$u['id']]);
@@ -207,8 +208,20 @@ function register_user($b) {
         db()->prepare('UPDATE users SET full_name=?, grade=?, field=?, age=?, password_hash=? WHERE id=?')->execute(array_merge($vals, [$ex['id']]));
         return ['code' => 200, 'body' => ['ok' => true, 'updated' => true]];
     }
-    db()->prepare('INSERT INTO users (telegram_id, phone, full_name, grade, field, age, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
-        ->execute(array_merge([$tg, $phone], $vals, [now_utc()]));
+    try {
+        db()->prepare('INSERT INTO users (telegram_id, phone, full_name, grade, field, age, password_hash, created_at) VALUES (?,?,?,?,?,?,?,?)')
+            ->execute(array_merge([$tg, $phone], $vals, [now_utc()]));
+    } catch (PDOException $e) {
+        if ((int)($e->errorInfo[1] ?? 0) !== 1062) throw $e;
+        $st->execute([$phone]);
+        $winner = $st->fetch();
+        if ($winner && (int)$winner['telegram_id'] === $tg) {
+            db()->prepare('UPDATE users SET full_name=?, grade=?, field=?, age=?, password_hash=? WHERE id=?')
+                ->execute(array_merge($vals, [$winner['id']]));
+            return ['code' => 200, 'body' => ['ok' => true, 'updated' => true]];
+        }
+        return ['code' => 409, 'body' => ['error' => $winner ? 'phone_belongs_to_another_telegram' : 'telegram_already_registered']];
+    }
     return ['code' => 201, 'body' => ['ok' => true, 'created' => true]];
 }
 /** Push path (works only if the host lets the Worker in). */
@@ -254,6 +267,7 @@ function put_backup($uid, $b) {
     if ($data === '' || strspn($data, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=') !== strlen($data)) fail(422, 'bad_backup');
     if (strlen($data) > $max) fail(413, 'backup_too_large');
     $pdo = db(); $pdo->beginTransaction();
+    $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$uid]);
     $st = $pdo->prepare('SELECT rev, device FROM user_backups WHERE user_id = ? FOR UPDATE'); $st->execute([$uid]);
     $cur = $st->fetch();
     $rev = $cur ? (int)$cur['rev'] : 0;

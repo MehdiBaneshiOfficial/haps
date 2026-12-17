@@ -107,6 +107,7 @@ object OnlineManager {
                 val o = try { JSONObject(r.body) } catch (_: Exception) { return message("bad_response") }
                 val token = o.optString("token")
                 if (token.isEmpty()) return message("bad_response")
+                OnlineStore.userId = o.optJSONObject("user")?.optInt("id") ?: 0
                 OnlineStore.token = token
                 OnlineStore.userName = o.optJSONObject("user")?.optString("name", "") ?: ""
                 _userName.value = OnlineStore.userName

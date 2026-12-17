@@ -1,5 +1,7 @@
 package com.haps.app.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
@@ -53,6 +55,14 @@ fun HapsRoot(vm: MainViewModel) {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
+    androidx.compose.runtime.LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                com.haps.app.online.CloudSync.syncNow()
+                kotlinx.coroutines.delay(15_000)
+            }
+        }
+    }
     val conflict by com.haps.app.online.CloudSync.conflict.collectAsStateWithLifecycle()
     conflict?.let { CloudConflictDialog(it) }
     // A reinstall: signing in on the intro restores the subjects, so the track picker is no longer needed.
@@ -77,6 +87,15 @@ fun HapsRoot(vm: MainViewModel) {
     }
 
     // Subjects: pick the track once (also the first launch after the update) before the planner appears.
+    val cloudState by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
+    if (!subjectsReady && cloudState == com.haps.app.online.CloudState.SYNCING) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+            androidx.compose.material3.CircularProgressIndicator()
+            androidx.compose.material3.Text("در حال بررسی و بازیابی اطلاعات حساب…")
+        }
+        return
+    }
+
     if (!subjectsReady) {
         SubjectSetupScreen(vm) { LocalSettings.subjectsReady = true; subjectsReady = true }
         return
@@ -174,7 +193,7 @@ private fun CloudConflictDialog(c: com.haps.app.online.CloudConflict) {
             }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = { com.haps.app.online.CloudSync.resolve(keepServer = false) }) {
+            if (c.localAllowed) androidx.compose.material3.TextButton(onClick = { com.haps.app.online.CloudSync.resolve(keepServer = false) }) {
                 androidx.compose.material3.Text("نگه‌داشتن اطلاعات این گوشی")
             }
         },

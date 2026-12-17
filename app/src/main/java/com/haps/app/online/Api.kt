@@ -19,6 +19,8 @@ object Api {
             try {
                 conn = (URL(OnlineConfig.BASE_URL + path).openConnection() as HttpURLConnection).apply {
                     requestMethod = method
+                    useCaches = false
+                    if (token != null) setRequestProperty("Cache-Control", "no-cache")
                     connectTimeout = 8000
                     readTimeout = 12000
                     setRequestProperty("Accept", "application/json")

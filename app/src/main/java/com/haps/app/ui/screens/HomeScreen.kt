@@ -47,6 +47,7 @@ import com.haps.app.ui.components.Phoenix
 import com.haps.app.ui.components.PhoenixMood
 import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -164,6 +165,22 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                 Text("${part.title} · ${saved.fa()} دقیقه ثبت شده · نیمه‌کاره", color = c.sub,
                     style = MaterialTheme.typography.labelMedium)
             }
+        }
+        val cloud by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
+        val cloudError by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
+        val cloudScope = androidx.compose.runtime.rememberCoroutineScope()
+        when (cloud) {
+            com.haps.app.online.CloudState.SYNCING -> Text("در حال همگام‌سازی…", color = c.sub)
+            com.haps.app.online.CloudState.OFFLINE, com.haps.app.online.CloudState.ERROR -> {
+                val blocked = cloudError == "local_account_mismatch"
+                TextButton(enabled = !blocked, onClick = {
+                    cloudScope.launch { com.haps.app.online.CloudSync.syncNow() }
+                }) {
+                    Text(if (blocked) "این گوشی اطلاعات حساب دیگری رو داره."
+                        else "همگام‌سازی انجام نشد · تلاش دوباره")
+                }
+            }
+            else -> Unit
         }
         FocusDock()
         // First days stay calm: coach and sleep cards appear only once there is something to talk about.

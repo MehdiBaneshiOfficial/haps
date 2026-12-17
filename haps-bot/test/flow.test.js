@@ -49,10 +49,16 @@ test('full camp lifecycle', async () => {
     for (const x of ['علی رضایی', 'دوازدهم', 'ریاضی', '۱۷']) await post(env, dmMsg(U, x));
     await post(env, dmMsg(U, '', { text: undefined, contact: { user_id: U, phone_number: '+989121234567' } }));
     await post(env, dmMsg(U, 'secret1'));
+    assert.equal(sent('createChatInviteLink').length, 0);
+    assert.match(lastText(), /منتظر تأیید/);
+    const queued = JSON.parse(await env.STATE.get('p:' + U));
+    await host(env, '/ack', { items: [{ telegram_id: U, password_hash: 'stale', accepted: true }] });
+    assert.equal(sent('createChatInviteLink').length, 0);
+    await host(env, '/ack', { items: [{ telegram_id: U, password_hash: queued.password_hash, accepted: true }] });
     const link = sent('createChatInviteLink').at(-1).body;
     assert.equal(link.chat_id, DEF); assert.equal(link.member_limit, 1); assert.equal(link.name, 'u' + U);
     assert.match(lastText(), /https:\/\/t\.me\/\+/);
-    assert.equal(JSON.parse(await env.STATE.get('p:' + U)).telegram_id, U);   // queued for host pull
+    assert.equal(await env.STATE.get('p:' + U), null);
 
     // joins default group -> allowed; stranger -> kicked
     const join = (chat, id, st = 'member') => ({ chat_member: { chat: { id: chat }, new_chat_member: { status: st, user: { id } }, old_chat_member: { status: 'left' } } });
@@ -138,4 +144,14 @@ test('admin panel: inline settings change behaviour and rules', async () => {
   // user lookup by id
   await post(env, cb('a:u')); await post(env, dmMsg(ADMIN, '555'));
   assert.match(sent('sendMessage').at(-1).body.text, /کاربری با این آیدی/);
+});
+
+test('a rejected queued registration never grants an invite or creates a bot user', async () => {
+  const env = mkEnv();
+  calls.length = 0;
+  await env.STATE.put('p:' + U, JSON.stringify({ telegram_id: U, password_hash: 'pending', name: 'Ali' }));
+  await host(env, '/ack', { items: [{ telegram_id: U, password_hash: 'pending', accepted: false }] });
+  assert.equal(await env.STATE.get('p:' + U), null);
+  assert.equal(sent('createChatInviteLink').length, 0);
+  assert.match(lastText(), /تأیید نشد/);
 });

@@ -1,3 +1,4 @@
+import { confirmRegistration } from "./register.js";
 // Haps camp bot (Cloudflare Worker): registration, invite links, tiers, group moderation.
 // Secrets: BOT_TOKEN, WEBHOOK_SECRET, BOT_KEY (same as config.php 'bot_key'). Vars: ADMIN_IDS, HOST_URL.
 import { json } from './tg.js';
@@ -31,7 +32,11 @@ async function hostApi(req, env, path) {
     const b = await req.json().catch(() => ({}));
     for (const it of (b.items || []).slice(0, 100)) {          // delete only if unchanged since we handed it out
       const cur = JSON.parse((await env.STATE.get('p:' + it.telegram_id)) || 'null');
-      if (cur && cur.password_hash === it.password_hash) await env.STATE.delete('p:' + it.telegram_id);
+      if (cur && cur.password_hash === it.password_hash && typeof it.accepted === 'boolean') {
+        await confirmRegistration(env, cur, it.accepted);
+        const latest = JSON.parse((await env.STATE.get('p:' + it.telegram_id)) || 'null');
+        if (latest?.password_hash === it.password_hash) await env.STATE.delete('p:' + it.telegram_id);
+      }
     }
     return json({ ok: true });
   }

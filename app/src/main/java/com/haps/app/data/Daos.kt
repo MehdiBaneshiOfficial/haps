@@ -246,7 +246,7 @@ abstract class BackupDao {
     @Query("SELECT * FROM exam_scores") abstract suspend fun scores(): List<ExamScoreEntity>
     @Query("SELECT * FROM user_preferences") abstract suspend fun prefs(): List<UserPreferenceEntity>
 
-    @Query("SELECT (SELECT COUNT(*) FROM activities) + (SELECT COUNT(*) FROM time_entries) + (SELECT COUNT(*) FROM exams)")
+    @Query("SELECT (SELECT COUNT(*) FROM activities) + (SELECT COUNT(*) FROM time_entries) + (SELECT COUNT(*) FROM exams) + (SELECT COUNT(*) FROM recurrence_rules) + (SELECT COUNT(*) FROM daily_goals)")
     abstract suspend fun contentCount(): Int
 
     @Query("DELETE FROM exam_scores") abstract suspend fun clearScores()

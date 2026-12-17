@@ -3,6 +3,8 @@ package com.haps.app.online
 import android.app.Application
 import android.content.Context
 import androidx.room.InvalidationTracker
+import androidx.room.withTransaction
+import java.util.concurrent.atomic.AtomicLong
 import com.haps.app.HapsApp
 import com.haps.app.data.BackupCodec
 import com.haps.app.data.BackupSnapshot
@@ -24,7 +26,7 @@ import java.util.UUID
 enum class CloudState { OFF, IDLE, SYNCING, OFFLINE, ERROR }
 
 /** Shown when the server copy and this phone's copy both changed; the user picks one. */
-data class CloudConflict(val serverUpdatedMs: Long, val serverRev: Int)
+data class CloudConflict(val serverUpdatedMs: Long, val serverRev: Int, val localAllowed: Boolean = true)
 
 /**
  * Keeps one full copy of the user's data on the server, tied to their account.
@@ -39,7 +41,10 @@ object CloudSync {
     private val lock = Mutex()
     private var debounce: Job? = null
     /** Database invalidations right after a restore are our own writes, not user changes. */
-    @Volatile private var quietUntil = 0L
+    private val changes = AtomicLong()
+    private var owner: Int
+        get() = sp.getInt("owner", 0)
+        set(value) { sp.edit().putInt("owner", value).apply() }
 
     private val _state = MutableStateFlow(CloudState.OFF)
     private val _lastSyncMs = MutableStateFlow(0L)
@@ -71,16 +76,14 @@ object CloudSync {
             arrayOf("activities", "recurrence_rules", "time_entries", "daily_goals", "subjects", "exams", "exam_scores", "user_preferences"),
         ) {
             override fun onInvalidated(tables: Set<String>) {
-                if (System.currentTimeMillis() < quietUntil) return
-                dirty = true
-                schedule(5_000)
+                markDirty()
             }
         })
         if (OnlineStore.token != null) { _state.value = CloudState.IDLE; scope.launch { syncNow() } }
     }
 
     /** Exam day / goal live in LocalSettings, not Room, so their setters call this. */
-    fun markDirty() { dirty = true; schedule(5_000) }
+    fun markDirty() { changes.incrementAndGet(); dirty = true; schedule(1_500) }
 
     /** App went to the background: send what is pending right away. */
     fun flush() { if (dirty) schedule(0) }
@@ -89,19 +92,19 @@ object CloudSync {
     private fun scheduleRetry() {
         if (OnlineStore.token == null) return
         retry?.cancel()
-        retry = scope.launch { delay(60_000); syncNow() }
+        retry = scope.launch { delay(30_000); scope.launch { syncNow() } }
     }
 
     private fun schedule(ms: Long) {
         if (OnlineStore.token == null) return
         debounce?.cancel()
-        debounce = scope.launch { delay(ms); syncNow() }
+        debounce = scope.launch { delay(ms); scope.launch { syncNow() } }
     }
 
     /** Called after login. A new account on this phone starts from rev 0, so the server copy is considered. */
-    fun onLogin() { rev = 0; _state.value = CloudState.IDLE; scope.launch { syncNow() } }
+    fun onLogin() { _conflict.value = null; _state.value = CloudState.SYNCING; scope.launch { syncNow() } }
 
-    fun onLogout() { debounce?.cancel(); rev = 0; dirty = true; _conflict.value = null; _state.value = CloudState.OFF }
+    fun onLogout() { debounce?.cancel(); retry?.cancel(); _conflict.value = null; _state.value = CloudState.OFF }
 
     /** Safe to call any time. */
     suspend fun syncNow() = lock.withLock {
@@ -122,29 +125,54 @@ object CloudSync {
     }
 
     private suspend fun syncLocked(token: String) {
+        if (OnlineStore.userId == 0) {
+            when (val profile = Api.call("GET", "/me", token = token)) {
+                is ApiResult.Ok -> if (token == OnlineStore.token) {
+                    OnlineStore.userId = JSONObject(profile.body).getInt("id")
+                    if (owner == 0 && rev > 0) owner = OnlineStore.userId
+                }
+                is ApiResult.Fail -> return failed(token, profile)
+            }
+        }
         val meta = when (val r = Api.call("GET", "/backup/meta", token = token)) {
             is ApiResult.Ok -> JSONObject(r.body)
-            is ApiResult.Fail -> return failed(r)
+            is ApiResult.Fail -> return failed(token, r)
         }
         val serverRev = meta.optInt("rev")
+        if (token != OnlineStore.token) return
         val localEmpty = db.backupDao().contentCount() == 0
-        when {
-            serverRev == rev -> if (dirty) upload(token, force = false) else done()
-            // the server moved on (another phone, or a reinstall): take it when this phone has nothing of its own to lose
-            localEmpty || !dirty -> download(token)
-            else -> { _conflict.value = CloudConflict(meta.optLong("updated_ms"), serverRev); _state.value = CloudState.IDLE }
+        val account = OnlineStore.userId
+        if (account == 0) { _state.value = CloudState.ERROR; return }
+        when (backupDecision(serverRev, rev, owner, account, localEmpty, dirty)) {
+            BackupDecision.DOWNLOAD -> download(token)
+            BackupDecision.OTHER_ACCOUNT -> {
+                _lastError.value = "local_account_mismatch"
+                _state.value = CloudState.ERROR
+            }
+            BackupDecision.UPLOAD -> upload(token, force = false, base = serverRev)
+            BackupDecision.CURRENT -> done()
+            BackupDecision.CONFLICT -> {
+                _conflict.value = CloudConflict(meta.optLong("updated_ms"), serverRev, owner == 0 || owner == account)
+                _state.value = CloudState.IDLE
+            }
         }
     }
 
     /** The user's answer to [conflict]. */
     fun resolve(keepServer: Boolean) {
-        _conflict.value = null
+        val choice = _conflict.value ?: return
         scope.launch {
             lock.withLock {
                 val token = OnlineStore.token ?: return@withLock
                 try {
                     // an empty phone must never replace the account's data
-                    if (keepServer || db.backupDao().contentCount() == 0) download(token) else upload(token, force = true)
+                    if (_conflict.value != choice) return@withLock
+                    _conflict.value = null
+                    if (keepServer || db.backupDao().contentCount() == 0) download(token)
+                    else if (owner == 0 || owner == OnlineStore.userId) {
+                        if (choice.serverRev < 0) syncLocked(token)
+                        else upload(token, force = false, base = choice.serverRev)
+                    } else { _lastError.value = "local_account_mismatch"; _state.value = CloudState.ERROR }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -157,40 +185,73 @@ object CloudSync {
         }
     }
 
-    private suspend fun upload(token: String, force: Boolean) {
-        val snap = BackupSnapshot(
+    private suspend fun upload(token: String, force: Boolean, base: Int = rev) {
+        val generation = changes.get()
+        val account = OnlineStore.userId
+        val snap = db.withTransaction { BackupSnapshot(
             subjects = db.backupDao().subjects(), activities = db.backupDao().activities(), rules = db.backupDao().rules(),
             entries = db.backupDao().entries(), goals = db.backupDao().goals(), exams = db.backupDao().exams(),
             scores = db.backupDao().scores(), prefs = db.backupDao().prefs(), settings = LocalSettings.backupValues() + guardBackup(),
-        )
-        dirty = false   // changes made while uploading set it again
-        val body = JSONObject().put("data", BackupCodec.encode(snap)).put("base_rev", rev).put("device", device).put("force", force)
+        ) }
+        if (token != OnlineStore.token) return
+        val body = JSONObject().put("data", BackupCodec.encode(snap)).put("base_rev", base).put("device", device).put("force", force)
         when (val r = Api.call("PUT", "/backup", body, token)) {
-            is ApiResult.Ok -> { rev = JSONObject(r.body).optInt("rev", rev + 1); done() }
+            is ApiResult.Ok -> if (token == OnlineStore.token) {
+                owner = account
+                rev = JSONObject(r.body).optInt("rev", base + 1)
+                dirty = changes.get() != generation
+                if (changes.get() != generation) dirty = true
+                done()
+            }
             is ApiResult.Fail -> {
+                if (token != OnlineStore.token) return
                 dirty = true
                 if (r.code == 409) {
                     // someone else uploaded meanwhile: ask (meta is re-read on the next sync)
-                    _conflict.value = CloudConflict(0L, -1); _state.value = CloudState.IDLE
-                } else failed(r)
+                    when (val meta = Api.call("GET", "/backup/meta", token = token)) {
+                        is ApiResult.Ok -> {
+                            val obj = JSONObject(meta.body)
+                            _conflict.value = CloudConflict(obj.optLong("updated_ms"), obj.optInt("rev"))
+                            _state.value = CloudState.IDLE
+                        }
+                        is ApiResult.Fail -> failed(token, meta)
+                    }
+                } else failed(token, r)
             }
         }
     }
 
     private suspend fun download(token: String) {
+        val generation = changes.get()
+        val account = OnlineStore.userId
         when (val r = Api.call("GET", "/backup", token = token)) {
             is ApiResult.Ok -> {
-                val o = runCatching { JSONObject(r.body) }.getOrElse { _state.value = CloudState.ERROR; return }
-                val snap = runCatching { BackupCodec.decode(o.getString("data")) }.getOrElse { _state.value = CloudState.ERROR; return }
-                keepSafetyCopy()
-                quietUntil = System.currentTimeMillis() + 5_000
-                db.backupDao().replaceAll(snap)
+                val o = JSONObject(r.body)
+                val snap = BackupCodec.decode(o.getString("data"))
+                val restored = db.withTransaction {
+                    if (token != OnlineStore.token || changes.get() != generation) return@withTransaction false
+                    keepSafetyCopy()
+                    if (token != OnlineStore.token || changes.get() != generation) return@withTransaction false
+                    db.backupDao().replaceAll(snap)
+                    true
+                }
+                if (!restored) {
+                    if (token == OnlineStore.token) {
+                        _conflict.value = CloudConflict(o.optLong("updated_ms"), o.optInt("rev"))
+                        _state.value = CloudState.IDLE
+                    }
+                    return
+                }
                 LocalSettings.restoreBackupValues(snap.settings)
+                if (snap.subjects.isNotEmpty()) {
+                    LocalSettings.subjectsReady = true
+                    LocalSettings.onboardingSeen = true
+                }
                 guardRestore(snap.settings)
-                rev = o.optInt("rev"); dirty = false
+                owner = account; rev = o.optInt("rev"); if (changes.get() == generation) dirty = false
                 done()
             }
-            is ApiResult.Fail -> if (r.code == 404) upload(token, force = false) else failed(r)
+            is ApiResult.Fail -> failed(token, r)
         }
     }
 
@@ -238,6 +299,7 @@ object CloudSync {
 
     private fun done() {
         _lastError.value = null
+        if (_conflict.value != null) _conflict.value = null
         retry?.cancel()
         val now = System.currentTimeMillis()
         sp.edit().putLong("last_ms", now).apply()
@@ -245,7 +307,8 @@ object CloudSync {
         _state.value = CloudState.IDLE
     }
 
-    private fun failed(r: ApiResult.Fail) {
+    private fun failed(token: String, r: ApiResult.Fail) {
+        if (token != OnlineStore.token) return
         if (r.code == 401) { OnlineManager.logout(); return }
         _lastError.value = if (r.code == 0) null else "${r.code} ${r.error}"
         _state.value = if (r.code == 0) CloudState.OFFLINE else CloudState.ERROR
