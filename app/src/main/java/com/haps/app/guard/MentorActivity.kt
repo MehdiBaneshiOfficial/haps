@@ -76,6 +76,18 @@ class MentorActivity : ComponentActivity() {
 }
 
 @Composable
+private fun SectionCard(title: String, subtitle: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val c = Clay.c
+    Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = c.tx)
+            Text(subtitle, style = MaterialTheme.typography.labelMedium, color = c.sub)
+        }
+        content()
+    }
+}
+
+@Composable
 private fun MentorScreen(onBack: () -> Unit) {
     val c = Clay.c
     val ctx: Context = LocalContext.current
@@ -83,15 +95,11 @@ private fun MentorScreen(onBack: () -> Unit) {
     var draft by remember { mutableStateOf(goal) }
     var editing by remember { mutableStateOf(goal.isBlank()) }
     val report = remember { Mentor.report(ctx) }
-    val scoreText = remember(goal) { Brain.score(ctx) }
-    val total = remember(scoreText) { Regex("(\\d+) از").find(scoreText)?.groupValues?.get(1)?.toIntOrNull() ?: 0 }
-    val parts = remember(scoreText) { scoreText.lines().getOrNull(1).orEmpty() }
-    val level = remember(scoreText) { Regex("\\((.+)\\)").find(scoreText)?.groupValues?.get(1).orEmpty() }
+    val score = remember(goal) { Brain.scoreData(ctx) }
     val paragraphs = remember(report) { report.split("\n").filter { it.isNotBlank() } }
-    val mood = when { total >= 85 -> PhoenixMood.HAPPY; total >= 65 -> PhoenixMood.FOCUSED; else -> PhoenixMood.THINKING }
+    val mood = when { score == null -> PhoenixMood.THINKING; score.total >= 85 -> PhoenixMood.HAPPY; score.total >= 65 -> PhoenixMood.FOCUSED; else -> PhoenixMood.THINKING }
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
-        // هدر: ققنوس و جمله‌ی اول استاد
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
@@ -108,42 +116,34 @@ private fun MentorScreen(onBack: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { Text("›", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.width(12.dp))
-                Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Column {
+                    Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    Text("دستیار شخصی مطالعه‌ات", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Phoenix(mood, Modifier.size(128.dp))
+                Phoenix(mood, Modifier.size(112.dp))
                 Spacer(Modifier.width(8.dp))
                 SpeechBubble(paragraphs.firstOrNull() ?: "سلام!", Modifier.weight(1f))
             }
         }
 
         Column(Modifier.padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // امتیاز
-            Row(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                    Ring(total / 100f, Modifier.size(96.dp), stroke = 10.dp, color = c.ac, track = c.tint)
-                    Text(total.toString().toPersianDigits(), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.tx)
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("امتیاز تمرکز امروز", style = MaterialTheme.typography.titleMedium, color = c.tx)
-                    if (level.isNotEmpty()) Text(level, style = MaterialTheme.typography.titleSmall, color = c.ac)
-                    Text(parts.toPersianDigits(), style = MaterialTheme.typography.labelMedium, color = c.sub)
-                }
-            }
+            Text(
+                "من از برنامه، مطالعه و استفاده‌ات از گوشی یاد می‌گیرم و بهت می‌گم امروز چی‌کار کنی. همه‌چیز فقط روی همین گوشی می‌مونه.",
+                style = MaterialTheme.typography.bodyMedium, color = c.sub,
+            )
 
-            // مهم‌ترین کار امروز
-            Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("🎯 مهم‌ترین کار امروز", style = MaterialTheme.typography.titleMedium, color = c.tx)
+            SectionCard("🎯 کار مهم امروز", "اگر امروز فقط یک کار بکنی، چی باشه؟") {
                 if (editing) {
-                    OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("اگر امروز فقط یک کار بکنی، آن چیست؟") }, singleLine = true)
+                    com.haps.app.ui.components.HapsInput(draft, { draft = it.take(80) }, "مثلاً: حل ۳۰ تست شیمی", imeAction = androidx.compose.ui.text.input.ImeAction.Done)
                     Box(
                         Modifier.fillMaxWidth().height(50.dp).clayAccent(16.dp, 4.dp).clip(RoundedCornerShape(16.dp)).clickable {
                             Brain.setGoal(ctx, draft); goal = Brain.goal(ctx); draft = goal; editing = goal.isBlank()
                         },
                         contentAlignment = Alignment.Center,
-                    ) { Text("قبول", style = MaterialTheme.typography.titleSmall, color = Color.White) }
+                    ) { Text("ثبت", style = MaterialTheme.typography.titleSmall, color = Color.White) }
                 } else {
                     Text(goal, style = MaterialTheme.typography.titleLarge, color = c.tx)
                     Text(
@@ -153,7 +153,29 @@ private fun MentorScreen(onBack: () -> Unit) {
                 }
             }
 
-            // شناختِ استاد از کاربر (فقط روی خود گوشی)
+            SectionCard("🛡️ امتیاز تمرکز امروز", "از روی رفتارت با اپ‌های حواس‌پرتی که نگهبان زیر نظر دارد") {
+                if (score == null) {
+                    Text(
+                        "هنوز امروز داده‌ای ندارم. وقتی نگهبان روشن باشد و وارد یک اپ زیر نظر شوی، امتیازت اینجا ساخته می‌شود.",
+                        style = MaterialTheme.typography.bodyMedium, color = c.tx,
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+                            Ring(score.total / 100f, Modifier.size(88.dp), stroke = 10.dp, color = c.ac, track = c.tint)
+                            Text(score.total.toString().toPersianDigits(), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.tx)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(score.level, style = MaterialTheme.typography.titleSmall, color = c.ac)
+                            Text("زمان استفاده: ${score.time} از ۶۰".toPersianDigits(), style = MaterialTheme.typography.labelMedium, color = c.sub)
+                            Text("ورودهای ارزشمند: ${score.worth} از ۴۰".toPersianDigits(), style = MaterialTheme.typography.labelMedium, color = c.sub)
+                        }
+                    }
+                    Text("زمان یعنی در سقف روزانه ماندن؛ ورود ارزشمند یعنی بعد از خروج گفته‌ای «ارزشش را داشت».",
+                        style = MaterialTheme.typography.labelSmall, color = c.sub)
+                }
+            }
+
             val profile by produceState<UserProfile?>(null) {
                 val app = ctx.applicationContext as HapsApp
                 val today = LocalDate.now()
@@ -161,10 +183,13 @@ private fun MentorScreen(onBack: () -> Unit) {
                 value = UserProfile.build(data.activities, data.entries, today.toEpochDay())
             }
             profile?.let { p ->
-                Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("🧠 شناختِ من از تو: ${p.knowledge}٪".toPersianDigits(), style = MaterialTheme.typography.titleMedium, color = c.tx)
-                    p.facts().ifEmpty { listOf("هنوز دارم می‌شناسمت. چند روز برنامه بچین و مطالعه و خوابت رو ثبت کن.") }.forEach {
-                        Text(it.toPersianDigits(), style = MaterialTheme.typography.bodyLarge, color = c.tx)
+                SectionCard("🧠 چی از تو فهمیدم", "از خواب، مطالعه و برنامه‌های چند روز اخیرت") {
+                    val facts = p.facts()
+                    if (facts.isEmpty()) Text(
+                        "هنوز کم می‌شناسمت. چند روز برنامه بچین، با تایمر مطالعه کن و خوابت رو ثبت کن تا بتونم شناختم رو بسازم.",
+                        style = MaterialTheme.typography.bodyMedium, color = c.tx,
+                    ) else facts.forEach {
+                        Text(it.toPersianDigits(), style = MaterialTheme.typography.bodyMedium, color = c.tx)
                     }
                 }
             }
@@ -173,11 +198,9 @@ private fun MentorScreen(onBack: () -> Unit) {
 
             RoutineSuggestionCards()
 
-            // کارنامه
-            Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("📋 کارنامه", style = MaterialTheme.typography.titleMedium, color = c.tx)
-                paragraphs.drop(1).ifEmpty { paragraphs }.forEach {
-                    Text(it.toPersianDigits(), style = MaterialTheme.typography.bodyLarge, color = c.tx)
+            SectionCard("📋 کارنامه‌ی ۷ روز گذشته", "ورودهای تو به اپ‌های زیر نظر نگهبان") {
+                paragraphs.drop(1).ifEmpty { listOf("هنوز ورودی ثبت نشده. نگهبان را از منوی ☰ روشن کن.") }.forEach {
+                    Text(it.toPersianDigits(), style = MaterialTheme.typography.bodyMedium, color = c.tx)
                 }
             }
             Spacer(Modifier.height(8.dp))

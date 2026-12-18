@@ -1,6 +1,22 @@
 package com.haps.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.mutableIntStateOf
+import com.haps.app.ui.components.clay
+import com.haps.app.ui.theme.Clay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -43,13 +59,50 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
+private fun ToolCard(title: String, what: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val c = Clay.c
+    Column(Modifier.fillMaxWidth().clay(20.dp, 3.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = c.tx)
+        Text(what, style = MaterialTheme.typography.labelMedium, color = c.sub)
+        content()
+    }
+}
+
+@Composable
+private fun ToolButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = Clay.c
+    Text(
+        text, style = MaterialTheme.typography.labelLarge, color = if (enabled) Color.White else c.sub,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (enabled) c.ac else c.tint)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit, overdue: Int = 0) {
+    val c = Clay.c
     var open by remember { mutableStateOf(false) }
     val recoveryRequested by vm.recoveryRequested.collectAsStateWithLifecycle()
     LaunchedEffect(recoveryRequested) { if (recoveryRequested) open = true }
-    TextButton(onClick = { open = true }) { Text("کمک برای برنامهٔ مطالعه") }
+
+    // ورودی روی صفحه‌ی اصلی: می‌گوید این ابزار چیست و اگر لازم بود چرا الان به کار می‌آید
+    Row(
+        Modifier.fillMaxWidth().clay(20.dp, 3.dp).clip(RoundedCornerShape(20.dp)).clickable { open = true }.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("🧭", style = MaterialTheme.typography.titleLarge)
+        Column(Modifier.weight(1f)) {
+            Text("ابزارهای چیدن برنامه", style = MaterialTheme.typography.titleSmall, color = c.tx)
+            Text(
+                if (overdue > 0) "${overdue.fa()} پارت امروزت عقب افتاده. بزن تا مرتبش کنیم."
+                else "مرتب‌کردن پارت‌های عقب‌افتاده، شروع سریع و گزارش هفته",
+                style = MaterialTheme.typography.labelMedium, color = if (overdue > 0) c.ac else c.sub,
+            )
+        }
+        Text("‹", style = MaterialTheme.typography.titleLarge, color = c.sub)
+    }
     if (!open) return
 
     val scope = rememberCoroutineScope()
@@ -57,7 +110,6 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     val weekly by vm.coachWeekly.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     val day = now.toLocalDate().toEpochDay()
-    var name by remember { mutableStateOf("") }
     var rescue by remember { mutableStateOf<RescueSuggestion?>(null) }
     var noRescue by remember { mutableStateOf(false) }
     var recovery by remember { mutableStateOf<RecoveryPlan?>(null) }
@@ -65,33 +117,26 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     var recoveryBusy by remember { mutableStateOf(false) }
     var recoveryMessage by remember { mutableStateOf<String?>(null) }
     val canUndo by vm.canUndoRecovery.collectAsStateWithLifecycle()
-    var extra by remember { mutableStateOf(30) }
-    var scheduling by remember { mutableStateOf(false) }
-    var scheduleResult by remember(selectedTopicKey(name)) { mutableStateOf<String?>(null) }
+    var reviewMessage by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    val selectedName = selectedTopicKey(name)
-    val topic = memory.topics.firstOrNull { it.name == selectedName }
-    val canRecord = selectedName.isNotBlank() && (topic != null || memory.topics.size < 100)
 
     fun loadRecovery() {
         if (recoveryBusy) return
         recoveryBusy = true
         recoveryMessage = null
         recovery = null
-        rescue = null
-        noRescue = false
         scope.launch {
             try {
                 val preview = vm.previewRecovery()
                 recovery = preview
                 selectedMoves = preview.moves.map { it.original.id }.toSet()
                 if (preview.moves.isEmpty() && preview.unplaced.isEmpty()) {
-                    recoveryMessage = "برای امروز پارت درسی عقب‌افتادهٔ قابل جابه‌جایی پیدا نشد."
+                    recoveryMessage = "همه‌چیز سر جاشه؛ پارت عقب‌افتاده‌ای برای امروز ندارم."
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                recoveryMessage = "پیش‌نمایش آماده نشد. دوباره امتحان کن."
+                recoveryMessage = "بررسی انجام نشد. دوباره امتحان کن."
             } finally {
                 recoveryBusy = false
             }
@@ -105,170 +150,157 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!recoveryBusy) open = false },
-        title = { Text("استاد هاپس") },
-        text = {
-            Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !recoveryBusy, onClick = ::loadRecovery) { Text("کمک کن برنامهٔ امروز رو مرتب کنم") }
-                recoveryMessage?.let { Text(it) }
+    ModalBottomSheet(
+        onDismissRequest = { if (!recoveryBusy) open = false }, containerColor = c.bg,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                .padding(horizontal = 16.dp).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Phoenix(PhoenixMood.REPLAN, Modifier.size(54.dp), animate = false)
+                Column {
+                    Text("ابزارهای چیدن برنامه", style = MaterialTheme.typography.titleLarge, color = c.tx)
+                    Text("کارهایی که استاد می‌تونه برای برنامه‌ی تو انجام بده", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                }
+            }
+
+            ToolCard("۱. مرتب‌کردن برنامه‌ی امروز",
+                "پارت‌هایی که ساعتشان گذشته و انجام نشده را در ساعت‌های خالی بعدی می‌چینم. قبل از اعمال، خودت می‌بینی و انتخاب می‌کنی.") {
+                if (recovery == null) ToolButton("بررسی کن", enabled = !recoveryBusy, onClick = ::loadRecovery)
+                recoveryMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.tx) }
                 recovery?.let { preview ->
-                    if (preview.moves.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Phoenix(PhoenixMood.REPLAN, Modifier.size(58.dp), animate = false)
-                            Text("تغییرهایی رو که می‌خوای اعمال بشن، انتخاب کن.")
-                        }
-                    }
                     preview.moves.forEach { move ->
                         val id = move.original.id
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tint)
+                                .clickable(enabled = !recoveryBusy) { selectedMoves = if (id in selectedMoves) selectedMoves - id else selectedMoves + id }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Checkbox(checked = id in selectedMoves, enabled = !recoveryBusy, onCheckedChange = {
                                 selectedMoves = if (it) selectedMoves + id else selectedMoves - id
                             })
-                            Column {
-                                Text(move.original.title)
-                                Text("${recoveryTime(RecoverySlot.of(move.original))} ← ${recoveryTime(move.slot)}")
-                                val reason = when (move.reason) {
-                                    RecoveryReason.REVIEW -> "بهتره اول به مرور عقب‌افتاده برسی."
-                                    RecoveryReason.EXAM_PRACTICE -> "آزمون نزدیکه، پس بهتره اول به تست عقب‌افتاده برسی."
-                                    RecoveryReason.STUDY -> "این پارت با همون مدت به یه ساعت آزاد می‌ره."
-                                }
-                                Text(reason)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(move.original.title, style = MaterialTheme.typography.titleSmall, color = c.tx)
+                                Text("${recoveryTime(RecoverySlot.of(move.original))}\n← ${recoveryTime(move.slot)}",
+                                    style = MaterialTheme.typography.labelMedium, color = c.sub)
+                                Text(
+                                    when (move.reason) {
+                                        RecoveryReason.REVIEW -> "مرور عقب‌افتاده اول بیاید."
+                                        RecoveryReason.EXAM_PRACTICE -> "آزمون نزدیک است؛ تست عقب‌افتاده اول بیاید."
+                                        RecoveryReason.STUDY -> "با همان مدت، به یک ساعت آزاد می‌رود."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall, color = c.ac,
+                                )
                             }
                         }
                     }
-                    preview.unplaced.forEach { Text("«${it.title}» وقت آزاد کافی پیدا نکرد و در برنامه می‌مونه.") }
-                    if (preview.moves.isNotEmpty()) TextButton(
-                        enabled = selectedMoves.isNotEmpty() && !recoveryBusy,
-                        onClick = {
-                            recoveryBusy = true
-                            vm.applyRecovery(preview.moves.filter { it.original.id in selectedMoves }) { saved ->
-                                recoveryBusy = false
-                                recovery = null
-                                recoveryMessage = if (saved) "تغییرهای انتخاب‌شده ذخیره شدند."
-                                else "تغییرها ذخیره نشدند. پیش‌نمایش تازه بگیر."
-                            }
-                        },
-                    ) { Text("اعمال ${selectedMoves.size.fa()} تغییر") }
+                    preview.unplaced.forEach {
+                        Text("«${it.title}» وقت آزاد کافی پیدا نکرد و سر جایش می‌ماند.", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                    }
+                    if (preview.moves.isNotEmpty()) ToolButton(
+                        "اعمال ${selectedMoves.size.fa()} تغییر", enabled = selectedMoves.isNotEmpty() && !recoveryBusy,
+                    ) {
+                        recoveryBusy = true
+                        vm.applyRecovery(preview.moves.filter { it.original.id in selectedMoves }) { saved ->
+                            recoveryBusy = false
+                            recovery = null
+                            recoveryMessage = if (saved) "انجام شد. برنامه‌ات مرتب شد." else "ذخیره نشد. دوباره بررسی کن."
+                        }
+                    }
                 }
-                if (canUndo) TextButton(enabled = !recoveryBusy, onClick = {
-                    recoveryBusy = true
-                    vm.undoRecovery { restored ->
-                        recoveryBusy = false
-                        recovery = null
-                        recoveryMessage = if (restored) "آخرین بازچینی برگردانده شد."
-                        else "بازگردانی انجام نشد. ممکنه یکی از پارت‌ها از زمان بازچینی تغییر کرده باشه."
-                    }
-                }) { Text("بازگردانی آخرین بازچینی") }
+                if (canUndo) Text(
+                    "↩ برگرداندن آخرین مرتب‌سازی", style = MaterialTheme.typography.labelLarge, color = c.ac,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !recoveryBusy) {
+                        recoveryBusy = true
+                        vm.undoRecovery { restored ->
+                            recoveryBusy = false
+                            recovery = null
+                            recoveryMessage = if (restored) "برگردانده شد." else "برگرداندن ممکن نشد؛ شاید یکی از پارت‌ها بعدش تغییر کرده."
+                        }
+                    }.padding(vertical = 6.dp),
+                )
+            }
 
-                TextButton(enabled = !recoveryBusy, onClick = {
-                    scope.launch {
-                        rescue = vm.rescueSuggestion()
-                        noRescue = rescue == null
-                    }
-                }) { Text("پیشنهاد شروع سریع") }
-                if (noRescue) Text("الان برای یک پارت عقب‌افتاده، بازهٔ آزاد قابل‌استفاده پیدا نشد.")
+            ToolCard("۲. شروع سریع",
+                "حوصله‌ی انتخاب نداری؟ نزدیک‌ترین بازه‌ی خالی را پیدا می‌کنم و تایمر یکی از پارت‌های عقب‌افتاده را راه می‌اندازم.") {
+                ToolButton("پیدا کن", enabled = !recoveryBusy) {
+                    scope.launch { rescue = vm.rescueSuggestion(); noRescue = rescue == null }
+                }
+                if (noRescue) Text("الان بازه‌ی خالی مناسبی برای پارت عقب‌افتاده پیدا نشد.", style = MaterialTheme.typography.bodyMedium, color = c.tx)
                 rescue?.let { suggestion ->
-                    Text("پیشنهاد شروع: ${suggestion.minutes.fa()} دقیقه برای «${suggestion.title}». این زمان تا کار بعدی و قبل از ساعت ۲۲ جا می‌شه.")
-                    TextButton(enabled = !recoveryBusy, onClick = {
+                    Text("${suggestion.minutes.fa()} دقیقه برای «${suggestion.title}» (تا کار بعدی و قبل از ساعت ۲۲).",
+                        style = MaterialTheme.typography.bodyMedium, color = c.tx)
+                    ToolButton("شروع تایمر", enabled = !recoveryBusy) {
                         vm.startRescue(suggestion, onTimer = { open = false; onOpenTimer() },
                             onUnavailable = { rescue = null; noRescue = true })
-                    }) { Text("شروع تایمر") }
+                    }
                 }
-                Text("گزارش دو هفتهٔ اخیر")
-                weekly?.let {
-                    Text("۷ روز گذشته: ${it.recent.fa()} دقیقه مطالعه · ۷ روز قبلش: ${it.older.fa()} دقیقه")
-                    it.completion?.let { rate ->
-                        Text("تخمین تکمیل پارت‌های تعیین‌تکلیف‌شده: ${(rate * 100).roundToInt().fa()}٪")
-                    }
-                    it.tomorrow?.let { (title, prediction) ->
-                        Text("تخمین تکمیل نخستین پارت فردا، «$title»: ${(prediction * 100).roundToInt().fa()}٪. بر اساس ساعت، مدت و سابقهٔ پارت‌های هفتهٔ اخیر.")
-                    }
-                    if (it.slowing) Text("زمان مطالعه‌ات این هفته پایین‌تر از روال هفتهٔ قبل بود. برای برگشت به روال می‌تونی با یک پارت کوتاه شروع کنی.")
-                    if (it.recent > 0) {
-                        Text("سناریوی هفتهٔ بعد با ۵ روز مطالعهٔ اضافه")
-                        FlowRow {
-                            listOf(15, 30, 45).forEach { minutes ->
-                                TextButton(onClick = { extra = minutes }) {
-                                    Text((if (extra == minutes) "✓ " else "") + "${minutes.fa()} دقیقه")
+            }
+
+            ToolCard("۳. گزارش مطالعه", "مقایسه‌ی ۷ روز اخیر با ۷ روز قبلش") {
+                val w = weekly
+                if (w == null || (w.recent == 0 && w.older == 0)) Text(
+                    "هنوز مطالعه‌ای ثبت نشده. با تایمر مطالعه کن تا گزارش ساخته شود.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.tx,
+                ) else {
+                    Text("۷ روز اخیر: ${w.recent.fa()} دقیقه\n۷ روز قبلش: ${w.older.fa()} دقیقه",
+                        style = MaterialTheme.typography.bodyMedium, color = c.tx)
+                    Text(
+                        if (w.slowing) "این هفته کمتر از هفته‌ی قبل خواندی. با یک پارت کوتاه به روال برگرد."
+                        else "روالت خوب است؛ ادامه بده.",
+                        style = MaterialTheme.typography.labelLarge, color = c.ac,
+                    )
+                }
+            }
+
+            val due = memory.topics.filter { it.recall?.due?.let { d -> d <= day } == true }
+            ToolCard("۴. مباحث آماده‌ی مرور",
+                "مباحثی که بعد از مطالعه ارزیابی کرده‌ای و الان وقت مرورشان رسیده.") {
+                if (due.isEmpty()) Text(
+                    "فعلاً مبحثی برای مرور نیست. بعد از ثبت مطالعه، فصل را انتخاب کن و بگو چطور بود تا برایش مرور بچینم.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.tx,
+                ) else due.take(8).forEach { topic ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(topic.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.tx)
+                        ToolButton("بچین توی برنامه") {
+                            scope.launch {
+                                reviewMessage = try {
+                                    vm.scheduleCoachReview(topic)?.let { "«${topic.name}» در برنامه‌ی ${PersianDate.full(it)} گذاشته شد." }
+                                        ?: "برای مرور بازه‌ی خالی پیدا نشد."
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    "مرور ذخیره نشد."
                                 }
                             }
                         }
-                        val estimate = it.recent + extra * 5
-                        val low = minOf(it.older, it.recent) + extra * 5
-                        val high = maxOf(it.older, it.recent) + extra * 5
-                        Text("با تکرار روال هفتهٔ اخیر: ${estimate.fa()} دقیقه. با روال دو هفتهٔ گذشته: ${low.fa()} تا ${high.fa()} دقیقه.")
                     }
                 }
-                Text("لحن پیشنهادها")
-                FlowRow {
-                    CoachTone.entries.forEach { tone ->
-                        TextButton(onClick = { vm.coachMemory.setTone(tone) }) {
-                            Text(if (memory.tone == tone) "✓ ${tone.label}" else tone.label)
-                        }
-                    }
-                }
-                Text("تسلط و مرور مبحث")
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it.take(80) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), label = { Text("درس و مبحث") },
-                )
-                val due = memory.topics.filter { it.recall?.due?.let { d -> d <= day } == true }
-                if (due.isNotEmpty()) {
-                    Text("${due.size.fa()} مبحث آمادهٔ مرور")
-                    FlowRow {
-                        due.take(8).forEach { item ->
-                            TextButton(onClick = { name = item.name }) { Text(item.name) }
-                        }
-                    }
-                }
-                val mastery = topic?.mastery
-                if (mastery != null && topic.answers >= 3) {
-                    Text("تسلط تخمینی: ${(mastery * 100).roundToInt().fa()}٪ از ${topic.answers.fa()} پاسخ ثبت‌شده")
-                    if (mastery < 0.55) Text("پیشنهاد استاد: از همین مبحث چند تمرین کوتاه دیگه حل کن.")
-                } else Text("برای نمایش تخمین تسلط، دست‌کم ۳ پاسخ از همین مبحث ثبت کن.")
-                FlowRow {
-                    TextButton(enabled = canRecord, onClick = { vm.coachMemory.answer(name, true) }) { Text("پاسخ درست") }
-                    TextButton(enabled = canRecord, onClick = { vm.coachMemory.answer(name, false) }) { Text("پاسخ غلط") }
-                }
-                if (topic != null && topic.recall != null) {
-                    Text("مرور بعدی: ${PersianDate.full(LocalDate.ofEpochDay(topic.recall.due))}")
-                    TextButton(enabled = !scheduling, onClick = {
-                        scheduling = true
-                        scope.launch {
-                            try {
-                                val scheduled = vm.scheduleCoachReview(topic)
-                                scheduleResult = scheduled?.let { "در برنامه: ${PersianDate.full(it)}" }
-                                    ?: "برای مرور در بازهٔ پیشنهادی وقت خالی پیدا نشد."
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                scheduleResult = "مرور در برنامه ذخیره نشد."
-                            } finally {
-                                scheduling = false
-                            }
-                        }
-                    }) { Text("افزودن مرور به برنامه") }
-                    scheduleResult?.let { Text(it) }
-                }
-                Text("یادآوری مبحث در خودآزمایی امروز چطور بود؟")
-                FlowRow {
-                    RecallGrade.entries.forEach { grade ->
-                        TextButton(enabled = canRecord && (topic?.recall?.day ?: Long.MIN_VALUE) < day,
-                            onClick = { vm.coachMemory.rate(name, grade, day) }) { Text(grade.label) }
-                    }
-                }
-                Text("تعداد بازخوردهای ثبت‌شده برای مربی: ${memory.experiences.count { it.feedback != null }.fa()}")
-                TextButton(onClick = { confirmClear = true }) { Text("پاک کردن حافظهٔ استاد") }
+                reviewMessage?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.ac) }
             }
-        },
-        confirmButton = { TextButton(enabled = !recoveryBusy, onClick = { open = false }) { Text("بستن") } },
-    )
+
+            ToolCard("تنظیم لحن استاد", "پیشنهادهای استاد با کدام لحن نوشته شوند؟") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CoachTone.entries.forEach { tone ->
+                        val on = memory.tone == tone
+                        Text(tone.label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx,
+                            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) c.ac else c.tint)
+                                .clickable { vm.coachMemory.setTone(tone) }.padding(horizontal = 14.dp, vertical = 9.dp))
+                    }
+                }
+                Text("پاک کردن همه‌ی چیزهایی که استاد یاد گرفته", style = MaterialTheme.typography.labelMedium, color = c.danger,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { confirmClear = true }.padding(vertical = 6.dp))
+            }
+        }
+    }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
-        title = { Text("حافظهٔ استاد پاک بشه؟") },
-        text = { Text("بازخوردها، ترجیح لحن و سابقهٔ تسلط و مرور پاک می‌شن.") },
+        title = { Text("حافظه‌ی استاد پاک بشه؟") },
+        text = { Text("بازخوردها، لحن انتخابی و سابقه‌ی مرور مباحث پاک می‌شود.") },
         confirmButton = { TextButton(onClick = { vm.coachMemory.clear(); confirmClear = false }) { Text("پاک کن") } },
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("انصراف") } },
     )

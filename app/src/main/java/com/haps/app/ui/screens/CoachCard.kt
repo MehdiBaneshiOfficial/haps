@@ -94,7 +94,7 @@ fun CoachCard(vm: MainViewModel, onOpenTimer: () -> Unit, onOpenStats: () -> Uni
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(c.ac))
-                    Text("پیام استاد", style = MaterialTheme.typography.labelMedium, color = c.sub, modifier = Modifier.weight(1f))
+                    Text("پیشنهاد استاد برای الان", style = MaterialTheme.typography.labelMedium, color = c.sub, modifier = Modifier.weight(1f))
                     if (all.size > 1) Text(
                         "بعدی · ${(index + 1).fa()}/${all.size.fa()}", style = MaterialTheme.typography.labelMedium, color = c.ac,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { index = (index + 1) % all.size }.padding(horizontal = 6.dp, vertical = 2.dp),

@@ -138,16 +138,47 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (running == null && (nextStudy != null || subjects.isNotEmpty())) {
-            TextButton(onClick = {
-                if (subjects.isEmpty()) vm.startFreeStudy(null, onOpenTimer) else pickSubject = true
-            }) { Text("مطالعهٔ آزاد") }
-        }
         nextStudy?.let { part ->
             val saved = blockMinutes[part.id] ?: 0
             if (saved > 0 && running == null) {
                 Text("${part.title} · ${saved.fa()} دقیقه ثبت شده · نیمه‌کاره", color = c.sub,
                     style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+                Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
+                Text("پیشنهادهای امروز برای مطالعه‌ات", style = MaterialTheme.typography.labelMedium, color = c.sub)
+            }
+            var goalHandled by remember { mutableStateOf(0) }
+            com.haps.app.ui.components.CardStack(
+                Modifier.fillMaxWidth(),
+                slots = listOf(
+                    { CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats) },
+                    { com.haps.app.guard.MorningGoalCard { goalHandled++ } },
+                    { com.haps.app.guard.DayPlanCard(goalHandled) },
+                    { SleepCard(vm) },
+                    { com.haps.app.ui.ReviewSuggestion(vm) },
+                ),
+            )
+            CoachTools(vm, onOpenTimer, overdue = studyBlocks.count { it.endMinute <= nowMin })
+            val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
+            if (!loggedIn && (hasStudyMinutes || day?.activities?.isNotEmpty() == true)) BackupNudge()
+            val cloud by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
+            val cloudError by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
+            val cloudScope = androidx.compose.runtime.rememberCoroutineScope()
+            when (cloud) {
+                com.haps.app.online.CloudState.SYNCING -> Text("در حال همگام‌سازی…", color = c.sub)
+                com.haps.app.online.CloudState.OFFLINE, com.haps.app.online.CloudState.ERROR -> {
+                    val blocked = cloudError == "local_account_mismatch"
+                    TextButton(enabled = !blocked, onClick = {
+                        cloudScope.launch { com.haps.app.online.CloudSync.syncNow() }
+                    }) {
+                        Text(if (blocked) "روی این گوشی اطلاعات یه حساب دیگه ذخیره شده."
+                            else "اطلاعات همگام نشد. دوباره امتحان کن")
+                    }
+                }
+                else -> Unit
             }
         }
         // The next 6 hours, right here: tap empty space to plan, tap a block to edit, circle = done.
@@ -185,51 +216,6 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             "برنامه‌ی کامل روز ←", style = MaterialTheme.typography.labelLarge, color = c.ac,
             modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable { onOpenPlanner(0) }.padding(12.dp),
         )
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
-            var goalHandled by remember { mutableStateOf(0) }
-            com.haps.app.ui.components.CardStack(
-                Modifier.fillMaxWidth(),
-                slots = listOf(
-                    { CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats) },
-                    { com.haps.app.guard.MorningGoalCard { goalHandled++ } },
-                    { com.haps.app.guard.DayPlanCard(goalHandled) },
-                    { SleepCard(vm) },
-                    { com.haps.app.ui.ReviewSuggestion(vm) },
-                    {
-                        Column(
-                            Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text("نگهبان و روتین‌ها", style = MaterialTheme.typography.titleSmall, color = c.tx)
-                            FocusDock()
-                        }
-                    },
-                ),
-            )
-            if (studyBlocks.any { it.endMinute <= nowMin }) {
-                TextButton(onClick = { vm.recoveryRequested.value = true }) { Text("بازچینی پارت‌های عقب‌افتاده") }
-            }
-            CoachTools(vm, onOpenTimer)
-            val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
-            if (!loggedIn && (hasStudyMinutes || day?.activities?.isNotEmpty() == true)) BackupNudge()
-            val cloud by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
-            val cloudError by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
-            val cloudScope = androidx.compose.runtime.rememberCoroutineScope()
-            when (cloud) {
-                com.haps.app.online.CloudState.SYNCING -> Text("در حال همگام‌سازی…", color = c.sub)
-                com.haps.app.online.CloudState.OFFLINE, com.haps.app.online.CloudState.ERROR -> {
-                    val blocked = cloudError == "local_account_mismatch"
-                    TextButton(enabled = !blocked, onClick = {
-                        cloudScope.launch { com.haps.app.online.CloudSync.syncNow() }
-                    }) {
-                        Text(if (blocked) "روی این گوشی اطلاعات یه حساب دیگه ذخیره شده."
-                            else "اطلاعات همگام نشد. دوباره امتحان کن")
-                    }
-                }
-                else -> Unit
-            }
-        }
     }
     }
 
@@ -448,7 +434,7 @@ private fun StudyTotals(savedMillis: Long, liveStart: Long?, goalMin: Int, onCyc
     )
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            time.forEach { ch ->
+            time.map { if (it in '0'..'9') '\u06F0' + (it - '0') else it }.forEach { ch ->
                 Box(Modifier.width(if (ch == ':') 16.dp else 32.dp), contentAlignment = Alignment.Center) {
                     Text(ch.toString(), style = digit, maxLines = 1, softWrap = false)
                 }

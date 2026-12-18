@@ -53,19 +53,28 @@ object Brain {
     fun goal(c: Context) = prefs(c).getString(todayKey(), "").orEmpty()
     fun setGoal(c: Context, g: String) = prefs(c).edit().putString(todayKey(), g.trim()).apply()
 
-    /** امتیاز امروز از ۱۰۰: ۶۰ برای ماندن در سهم روزانه، ۴۰ برای ورودهای ارزشمند */
-    fun score(c: Context): String {
+    data class Score(val total: Int, val time: Int, val worth: Int, val level: String)
+
+    /** null یعنی امروز هنوز هیچ ورودی ثبت نشده؛ در این حالت نباید امتیازی (و مخصوصاً ۱۰۰) نشان داد. */
+    fun scoreData(c: Context): Score? {
         val today = java.time.LocalDate.now()
         val rows = c.getSharedPreferences("guard", Context.MODE_PRIVATE).getString("log", "").orEmpty().lines()
             .map { it.split('|') }
             .filter { it.size >= 4 && it[0].toLongOrNull()?.let { t -> at(t).toLocalDate() == today } == true }
+        if (rows.isEmpty()) return null
         val budget = plan(c, "").budget
         val used = rows.sumOf { it[2].toIntOrNull() ?: 0 }
         val time = if (used <= budget) 60 else 60 * budget / used
-        val worth = if (rows.isEmpty()) 40 else 40 * rows.count { it[3] == "true" } / rows.size
+        val worth = 40 * rows.count { it[3] == "true" } / rows.size
         val total = time + worth
-        val level = when { total >= 85 -> "سطح استادی"; total >= 65 -> "روی مسیر"; else -> "جا برای جبران هست" }
-        return "امتیاز تمرکز امروز: $total از ۱۰۰ ($level)\nزمان: $time از ۶۰ • ارزش ورودها: $worth از ۴۰"
+        val level = when { total >= 85 -> "عالی"; total >= 65 -> "روی مسیر"; else -> "جای بهتر شدن هست" }
+        return Score(total, time, worth, level)
+    }
+
+    /** متن کوتاه برای منوها؛ بدون داده، هیچ عددی در آن نیست. */
+    fun score(c: Context): String {
+        val s = scoreData(c) ?: return "امتیاز تمرکز امروز: هنوز داده‌ای نیست"
+        return "امتیاز تمرکز امروز: ${s.total} از ۱۰۰ (${s.level})\nزمان: ${s.time} از ۶۰ • ارزش ورودها: ${s.worth} از ۴۰"
     }
 
     /** کار کوچکِ جایگزین */

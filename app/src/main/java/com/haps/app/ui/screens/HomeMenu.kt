@@ -134,7 +134,7 @@ fun HomeMenu() {
             }
             val tiles = listOf(
                 listOf(
-                    Triple("🔥", "استاد هاپس", score?.let { "امتیاز امروز ${it.fa()}" } ?: "کارنامه و کار مهم") to { go(MentorActivity::class.java) },
+                    Triple("🔥", "استاد هاپس", score?.let { "امتیاز تمرکز امروز ${it.fa()}" } ?: "کارنامه و کار مهم امروز") to { go(MentorActivity::class.java) },
                     Triple("📚", "حالت مطالعه", if (locked) "قفل فعال است" else "با مدت دلخواه") to { go(StudyActivity::class.java) },
                 ),
                 listOf(

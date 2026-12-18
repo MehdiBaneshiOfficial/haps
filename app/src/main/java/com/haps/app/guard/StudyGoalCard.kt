@@ -27,9 +27,9 @@ fun StudyGoalCard() {
     LaunchedEffect(Unit) { StudyGoal.refresh(ctx); version++ }
     val target = remember(version) { StudyGoal.target(ctx) }
     Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("📈 مطالعه‌ی تدریجی", style = MaterialTheme.typography.titleMedium, color = c.tx)
+        Text("📈 هدف مطالعه‌ی تدریجی", style = MaterialTheme.typography.titleMedium, color = c.tx)
         val line = when {
-            !on -> "خاموش است."
+            !on -> "خاموشه. اگر روشنش کنی، هدف روزانه رو آروم‌آروم بالا می‌برم تا به هدف نهایی‌ات برسی."
             target == null -> "بعد از یک هفته ثبت مطالعه، هدف هفتگی‌ات رو می‌سازم."
             else -> "هدف امروز: ${DailyGoal.current(ctx)} دقیقه. پایه‌ی این هفته: $target دقیقه (هدف نهایی: ${LocalSettings.studyGoal.value}). ${StudyGoal.why(ctx)}"
         }
