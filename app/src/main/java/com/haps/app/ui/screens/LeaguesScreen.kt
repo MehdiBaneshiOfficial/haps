@@ -3,7 +3,6 @@ package com.haps.app.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -170,104 +169,91 @@ fun LeaguesScreen(onOpenSignIn: () -> Unit, onOpenStudy: () -> Unit) {
             TextButton(onClick = { intro = true }) { Text("پخش دوباره") }
         }
         LeagueHero(current, next, average, total, onOpenStudy)
-        LeagueTrail(current, selected, total) { selected = it }
-        LeaguePanel {
-            Text("کلاب تلگرام", style = MaterialTheme.typography.titleMedium, color = c.tx)
-            val info = (club as? Res.Ok)?.data
-            val subtitle = when {
-                !loggedIn -> "برای دیدن تیم تعیین‌شده وارد حساب شو."
-                club == null -> "در حال بررسی وضعیت تیم…"
-                info == null -> "وضعیت تیم در دسترس نیست. از ربات بررسی کن."
-                info.state == "unlinked" -> "ربات هنوز تیمی برای این حساب ثبت نکرده."
-                info.state == "trial" -> "دورهٔ آزمایشی · " + info.name
-                else -> "تیم تعیین‌شده · " + info.name
-            }
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.sub)
-            TextButton(onClick = {
-                if (!loggedIn) onOpenSignIn()
-                else {
-                    linkIssue = false
-                    runCatching { uri.openUri(bot.trimEnd('/') + "?start=club") }.onFailure { linkIssue = true }
+        LeagueTrail(current, selected, total, { selected = it },
+            rhythm = {
+                LeaguePanel {
+                    Text("ریتم هفت روز اخیر", style = MaterialTheme.typography.titleMedium, color = c.tx)
+                    Text(fa(week.count { it > 0 }.toString()) + " روز مطالعهٔ ثبت‌شده", color = c.sub)
+                    val peak = (week.maxOrNull() ?: 0).coerceAtLeast(1)
+                    val today = LocalDate.now()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        week.forEachIndexed { index, minutes ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.BottomCenter) {
+                                    Box(Modifier.fillMaxWidth(.65f).height((62f * minutes / peak).coerceAtLeast(3f).dp)
+                                        .clip(RoundedCornerShape(6.dp)).background(if (index == 6) c.ac else c.tint2))
+                                }
+                                Text(persianDayInitial(today.minusDays((6 - index).toLong()).dayOfWeek),
+                                    color = c.sub, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                 }
+            },
+            ranking = {
+                LeaguePanel {
+                    Text("جدول " + selected.heading, style = MaterialTheme.typography.titleMedium, color = c.tx)
+                    Text("میانگین روزانه " + selected.range + " · هفت روز اخیر", color = c.sub,
+                        style = MaterialTheme.typography.bodySmall)
+                    when {
+                        !loggedIn -> TextButton(onClick = onOpenSignIn) { Text("ورود و دیدن جدول") }
+                        rankError -> TextButton(onClick = { reload++ }) { Text("تلاش دوباره برای دریافت جدول") }
+                        ranking == null -> Text("در حال دریافت رتبه‌ها…", color = c.sub)
+                        else -> {
+                            val rows = ranking.orEmpty().filter { League.of(it.value / 7) == selected }
+                            val mine = rows.indexOfFirst { it.me }
+                            val shown = if (showAll) rows else if (mine < 4) rows.take(5) else rows.take(3) +
+                                rows.subList((mine - 1).coerceAtLeast(3), (mine + 2).coerceAtMost(rows.size))
+                            if (rows.isEmpty()) Text("برای این لیگ نتیجه‌ای در جدول فعلی نیست.", color = c.sub)
+                            shown.forEach { entry ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(if (entry.me) c.tint2 else c.tint).padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(fa(entry.rank.toString()), color = if (entry.me) c.ac else c.sub,
+                                        modifier = Modifier.widthIn(min = 28.dp))
+                                    Text(if (entry.me) "تو" else entry.name, color = c.tx, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text(fa(time(entry.value / 7)), color = c.tx, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            if (showAll || shown.size < rows.size) {
+                                TextButton(onClick = { showAll = !showAll }) {
+                                    Text(if (showAll) "نمایش خلاصهٔ جدول" else "نمایش همهٔ نتیجه‌های این لیگ")
+                                }
+                            }
+                            if (rows.isNotEmpty()) Text("عدد کنار اسم، رتبه در جدول کل است.", color = c.sub,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            },
+            club = {
+                LeaguePanel {
+                    Text("کلاب تلگرام", style = MaterialTheme.typography.titleMedium, color = c.tx)
+                    val info = (club as? Res.Ok)?.data
+                    val subtitle = when {
+                        !loggedIn -> "برای دیدن تیم تعیین‌شده وارد حساب شو."
+                        club == null -> "در حال بررسی وضعیت تیم…"
+                        info == null -> "وضعیت تیم در دسترس نیست. از ربات بررسی کن."
+                        info.state == "unlinked" -> "ربات هنوز تیمی برای این حساب ثبت نکرده."
+                        info.state == "trial" -> "دورهٔ آزمایشی · " + info.name
+                        else -> "تیم تعیین‌شده · " + info.name
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                    TextButton(onClick = {
+                        if (!loggedIn) onOpenSignIn()
+                        else {
+                            linkIssue = false
+                            runCatching { uri.openUri(bot.trimEnd('/') + "?start=club") }.onFailure { linkIssue = true }
+                        }
             }) {
                 Text(if (!loggedIn) "ورود به حساب"
                     else if (info?.available == true) "دریافت دعوت‌نامه از ربات" else "باز کردن ربات")
             }
             if (linkIssue) Text("باز کردن تلگرام ممکن نشد.", color = c.danger)
         }
+            })
 
-        Text("جدول لیگ‌ها", style = MaterialTheme.typography.titleLarge, color = c.tx)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            League.entries.forEach { level ->
-                val picked = level == selected
-                Column(
-                    Modifier.width(67.dp).clip(RoundedCornerShape(15.dp))
-                        .background(if (picked) c.tint2 else c.tint)
-                        .clickable { selected = level }.padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Image(painterResource(level.icon), null, Modifier.size(30.dp))
-                    Text(level.title, color = if (picked) c.ac else c.tx, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-
-        LeaguePanel {
-            Text(selected.heading, style = MaterialTheme.typography.titleMedium, color = c.tx)
-            Text("میانگین روزانه " + selected.range + " · هفت روز اخیر", color = c.sub,
-                style = MaterialTheme.typography.bodySmall)
-            when {
-                !loggedIn -> TextButton(onClick = onOpenSignIn) { Text("ورود و دیدن جدول") }
-                rankError -> TextButton(onClick = { reload++ }) { Text("تلاش دوباره برای دریافت جدول") }
-                ranking == null -> Text("در حال دریافت رتبه‌ها…", color = c.sub)
-                else -> {
-                    val rows = ranking.orEmpty().filter { League.of(it.value / 7) == selected }
-                    val mine = rows.indexOfFirst { it.me }
-                    val shown = if (showAll) rows else if (mine < 4) rows.take(5) else rows.take(3) +
-                        rows.subList((mine - 1).coerceAtLeast(3), (mine + 2).coerceAtMost(rows.size))
-                    if (rows.isEmpty()) Text("برای این لیگ نتیجه‌ای در جدول فعلی نیست.", color = c.sub)
-                    shown.forEach { entry ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                            .background(if (entry.me) c.tint2 else c.tint).padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(fa(entry.rank.toString()), color = if (entry.me) c.ac else c.sub,
-                                modifier = Modifier.widthIn(min = 28.dp))
-                            Text(if (entry.me) "تو" else entry.name, color = c.tx, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(fa(time(entry.value / 7)), color = c.tx, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    if (showAll || shown.size < rows.size) {
-                        TextButton(onClick = { showAll = !showAll }) {
-                            Text(if (showAll) "نمایش خلاصهٔ جدول" else "نمایش همهٔ نتیجه‌های این لیگ")
-                        }
-                    }
-                    if (rows.isNotEmpty()) Text("عدد کنار اسم، رتبه در جدول کل است.", color = c.sub,
-                        style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-
-        LeaguePanel {
-            Text("ریتم هفت روز اخیر", style = MaterialTheme.typography.titleMedium, color = c.tx)
-            Text(fa(week.count { it > 0 }.toString()) + " روز مطالعهٔ ثبت‌شده", color = c.sub)
-            val peak = (week.maxOrNull() ?: 0).coerceAtLeast(1)
-            val today = LocalDate.now()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                week.forEachIndexed { index, minutes ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.BottomCenter) {
-                            Box(Modifier.fillMaxWidth(.65f).height((62f * minutes / peak).coerceAtLeast(3f).dp)
-                                .clip(RoundedCornerShape(6.dp)).background(if (index == 6) c.ac else c.tint2))
-                        }
-                        Text(persianDayInitial(today.minusDays((6 - index).toLong()).dayOfWeek),
-                            color = c.sub, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -339,19 +325,29 @@ private fun goal(next: League?, total: Int): String {
 private fun LeagueOpening(current: League, average: Int, next: League?, total: Int, finish: () -> Unit) {
     val timeline = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        timeline.animateTo(1f, tween(3400, easing = androidx.compose.animation.core.LinearEasing))
+        timeline.animateTo(1f, tween(5400, easing = androidx.compose.animation.core.LinearEasing))
         finish()
     }
-    Box(Modifier.fillMaxSize().background(HallInk).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        listOf(Color(0xFF1E2A47), HallInk, Color(0xFF090E1B)))).statusBarsPadding()) {
         Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).padding(24.dp, 56.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("کارنامهٔ هفت روز اخیر", color = HallMuted)
-            Stage(current, (timeline.value * 4).coerceIn(0f, 1f))
-            Text(current.heading, Modifier.graphicsLayer { alpha = (timeline.value * 6 - 1).coerceIn(0f, 1f) },
+            Stage(current, androidx.compose.animation.core.FastOutSlowInEasing.transform(
+                ((timeline.value - .06f) / .32f).coerceIn(0f, 1f)))
+            Text(current.heading, Modifier.graphicsLayer { alpha = (timeline.value * 9 - 2.7f).coerceIn(0f, 1f) },
                 color = current.light, style = MaterialTheme.typography.headlineMedium)
             Text("میانگین روزانه  " + fa(time(average)),
-                Modifier.graphicsLayer { alpha = (timeline.value * 6 - 2).coerceIn(0f, 1f) }, color = Color.White)
-            Text(goal(next, total), Modifier.graphicsLayer { alpha = (timeline.value * 6 - 3).coerceIn(0f, 1f) },
+                Modifier.graphicsLayer { alpha = (timeline.value * 9 - 4f).coerceIn(0f, 1f) }, color = Color.White)
+            if (next != null) {
+                Image(painterResource(next.icon), null, Modifier.size(58.dp).graphicsLayer {
+                    alpha = (timeline.value * 9 - 5.4f).coerceIn(0f, 1f)
+                    translationY = 16.dp.toPx() * (1f - alpha)
+                    scaleX = .7f + .3f * alpha
+                    scaleY = scaleX
+                })
+            }
+            Text(goal(next, total), Modifier.graphicsLayer { alpha = (timeline.value * 9 - 5.4f).coerceIn(0f, 1f) },
                 color = HallGold, textAlign = TextAlign.Center)
         }
         TextButton(onClick = finish, modifier = Modifier.align(Alignment.TopEnd)) { Text("رد کردن", color = HallMuted) }
@@ -382,66 +378,82 @@ private fun LeagueHero(current: League, next: League?, average: Int, total: Int,
 }
 
 @Composable
-private fun LeagueTrail(current: League, selected: League, total: Int, choose: (League) -> Unit) {
-    val stops = listOf(0f, .25f, 0f, -.25f, 0f)
+private fun LeagueTrail(
+    current: League,
+    selected: League,
+    total: Int,
+    choose: (League) -> Unit,
+    rhythm: @Composable () -> Unit,
+    ranking: @Composable () -> Unit,
+    club: @Composable () -> Unit,
+) {
+    val positions = listOf(.5f, .76f, .31f, .71f, .5f)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-        .background(Brush.verticalGradient(listOf(Color(0xFF202F4B), HallInk))).padding(vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+        .background(Brush.verticalGradient(listOf(Color(0xFF273C61), HallInk, Color(0xFF231C36))))
+        .padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("مسیر صعود", color = Color.White, style = MaterialTheme.typography.titleLarge)
-        Text("برای دیدن هدف هر لیگ، نشانش رو لمس کن", color = HallMuted, style = MaterialTheme.typography.bodySmall)
-        BoxWithConstraints(Modifier.fillMaxWidth().height(536.dp)) {
-            val width = maxWidth
-            Canvas(Modifier.matchParentSize()) {
-                for (i in 0..3) {
-                    val league = League.entries[i]
-                    val next = League.entries[i + 1]
-                    val fraction = (total - league.min * 7).toFloat() / (7 * (next.min - league.min))
-                    for (step in 1..18) {
-                        val t = step / 19f
-                        val blend = t * t * (3f - 2f * t)
-                        val x = size.width * (.5f + stops[i] + (stops[i + 1] - stops[i]) * blend)
-                        val y = (48f + (i + t) * 104f).dp.toPx()
-                        drawCircle(if (fraction >= t) league.light else Color(0xFF50617B),
-                            3.dp.toPx(), Offset(x, y))
-                    }
-                }
-            }
-            League.entries.forEachIndexed { index, league ->
-                val active = league == current
-                val picked = league == selected
+        Text("برای دیدن جدول هر لیگ، نشانش رو لمس کن", color = HallMuted,
+            style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(18.dp))
+        League.entries.forEachIndexed { index, league ->
+            val position = positions[index]
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val offset = (maxWidth - 132.dp).coerceAtLeast(0.dp) * (position - .5f)
                 val status = when {
-                    active -> "اینجایی"
-                    index < current.ordinal -> "✓"
+                    league == current -> "اینجایی"
+                    index < current.ordinal -> "پشت سر گذاشتی"
                     index == current.ordinal + 1 -> "هدف بعدی"
-                    else -> fa("${league.min / 60} ساعت")
+                    else -> league.range
                 }
-                Column(Modifier.align(Alignment.TopCenter).absoluteOffset(width * stops[index], (index * 104 + 6).dp)
-                    .width(124.dp).clip(RoundedCornerShape(20.dp)).clickable { choose(league) },
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(76.dp).clip(CircleShape)
-                        .background(if (active || picked) league.light else Color(0xFF485977)),
+                Column(Modifier.align(Alignment.TopCenter).absoluteOffset(x = offset)
+                    .width(132.dp).clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF142039))
+                    .clickable { choose(league) }.padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(88.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(league.light.copy(alpha = .55f), HallInk))),
                         contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(if (picked) 66.dp else 72.dp).clip(CircleShape).background(HallInk),
-                            contentAlignment = Alignment.Center) {
-                            Image(painterResource(league.icon), null, Modifier.size(62.dp),
-                                alpha = if (index <= current.ordinal || picked) 1f else .62f)
-                        }
+                        Image(painterResource(league.icon), null, Modifier.size(74.dp))
                     }
-                    Text(league.title + " · " + status, Modifier.clip(CircleShape).background(HallInk)
-                        .padding(horizontal = 5.dp, vertical = 2.dp), color = league.light,
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(league.title, color = league.light, style = MaterialTheme.typography.titleSmall)
+                    Text(status, color = HallMuted, style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center)
+                }
+            }
+            if (league == current || league == selected) Spacer(Modifier.height(10.dp))
+            if (league == current) rhythm()
+            if (league == current && league == selected) Spacer(Modifier.height(8.dp))
+            if (league == selected) {
+                LeaguePanel {
+                    val colors = Clay.c
+                    Text(league.blurb, color = colors.tx)
+                    Text("میانگین روزانه در ۷ روز اخیر · " + league.range, color = colors.sub)
+                    if (index > current.ordinal) Text(goal(league, total), color = colors.tx)
+                }
+                Spacer(Modifier.height(8.dp))
+                ranking()
+            }
+            val next = League.entries.getOrNull(index + 1)
+            if (next != null) {
+                val fraction = (total - league.min * 7).toFloat() / (7 * (next.min - league.min))
+                Canvas(Modifier.fillMaxWidth().height(126.dp)) {
+                    val span = (size.width - 132.dp.toPx()).coerceAtLeast(0f)
+                    for (step in 1..13) {
+                        val t = step / 14f
+                        val blend = t * t * (3f - 2f * t)
+                        val x = center.x + span * (position - .5f + (positions[index + 1] - position) * blend)
+                        val point = Offset(x, t * size.height)
+                        if (t <= fraction) drawCircle(league.light.copy(alpha = .22f), 7.dp.toPx(), point)
+                        drawCircle(if (t <= fraction) league.light else Color(0xFF657693), 3.dp.toPx(), point)
+                    }
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = .07f)).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(selected.heading, color = selected.light, style = MaterialTheme.typography.titleMedium)
-            Text(selected.blurb, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            Text("میانگین روزانه در ۷ روز اخیر · " + selected.range, color = HallMuted)
-            if (selected.ordinal > current.ordinal) Text(goal(selected, total), color = selected.light)
-            Text("هر روز، قدیمی‌ترین روز از محاسبه خارج می‌شه. عضویت کلاب تلگرام رو ربات تعیین می‌کنه.",
-                color = HallMuted, style = MaterialTheme.typography.bodySmall)
-        }
+        Spacer(Modifier.height(18.dp))
+        club()
+        Spacer(Modifier.height(8.dp))
+        Text("هر روز قدیمی‌ترین روز از محاسبه خارج می‌شه. عضویت کلاب رو ربات تعیین می‌کنه.",
+            color = HallMuted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
