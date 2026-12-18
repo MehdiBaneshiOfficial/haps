@@ -113,6 +113,11 @@ fun HapsRoot(vm: MainViewModel) {
         return
     }
 
+    if (conflict == null) {
+        val app = context.applicationContext as com.haps.app.HapsApp
+        com.haps.app.ui.screens.AwayActivityDialog(app.awayActivityLog)
+    }
+
     // A tap on the timer notification opens the big timer.
     val target by AppIntents.target.collectAsStateWithLifecycle()
     LaunchedEffect(target) {

@@ -32,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -64,13 +67,15 @@ fun HomeMenu() {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)).clickable { open = true },
+        Modifier.size(48.dp).clip(CircleShape)
+            .semantics { contentDescription = "منوی ابزارهای تمرکز" }
+            .clickable(role = Role.Button) { open = true },
         contentAlignment = Alignment.Center,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.End) {
-            Box(Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(Color.White))
-            Box(Modifier.width(14.dp).height(2.dp).clip(CircleShape).background(Color.White))
-            Box(Modifier.width(20.dp).height(2.dp).clip(CircleShape).background(Color.White))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.Center) {
+            Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
         }
     }
     if (!open) return

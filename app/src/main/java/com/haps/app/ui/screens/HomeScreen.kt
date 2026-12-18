@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityStatus
 import com.haps.app.ui.components.MiniTimeline
-import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -56,6 +55,8 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.Upcoming
@@ -64,7 +65,6 @@ import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.UiState
 import com.haps.app.ui.components.HapsIcon
 import com.haps.app.ui.components.HapsIconKind
-import com.haps.app.ui.components.Ring
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
@@ -84,25 +84,10 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     val timer by vm.timer.collectAsStateWithLifecycle()
     val day = (state as? UiState.Success)?.data
     val nowMin = now.hour * 60 + now.minute
-    val greet = when (now.hour) { in 4..11 -> "صبح بخیر"; in 12..16 -> "ظهر بخیر"; in 17..20 -> "عصر بخیر"; else -> "شب بخیر" }
-
-    // Study minutes today = saved STUDY entries + the running STUDY timer (ticks every second while it runs).
     val entries by vm.todayEntries.collectAsStateWithLifecycle()
     val running = timer
-    val tickMs by produceState(System.currentTimeMillis(), running) {
-        // The hero only shows whole minutes, so wake up exactly when the running timer reaches the next one
-        // (a 1-second tick recomposed the entire Home screen 60x more often than needed).
-        while (running != null) {
-            value = System.currentTimeMillis()
-            delay((60_000L - (value - running.startMillis).mod(60_000L)).coerceAtLeast(500L))
-        }
-    }
-    val savedMin = (entries.filter { it.category == ActivityCategory.STUDY }.sumOf { it.durationMillis } / 60_000L).toInt()
-    // Only the part of a running session that falls on today counts here (earlier days are logged when it stops).
+    val savedMillis = entries.filter { it.category == ActivityCategory.STUDY }.sumOf { it.durationMillis }
     val dayStartMs = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val liveMin = if (running != null && running.category == ActivityCategory.STUDY)
-        ((tickMs - maxOf(running.startMillis, dayStartMs)) / 60_000L).toInt().coerceAtLeast(0) else 0
-    val studyMin = savedMin + liveMin
     val baseGoal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
     val goalVersion by com.haps.app.guard.DailyGoal.changed.collectAsStateWithLifecycle()
     val goalContext = androidx.compose.ui.platform.LocalContext.current
@@ -127,9 +112,11 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
         StudyHero(
-            greet = greet, date = PersianDate.full(now.toLocalDate()), minutes = studyMin, goalMin = goal,
+            date = PersianDate.full(now.toLocalDate()),
+            savedMillis = savedMillis, liveStart = running?.takeIf { it.category == ActivityCategory.STUDY }
+                ?.let { maxOf(it.startMillis, dayStartMs) }, goalMin = goal,
             runningTitle = running?.title, nextTitle = nextStudy?.title, resumeNext = isResume,
-            examText = if (daysLeft != null) "${daysLeft.fa()} روز تا کنکور" else "+ تاریخ کنکور", onExam = { examDialog = true },
+            examText = if (daysLeft != null) "${daysLeft.fa()} روز تا کنکور" else "D-Day", onExam = { examDialog = true },
             onStart = {
                 when {
                     running != null -> onOpenTimer()
@@ -340,7 +327,7 @@ private fun SubjectPickChip(s: SubjectEntity, onClick: () -> Unit) {
 /** The green hero: today's study time (big), daily goal bar, and a one-tap start / continue / stop. */
 @Composable
 private fun StudyHero(
-    greet: String, date: String, minutes: Int, goalMin: Int, runningTitle: String?, nextTitle: String?, resumeNext: Boolean,
+    date: String, savedMillis: Long, liveStart: Long?, goalMin: Int, runningTitle: String?, nextTitle: String?, resumeNext: Boolean,
     examText: String, onExam: () -> Unit,
     onStart: () -> Unit, onStop: () -> Unit, onCycleGoal: () -> Unit, onOpenLeagues: () -> Unit,
 ) {
@@ -354,8 +341,6 @@ private fun StudyHero(
             onDispose { bars.isAppearanceLightStatusBars = !c.dark }
         }
     }
-    val time = "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}".toPersianDigits()
-    val frac = (minutes.toFloat() / goalMin).coerceIn(0f, 1f)
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
@@ -365,39 +350,19 @@ private fun StudyHero(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HomeMenu()
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(greet, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1)
-                Text(date, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
-            }
-            LeagueBadge(onClick = onOpenLeagues, onHero = true)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (runningTitle != null) "در حال انجام · $runningTitle" else "مطالعه‌ی امروز",
-                style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f), maxLines = 1, modifier = Modifier.weight(1f),
+                date, Modifier.weight(1f).padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                examText, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.22f))
-                    .clickable(onClick = onExam).padding(horizontal = 10.dp, vertical = 5.dp),
+                examText, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onExam)
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
             )
+            LeagueBadge(onClick = onOpenLeagues)
         }
-        Text(time, Modifier.align(Alignment.Start), fontSize = 48.sp,
-            fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-        Spacer(Modifier.height(6.dp))
-
-        // Daily goal bar — tap to open the goal editor.
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("هدف امروز: ${(goalMin / 60).fa()} ساعت", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                Text("${(frac * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = Color.White)
-            }
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxWidth(frac).height(10.dp).clip(CircleShape).background(if (c.softSurfaces) c.gold else Color.White))
-            }
-        }
+        StudyTotals(savedMillis, liveStart, goalMin, onCycleGoal)
         Spacer(Modifier.height(12.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -443,5 +408,41 @@ private fun BackupNudge() {
                 sp.edit().putLong("backup_nudge_until", System.currentTimeMillis() + 3L * 86_400_000L).apply(); hidden = true
             }.padding(10.dp),
         )
+    }
+}
+
+
+@Composable
+private fun StudyTotals(savedMillis: Long, liveStart: Long?, goalMin: Int, onCycleGoal: () -> Unit) {
+    val c = Clay.c
+    val liveMillis by produceState(0L, liveStart, savedMillis) {
+        value = 0L
+        if (liveStart != null) {
+            while (true) {
+                value = (System.currentTimeMillis() - liveStart).coerceAtLeast(0)
+                delay(1_000L - (savedMillis + value) % 1_000L)
+            }
+        }
+    }
+    val seconds = (savedMillis + if (liveStart != null) liveMillis else 0L) / 1_000L
+    val time = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    val fraction = (seconds / (goalMin.coerceAtLeast(1) * 60f)).coerceIn(0f, 1f)
+
+    Text(
+        time, Modifier.fillMaxWidth().padding(vertical = 10.dp), fontSize = 52.sp,
+        fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+        style = MaterialTheme.typography.displayMedium.copy(
+            textAlign = TextAlign.Center, textDirection = TextDirection.Ltr, fontFeatureSettings = "tnum",
+        ),
+    )
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("هدف امروز: ${(goalMin / 60).fa()} ساعت", style = MaterialTheme.typography.labelMedium, color = Color.White)
+            Text("${(fraction * 100).toInt().fa()}٪", style = MaterialTheme.typography.labelMedium, color = Color.White)
+        }
+        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxWidth(fraction).height(10.dp).clip(CircleShape).background(if (c.softSurfaces) c.gold else Color.White))
+        }
     }
 }

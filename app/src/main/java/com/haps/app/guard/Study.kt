@@ -12,6 +12,11 @@ import kotlinx.coroutines.launch
 object Study {
     private fun prefs(c: Context) = c.getSharedPreferences("guard", Context.MODE_PRIVATE)
 
+    internal fun recordedThrough(c: Context, now: Long): Long {
+        val p = prefs(c)
+        return maxOf(p.getLong("studyLastEnd", 0L), minOf(p.getLong("studyUntil", 0L), now))
+    }
+
     fun start(c: Context, minutes: Int, routine: String? = null) {
         end(c)
         val now = System.currentTimeMillis()
@@ -28,7 +33,8 @@ object Study {
         if (until == 0L) return
         val now = System.currentTimeMillis()
         if (now >= until) Routines.complete(c)
-        p.edit().remove("studyStart").remove("studyUntil").remove("routine").apply()
+        p.edit().remove("studyStart").remove("studyUntil").remove("routine")
+            .putLong("studyLastEnd", minOf(now, until)).apply()
         val minutes = ((minOf(now, until) - start) / 60_000L).toInt()
         if (start == 0L || minutes < 1) return
         val t = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault())

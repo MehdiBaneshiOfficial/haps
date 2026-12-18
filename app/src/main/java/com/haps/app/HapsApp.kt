@@ -1,6 +1,7 @@
 package com.haps.app
 
 import android.app.Application
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.haps.app.data.HapsDatabase
 import com.haps.app.data.HapsRepository
 import com.haps.app.online.OnlineManager
@@ -21,6 +22,7 @@ object AppIntents {
 }
 
 class HapsApp : Application() {
+    internal val awayActivityLog by lazy { AwayActivityLog(this) }
     val repository: HapsRepository by lazy { HapsRepository(HapsDatabase.create(this)) }
 
     /** For work that must outlive screens (writing a finished timer, arming reminders). */
@@ -36,6 +38,7 @@ class HapsApp : Application() {
         OnlineManager.init(this)
         com.haps.app.online.CloudSync.init(this)
         TimerController.init(this)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(awayActivityLog)
         Notifications.createChannels(this)
         Reminders.reschedule(this)
         com.haps.app.reminders.CoachNotices.arm(this)

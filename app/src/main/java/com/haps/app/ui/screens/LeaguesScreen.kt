@@ -46,7 +46,6 @@ import com.haps.app.R
 import com.haps.app.online.LeaderEntry
 import com.haps.app.online.LeaderResult
 import com.haps.app.online.OnlineManager
-import com.haps.app.ui.components.Ring
 import com.haps.app.ui.theme.Clay
 import java.time.LocalDate
 
@@ -82,33 +81,16 @@ private fun rememberWeek(days: Int = 7): List<Int>? {
 private fun time(min: Int) = "%d:%02d".format(min / 60, min % 60)
 private fun fa(t: String) = t.map { if (it in '0'..'9') '\u06F0' + (it - '0') else it }.joinToString("")
 
-/** نشان گوشه‌ی صفحه‌ی اصلی: نشان لیگ با حلقه‌ی پیشرفت تا لیگ بعد؛ لمس = رفتن به تب لیگ‌ها */
 @Composable
-fun LeagueBadge(onClick: () -> Unit = {}, onHero: Boolean = false) {
-    val avg = rememberWeek().orEmpty().sum() / 7
-    val league = League.of(avg)
-    val next = League.values().firstOrNull { it.min > avg }
-    val frac = next?.let { ((avg - league.min).toFloat() / (it.min - league.min)).coerceIn(0f, 1f) } ?: 1f
-    val c = Clay.c
-    val bg = if (onHero) Color.White.copy(alpha = 0.22f) else c.tint2
-    val fg = if (onHero) Color.White else c.tx
-    val sub = if (onHero) Color.White.copy(alpha = 0.85f) else c.sub
-    Row(
-        Modifier.clip(RoundedCornerShape(20.dp)).background(bg).clickable(onClick = onClick)
-            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+fun LeagueBadge(onClick: () -> Unit) {
+    val week = rememberWeek()
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-            Ring(frac, Modifier.fillMaxSize(), stroke = 3.dp, color = if (onHero) Color.White else c.ac, track = if (onHero) Color.White.copy(alpha = 0.25f) else c.tint)
-            Image(painterResource(league.icon), null, Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(league.title, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
-            Text(
-                if (next != null) "مسیر " + next.title else "اوج لیگ‌ها",
-                style = MaterialTheme.typography.labelSmall, color = sub, maxLines = 1,
-            )
+        week?.let {
+            val league = League.of(it.sum() / 7)
+            Image(painterResource(league.icon), league.heading, Modifier.size(42.dp))
         }
     }
 }

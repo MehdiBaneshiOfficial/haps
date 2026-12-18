@@ -42,6 +42,7 @@ object TimerController {
     private lateinit var sp: SharedPreferences
     private val _session = MutableStateFlow<TimerSession?>(null)
     val session: StateFlow<TimerSession?> = _session
+    internal val lastStoppedAt: Long get() = sp.getLong("last_stopped_at", 0L)
     private val persistence = Mutex()
     private val completed = MutableSharedFlow<ActivityEntity>(extraBufferCapacity = 8)
     val completions = completed.asSharedFlow()
@@ -148,7 +149,8 @@ object TimerController {
         val rec = JSONObject().put("key", "${s.startMillis}-$end").put("start", s.startMillis).put("end", end)
             .put("activityId", s.activityId ?: -1L).put("title", s.title).put("category", s.category.name)
             .put("subject", s.subject).put("complete", complete)
-        val written = sp.edit().clearSession().putString("pending_logs", JSONArray(pendingLogs() + rec).toString()).commit()
+        val written = sp.edit().clearSession().putLong("last_stopped_at", end)
+            .putString("pending_logs", JSONArray(pendingLogs() + rec).toString()).commit()
         if (!written) return null
         _session.value = null
         (app as HapsApp).appScope.launch { flushPending(app) }
