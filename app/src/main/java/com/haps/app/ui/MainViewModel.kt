@@ -432,6 +432,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prediction, StudyBlockPreference.rescueMinutes(outcomes))
     }.stateIn(viewModelScope, share, null)
 
+    fun scheduleSessionReview(name: String, grade: com.haps.app.domain.RecallGrade) = launch {
+        coachMemory.rate(name, grade, LocalDate.now().toEpochDay())
+        coachMemory.state.value.topics.firstOrNull { it.name == name }?.let { scheduleCoachReview(it) }
+    }
+
     suspend fun scheduleCoachReview(topic: com.haps.app.data.CoachTopic): LocalDate? {
         val recall = topic.recall ?: return null
         val from = LocalDate.now()
@@ -633,8 +638,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSeriesFrom(id: Long, onDone: () -> Unit) = launch { repo.deleteSeriesFrom(id); onDone() }
 
     // Timer
+    val studyResults = repo.observeStudyNotes().stateIn(viewModelScope, share, emptyList())
+    fun saveStudyResult(start: Long, row: org.json.JSONObject) = launch {
+        repo.setPreference("study.result.$start", row.toString())
+    }
+
+    val finishedStudy = MutableStateFlow<com.haps.app.timer.TimerSession?>(null)
+    var finishedAt = 0L
+        private set
+
     fun stopTimer(markDone: Boolean = false) {
-        TimerController.stop(timerApp, complete = markDone)
+        val ended = TimerController.stop(timerApp, complete = markDone) ?: return
+        if (ended.category == ActivityCategory.STUDY) {
+            finishedAt = System.currentTimeMillis()
+            finishedStudy.value = ended
+        }
     }
 
     // Spaced review: only offered, never added without a tap

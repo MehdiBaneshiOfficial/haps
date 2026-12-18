@@ -180,13 +180,13 @@ fun FocusDock() {
                 .padding(horizontal = 14.dp, vertical = 9.dp),
         )
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (on) Pill("🛡️ نگهبان روشن", true) { ctx.open(GuardActivity::class.java, "guard") }
         else Pill("🛡️ نگهبان خاموش · روشن کن", false) {
             if (GuardStatus.turnOn(ctx)) tick++ else ctx.open(GuardActivity::class.java, "permissions")
         }
         Pill(if (locked) "🔒 قفل مطالعه فعال" else "📚 قفل مطالعه", locked) { ctx.open(StudyActivity::class.java) }
-        if (routine != null) Pill("🗓️ ${routine.name} · ${Sleep.text(routine.start).replace(Regex("\\d")) { ('۰' + it.value.toInt()).toString() }}", false) {
+        Pill(if (routine == null) "تنظیم روتین‌ها" else "🗓️ ${routine.name} · ${Sleep.text(routine.start).replace(Regex("\\d")) { ('۰' + it.value.toInt()).toString() }}", false) {
             ctx.open(GuardActivity::class.java, "routines")
         }
     }

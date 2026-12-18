@@ -1,5 +1,7 @@
 package com.haps.app.guard
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,7 +33,7 @@ private fun Stepper(value: Int, onChange: (Int) -> Unit) {
 
 /** اولین ورود هر روز: پیشنهاد استاد و پرسیدن نظر کاربر */
 @Composable
-fun MorningGoalDialog() {
+fun MorningGoalCard(onHandled: () -> Unit) {
     val ctx = LocalContext.current
     var suggestion by remember { mutableStateOf<DailyGoalAdvisor.Suggestion?>(null) }
     var value by remember { mutableIntStateOf(0) }
@@ -41,19 +44,20 @@ fun MorningGoalDialog() {
     }
     val s = suggestion ?: return
     val c = Clay.c
-    fun close() { DailyGoal.markAsked(ctx); suggestion = null }
-    AlertDialog(
-        onDismissRequest = { close() },
-        title = { Text("🎯 امروز چقدر درس بخونیم؟") },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("پیشنهاد من: ${label(s.minutes)}. ${s.why.toPersianDigits()}", color = c.sub)
-                Stepper(value) { value = it }
+    fun close() { DailyGoal.markAsked(ctx); suggestion = null; onHandled() }
+    androidx.compose.material3.Surface(
+        color = c.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("امروز چقدر درس بخونیم؟", color = c.tx)
+            Text("پیشنهاد من برای امروز ${label(s.minutes)}ه. ${s.why.toPersianDigits()}", color = c.sub)
+            Stepper(value) { value = it }
+            Row {
+                TextButton({ DailyGoal.choose(ctx, value); close() }) { Text("همین خوبه", color = c.ac) }
+                TextButton({ close() }) { Text("بعداً", color = c.sub) }
             }
-        },
-        confirmButton = { TextButton({ DailyGoal.choose(ctx, value); close() }) { Text("همین خوبه", color = c.ac) } },
-        dismissButton = { TextButton({ close() }) { Text("بعداً", color = c.sub) } },
-    )
+        }
+    }
 }
 
 /** ویرایش هدف از صفحه‌ی اصلی */

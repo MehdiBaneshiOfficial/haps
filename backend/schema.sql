@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS study_days (
   user_id INT UNSIGNED NOT NULL,
   day INT NOT NULL,
   minutes INT NOT NULL,
+  goal_days TINYINT NOT NULL DEFAULT 0,
   tests INT NOT NULL DEFAULT 0,      -- tests solved that day (app sends it; used for the camp tiers)
   updated_at DATETIME NOT NULL,
   PRIMARY KEY (user_id, day),
@@ -109,6 +110,7 @@ CREATE TABLE IF NOT EXISTS study_groups (
 CREATE TABLE IF NOT EXISTS study_group_members (
   group_id INT UNSIGNED NOT NULL,
   user_id INT UNSIGNED NOT NULL,
+  seen_studying BIGINT NOT NULL DEFAULT 0,
   joined_at DATETIME NOT NULL,
   PRIMARY KEY (group_id, user_id),
   KEY (user_id),

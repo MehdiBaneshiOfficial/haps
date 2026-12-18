@@ -114,6 +114,10 @@ function sync($u) {
         $tests = max(0, min(5000, (int)($s['tests'] ?? 0)));
         db()->prepare('INSERT INTO study_days (user_id,day,minutes,tests,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE minutes=VALUES(minutes), tests=VALUES(tests), updated_at=VALUES(updated_at)')
             ->execute([$u['id'], $day, $min, $tests, $now]);
+        if (array_key_exists('goal_days', $s)) {
+            db()->prepare('UPDATE study_days SET goal_days=? WHERE user_id=? AND day=?')
+                ->execute([($min > 0 && (int)$s['goal_days'] === 1) ? 1 : 0, $u['id'], $day]);
+        }
     }
     out(['results' => $res, 'server_time_ms' => (int)(microtime(true) * 1000)]);
 }
@@ -135,7 +139,7 @@ function public_name($row) {
 function leaderboard($u) {
     $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? 0);
     if ($from <= 0 || $to < $from || $to - $from > 40) fail(422, 'bad_range');
-    $metric = (($_GET['metric'] ?? 'minutes') === 'tests') ? 'tests' : 'minutes';   // whitelisted: used as a column name
+    $metric = in_array($_GET['metric'] ?? '', ['tests', 'goal_days'], true) ? $_GET['metric'] : 'minutes';   // whitelisted: used as a column name
     $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, SUM(s.$metric) AS v
         FROM study_days s JOIN users u ON u.id = s.user_id
         WHERE s.day BETWEEN ? AND ? GROUP BY u.id HAVING v > 0 ORDER BY v DESC, u.id ASC LIMIT 500");

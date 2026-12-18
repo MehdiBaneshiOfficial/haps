@@ -1,5 +1,6 @@
 package com.haps.app.ui.screens
 
+import com.haps.app.util.toPersianDigits
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.data.ActivityCategory
+import com.haps.app.data.ActivityStatus
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.RangeData
 import com.haps.app.domain.CategoryReport
@@ -145,7 +147,6 @@ fun StatsScreen(
     (state as? UiState.Success)?.data?.let { lastData[0] = it }
     val data = lastData[0]?.takeIf { it.from == w.prevFrom && it.to == w.to }
     val linked by vm.statsBlockMinutes.collectAsStateWithLifecycle()
-    var details by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState())
@@ -191,12 +192,46 @@ fun StatsScreen(
                 WeeklyStudyCard(model, today, onOpenBlock, onOpenRecovery)
                 SubjectStatsSection(vm, w, data)
             }
-            TextButton(onClick = { details = !details }) {
-                Text(if (details) "بستن جزئیات نمودارها" else "نمودارها و جزئیات بیشتر")
-            }
         }
 
-        if (w.period != StatsPeriod.WEEK || details) {
+        if (w.period == StatsPeriod.DAY) {
+            val notes by vm.studyResults.collectAsStateWithLifecycle()
+            val zone = java.time.ZoneId.systemDefault()
+            notes.filter { java.time.Instant.ofEpochMilli(it.optLong("start")).atZone(zone).toLocalDate() == w.from }
+                .sortedBy { it.optLong("start") }.forEach { log ->
+                val subject = log.optString("subject")
+                val topic = listOf(log.optString("grade"), subject, log.optString("chapter")).filter { it.isNotBlank() }.joinToString(" · ")
+                Card(topic.ifBlank { "مطالعهٔ آزاد" }, "نتیجهٔ پارت") {
+                    Text(listOf("tests" to "تست", "written" to "سؤال تشریحی").filter { log.has(it.first) }
+                        .joinToString(" · ") { log.optInt(it.first).fa() + " " + it.second }.ifBlank { "زمان مطالعه ثبت شد" })
+                }
+            }
+            val example = notes.filter { (it.optInt("tests") > 0) != (it.optInt("written") > 0) && it.optString("subject").isNotBlank() }
+                .maxByOrNull { it.optLong("start") }
+            if (example != null && w.from == today && data != null) {
+                val name = example.optString("subject")
+                val testing = example.optInt("tests") > 0
+                val countKey = if (testing) "tests" else "written"
+                val unit = if (testing) "تست" else "سؤال تشریحی"
+                val samples = notes.filter { it.optString("subject") == name &&
+                    it.optString("grade") == example.optString("grade") &&
+                    it.optString("chapter") == example.optString("chapter") &&
+                    it.optInt(countKey) > 0 && it.optInt(if (testing) "written" else "tests") == 0 }
+
+                if (samples.size >= 3) {
+                    val duration = (samples.sumOf { (it.optLong("end") - it.optLong("start")).coerceAtLeast(0L) } /
+                        60000.0 * 10 / samples.sumOf { it.optInt(countKey) }).toInt().coerceIn(1, 1440)
+                    val blocks = data.activities.filter { it.dateEpochDay == today.toEpochDay() && it.status != ActivityStatus.SKIPPED }
+                    val start = (nowMin + 1..1440 - duration).firstOrNull { m -> blocks.none { m < it.endMinute && m + duration > it.startMinute } }
+                    Card("تخمین استاد برای $name", "بر اساس ${samples.size.fa()} پارت ثبت‌شده") {
+                        Text("برای ۱۰ $unit حدود ${duration.fa()} دقیقه کنار بذار.")
+                        if (start != null) TextButton(onClick = { onOpenBlock(EditorRequest(0, today, start, start + duration, name, if (testing) "test" else "exercise")) }) {
+                            Text("چیدن این پارت")
+                        }
+                    }
+                }
+            }
+        }
         // category filter
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip("همه", null, cat == null) { catName = null }
@@ -204,7 +239,7 @@ fun StatsScreen(
         }
 
         if (data == null) {
-            Text("در حال محاسبه…", style = MaterialTheme.typography.bodyMedium, color = c.sub, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
+            Text("داریم آمار رو حساب می‌کنیم…", style = MaterialTheme.typography.bodyMedium, color = c.sub, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
         } else {
             val acts = remember(data, cat) { if (cat == null) data.activities else data.activities.filter { it.category == cat } }
             val spans = remember(data, cat) {
@@ -219,10 +254,6 @@ fun StatsScreen(
                     else PeriodStats(win, spans, acts, data, today, nowMin, cat) { catName = it.name }
                 }
             }
-        }
-        }
-        if (w.period == StatsPeriod.WEEK && data == null && !details) {
-            Text("در حال محاسبه…", color = c.sub)
         }
         Spacer(Modifier.height(96.dp)) // clear the floating bottom bar
     }
@@ -400,6 +431,34 @@ private fun DayStats(w: StatsWindow, all: List<StatSpan>, acts: List<ActivityEnt
 
     if (day.isAfter(today)) { EmptyCard("این روز هنوز نرسیده. برنامه‌اش را از برنامه‌ریز بچین."); return }
 
+    if (cat == null) {
+        Card("۲۴ ساعت روز", "بازه‌های خالی یعنی زمانی که چیزی براش ثبت نشده.") {
+            val actual = remember(spans) { spans.filter { it.real } }
+            Text("هر خونه ۱۰ دقیقه‌ست. رنگ پررنگ‌تر یعنی زمان ثبت‌شدهٔ بیشتر.", color = c.sub)
+            for (row in 0 until 6) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text((row * 4).fa(), Modifier.width(22.dp), color = c.sub, style = MaterialTheme.typography.labelSmall)
+                    for (column in 0 until 24) {
+                        val start = row * 240 + column * 10
+                        val filled = (start until start + 10).count { minute -> actual.any { minute >= it.start && minute < it.end } }
+                        Box(Modifier.weight(1f).height(11.dp).background(
+                            if (filled == 0) c.tint else c.ac.copy(alpha = .25f + filled * .075f)))
+                    }
+                }
+            }
+            var cursor = 0
+            fun clock(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60).toPersianDigits()
+            for (record in spans.filter { it.real }.sortedBy { it.start }) {
+                if (record.start > cursor) Text("${clock(cursor)} تا ${clock(record.start)} · ثبت نشده", color = c.sub)
+                Text("${clock(record.start)} تا ${clock(record.end)} · ${record.title}", color = c.tx)
+                cursor = maxOf(cursor, record.end)
+            }
+            val limit = if (isToday) nowMin else 1440
+            if (cursor < limit) Text("${clock(cursor)} تا ${clock(limit)} · ثبت نشده", color = c.sub)
+            if (isToday) Text("${clock(nowMin)} تا ۲۴:۰۰ · باقی امروز", color = c.sub)
+        }
+    }
     // hero: 24h dial
     Column(Modifier.fillMaxWidth().clay(24.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -627,7 +686,7 @@ private fun PeriodStats(
             StatsEngine.byCategory(list).filterValues { it > 0 }.toList().sortedByDescending { it.second }.map { it.first.color() to it.second }
         }
     }
-    Card(if (w.period == StatsPeriod.YEAR) "ماه به ماه" else "روز به روز", "روی هر ستون بزن تا جزئیاتش را ببینی") {
+    Card(if (w.period == StatsPeriod.YEAR) "ماه به ماه" else "روز به روز", "برای دیدن جزئیات هر روز یا ماه، روی ستونش بزن") {
         StackedBars(cols, sel, Modifier.fillMaxWidth().height(150.dp), goal = if (w.period == StatsPeriod.YEAR) null else avg.takeIf { it > 0 }) { i -> sel = if (sel == i) null else i }
         AxisLabels(
             if (bks.size <= 12) bks.map { it.label.take(if (w.period == StatsPeriod.YEAR) 3 else 2) }

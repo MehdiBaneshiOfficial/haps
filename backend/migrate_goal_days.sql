@@ -1,0 +1,2 @@
+ALTER TABLE study_days ADD COLUMN goal_days TINYINT NOT NULL DEFAULT 0;
+ALTER TABLE study_group_members ADD COLUMN seen_studying BIGINT NOT NULL DEFAULT 0;

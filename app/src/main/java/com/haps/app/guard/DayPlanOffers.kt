@@ -1,5 +1,6 @@
 package com.haps.app.guard
 
+import androidx.compose.foundation.layout.padding
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -243,7 +244,7 @@ private data class Draft(val placed: DailyPlanAdvisor.Placed, val start: Int, va
 
 /** پنجره‌ی پیشنهاد برنامه‌ی روزانه؛ فقط با تأیید کاربر چیزی چیده می‌شود. */
 @Composable
-fun DayPlanDialog() {
+fun DayPlanCard(goalHandled: Int) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var proposal by remember { mutableStateOf<DailyPlanAdvisor.Proposal?>(null) }
@@ -252,7 +253,7 @@ fun DayPlanDialog() {
     // وقتی کاربر هدف صبح را انتخاب کرد، بلافاصله نوبت برنامه‌ی روزانه است
     val goalChange by DailyGoal.changed.collectAsState()
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumes++; onPauseOrDispose { } }
-    LaunchedEffect(resumes, goalChange) {
+    LaunchedEffect(resumes, goalChange, goalHandled) {
         if (proposal == null && DayPlanOffers.shouldAsk(ctx)) {
             val p = DayPlanOffers.load(ctx)
             if (p.parts.isEmpty()) {
@@ -272,16 +273,29 @@ fun DayPlanDialog() {
         proposal = null
     }
 
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.material3.Surface(
+        color = c.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text("یه پیشنهاد برای برنامهٔ امروز دارم", color = c.tx)
+            Row {
+                TextButton(onClick = { open = true }) { Text("دیدن پیشنهاد") }
+                TextButton(onClick = { close() }) { Text("بعداً") }
+            }
+        }
+    }
+    if (!open) return
     AlertDialog(
-        onDismissRequest = { close() },
-        title = { Text("📋 برنامه‌ی امروز رو بچینم؟") },
+        onDismissRequest = { open = false },
+        title = { Text("برنامهٔ پیشنهادی امروز") },
         text = {
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "هدف امروز ${p.goalMinutes} دقیقه است؛ ${p.alreadyPlannedMinutes} دقیقه‌ش از قبل چیده شده. این پیشنهاد ${p.placedMinutes} دقیقه دیگر اضافه می‌کند.".toPersianDigits(),
+                    "هدفت برای امروز ${p.goalMinutes} دقیقه‌ست. ${p.alreadyPlannedMinutes} دقیقه از قبل توی برنامه‌ست و این پیشنهاد ${p.placedMinutes} دقیقه اضافه می‌کنه.".toPersianDigits(),
                     style = MaterialTheme.typography.bodyMedium, color = c.sub,
                 )
                 drafts.forEachIndexed { i, d ->

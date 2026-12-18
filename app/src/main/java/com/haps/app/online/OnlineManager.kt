@@ -184,14 +184,19 @@ object OnlineManager {
         val today = LocalDate.now()
         val from = today.minusDays(13)
         val entries = repo.observeEntries(from, today).first().filter { it.category == ActivityCategory.STUDY }
-        val byDay = entries.groupBy { it.dateEpochDay }.mapValues { e -> e.value.sumOf { it.minutes } }
+        val byDay = com.haps.app.domain.StudyProgress.recordedByDay(entries)
+        val goals = com.haps.app.guard.DailyGoal.recordedGoals(app)
+        val actual = repo.observeStudyNotes().first().filter { it.has("tests") }
+        val reported = actual.mapNotNull { it.optLong("activity", -1).takeIf { id -> id > 0 } }.toSet()
+        val actualByDay = actual.groupBy { java.time.Instant.ofEpochMilli(it.optLong("end")).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay() }
+            .mapValues { (_, rows) -> rows.sumOf { it.optInt("tests") } }
         val testsByDay = repo.observeActivitiesRange(from, today).first()
-            .filter { it.taskType == "test" && it.status == ActivityStatus.COMPLETED }
+            .filter { it.id !in reported && it.taskType == "test" && it.status == ActivityStatus.COMPLETED }
             .groupBy { it.dateEpochDay }.mapValues { e -> e.value.sumOf { it.quantity ?: 0 } }
         val arr = JSONArray()
         for (i in 13 downTo 0) {
             val d = today.minusDays(i.toLong()).toEpochDay()
-            arr.put(JSONObject().put("day", d).put("minutes", byDay[d] ?: 0).put("tests", testsByDay[d] ?: 0))
+            arr.put(JSONObject().put("day", d).put("minutes", byDay[d] ?: 0).put("tests", (testsByDay[d] ?: 0) + (actualByDay[d] ?: 0)).put("goal_days", if (goals[d]?.let { it > 0 && (byDay[d] ?: 0) >= it } == true) 1 else 0))
         }
         return arr
     }
@@ -254,6 +259,13 @@ object OnlineManager {
 
     suspend fun groupDetail(id: Int, from: Long, to: Long, metric: String): Res<GroupDetail> =
         authed("GET", "/groups/$id?${range(from, to, metric)}") { GroupDetail.parse(it) }
+
+    suspend fun groupPresence(id: Int): Res<List<String>> = authed("GET", "/groups/$id/presence") {
+        val names = JSONObject(it).getJSONArray("names")
+        List(names.length()) { i -> names.getString(i) }
+    }
+    suspend fun sendPresence(id: Int, active: Boolean): Res<Unit> =
+        authed("POST", "/groups/$id/presence", JSONObject().put("active", active)) { }
 
     suspend fun groupPreview(code: String): Res<GroupPreview> = authed("GET", "/groups/code/$code") { GroupPreview.parse(it) }
 

@@ -354,6 +354,24 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
 
+                if (d.member) {
+                    val prefs = com.haps.app.ui.sharingPreferences(ctx)
+                    var sharing by remember(id) { mutableStateOf(prefs.getBoolean("presence_$id", false)) }
+                    var present by remember(id) { mutableStateOf<List<String>?>(null) }
+                    LaunchedEffect(id) {
+                        while (true) {
+                            present = (OnlineManager.groupPresence(id) as? Res.Ok)?.data
+                            kotlinx.coroutines.delay(30000)
+                        }
+                    }
+                    Text(present?.let { if (it.isEmpty()) "فعلاً کسی وضعیت مطالعه‌ش رو به اشتراک نذاشته" else "در حال مطالعه · " + it.joinToString("، ") }
+                        ?: "وضعیت مطالعه در دسترس نیست", color = c.sub)
+                    NavText(if (sharing) "خاموش کردن نمایش مطالعهٔ من" else "نمایش مطالعهٔ من برای این گروه") {
+                        sharing = !sharing
+                        prefs.edit().putBoolean("presence_$id", sharing).apply()
+                        if (!sharing) scope.launch { OnlineManager.sendPresence(id, false) }
+                    }
+                }
                 if (!d.member) {
                     HapsButton("پیوستن به گروه", enabled = !busy) { act({ OnlineManager.joinPublicGroup(d.id) }) }
                 }

@@ -54,7 +54,7 @@ import java.time.LocalDate
 
 internal val MONTHS = MonthCalendar(PersianDate::monthStart, PersianDate::addMonths, PersianDate::daysInMonth)
 
-internal enum class Metric(val key: String, val label: String) { MINUTES("minutes", "ساعت مطالعه"), TESTS("tests", "تعداد تست") }
+internal enum class Metric(val key: String, val label: String) { MINUTES("minutes", "ساعت مطالعه"), TESTS("tests", "تعداد تست"), GOALS("goal_days", "روزهای رسیدن به هدف") }
 
 /** Period + metric + the day/week/month being looked at. Shared by the individual and the group ranking. */
 internal data class RankFilters(val period: RankPeriod, val metric: Metric, val anchor: LocalDate) {
@@ -96,6 +96,7 @@ fun LeaderboardScreen(onOpenSignIn: () -> Unit = {}) {
         } else {
             Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
             Segmented(listOf("رقابت فردی", "رقابت گروهی"), mode) { mode = it }
+            if (mode == 1) StudyClub(onOpenSignIn)
             if (!ready) Hint("در حال دریافت…")
             else {
                 FilterBar(filters, setFilters)
@@ -201,6 +202,7 @@ internal fun periodTitle(p: RankPeriod, anchor: LocalDate): String = when (p) {
 }
 
 internal fun valueText(minutesOrTests: Int, m: Metric): String = when (m) {
+    Metric.GOALS -> "${minutesOrTests.fa()} روز"
     Metric.TESTS -> "${minutesOrTests.fa()} تست"
     Metric.MINUTES -> {
         val h = minutesOrTests / 60; val mm = minutesOrTests % 60

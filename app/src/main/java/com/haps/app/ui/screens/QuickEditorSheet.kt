@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 /** What the editor opens: [id] 0 = new activity. [start]/[end] are -1 when not preselected. */
-data class EditorRequest(val id: Long, val date: LocalDate, val start: Int = -1, val end: Int = -1)
+data class EditorRequest(val id: Long, val date: LocalDate, val start: Int = -1, val end: Int = -1, val suggestedSubject: String? = null, val suggestedType: String? = null)
 
 private const val SERIES_HORIZON_DAYS = 60L
 
@@ -115,8 +115,9 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     var category by remember { mutableStateOf(ActivityCategory.STUDY) }
     var nonStudy by remember { mutableStateOf(false) }
     var subject by remember { mutableStateOf<String?>(null) }
-    var taskType by remember { mutableStateOf<String?>(null) }
-    var quantity by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(req, subjects) { if (isNew && req.suggestedSubject != null && subject == null) subject = subjects.firstOrNull { it.name == req.suggestedSubject }?.id }
+    var taskType by remember { mutableStateOf<String?>(req.suggestedType) }
+    var quantity by remember { mutableStateOf<Int?>(if (req.suggestedSubject != null) 10 else null) }
     var status by remember { mutableStateOf(ActivityStatus.PENDING) }
     var mask by remember { mutableIntStateOf(0) }
     var applyAll by remember { mutableStateOf(false) }

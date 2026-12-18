@@ -21,37 +21,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected as accessibilitySelected
 import com.haps.app.ui.theme.Clay
 
-private val destinations = listOf(
-    Triple(0, HapsIconKind.HOME, "خانه"),
-    Triple(1, HapsIconKind.PLAN, "برنامه"),
-    Triple(2, HapsIconKind.STATS, "پیشرفت"),
-)
-private val progressPages = listOf(2 to "آمار", 3 to "لیگ‌ها", 4 to "رتبه‌بندی")
+private val TABS = listOf(HapsIconKind.HOME to "خانه", HapsIconKind.PLAN to "برنامه", HapsIconKind.STATS to "آمار", HapsIconKind.CHALLENGE to "لیگ‌ها", HapsIconKind.RANK to "رتبه‌بندی")
 
+/** Flat, light bottom bar: a hairline on top, no shadow or capsule. The active tab has a pale-green bubble behind its icon above the label. */
 @Composable
 fun HapsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val c = Clay.c
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()) {
         HorizontalDivider(thickness = 1.dp, color = c.line)
-        if (selected in 2..4) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                progressPages.forEach { (page, label) ->
-                    androidx.compose.material3.TextButton(onClick = { onSelect(page) },
-                        modifier = Modifier.weight(1f).then(
-                            if (selected == page) Modifier.background(c.tint2) else Modifier
-                        ).semantics { accessibilitySelected = selected == page }) {
-                        Text(label, color = if (selected == page) c.ac else c.sub)
-                    }
-                }
-            }
-        }
         Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            destinations.forEach { (i, icon, label) ->
-                val on = i == selected || (i == 2 && selected in 2..4)
+            TABS.forEachIndexed { i, (icon, label) ->
+                val on = i == selected
                 Column(
                     Modifier.weight(1f).height(56.dp).clickable(
                         interactionSource = remember { MutableInteractionSource() }, indication = null,

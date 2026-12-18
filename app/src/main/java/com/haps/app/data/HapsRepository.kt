@@ -329,6 +329,10 @@ class HapsRepository(val db: HapsDatabase) {
     suspend fun saveExam(exam: ExamEntity, scores: List<ExamScoreEntity>) = examDao.save(exam, scores)
     suspend fun deleteExam(id: Long) = examDao.deleteExam(id)
 
+    fun observeStudyNotes() = prefDao.observeStudyNotes().map { rows ->
+        rows.mapNotNull { runCatching { org.json.JSONObject(it) }.getOrNull() }
+    }
+
     fun observePreference(key: String): Flow<String?> = prefDao.observe(key)
     suspend fun setPreference(key: String, value: String) = prefDao.upsert(UserPreferenceEntity(key, value))
 

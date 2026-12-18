@@ -24,6 +24,8 @@ object DailyGoal {
     /** برای اینکه صفحه‌ها با هر تغییر تازه شوند */
     val changed = MutableStateFlow(0)
 
+    fun recordedGoals(c: Context): Map<Long, Int> = choices(c)
+
     fun current(c: Context): Int = choices(c)[day().toEpochDay()] ?: StudyGoal.target(c) ?: LocalSettings.studyGoal.value
 
     fun choose(c: Context, minutes: Int) {

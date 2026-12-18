@@ -137,7 +137,6 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                         vm.startBlock(nextStudy.id, onOpenTimer)
                     }
                     subjects.size == 1 -> vm.startFreeStudy(subjects.single(), onOpenTimer)
-                    subjects.isNotEmpty() -> { pickSubject = true }
                     else -> vm.startFreeStudy(null, onOpenTimer)
                 }
             },
@@ -149,7 +148,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (running == null && (nextStudy != null || subjects.size == 1)) {
+        if (running == null && (nextStudy != null || subjects.isNotEmpty())) {
             TextButton(onClick = {
                 if (subjects.isEmpty()) vm.startFreeStudy(null, onOpenTimer) else pickSubject = true
             }) { Text("مطالعهٔ آزاد") }
@@ -160,22 +159,6 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                 Text("${part.title} · ${saved.fa()} دقیقه ثبت شده · نیمه‌کاره", color = c.sub,
                     style = MaterialTheme.typography.labelMedium)
             }
-        }
-        val cloud by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
-        val cloudError by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
-        val cloudScope = androidx.compose.runtime.rememberCoroutineScope()
-        when (cloud) {
-            com.haps.app.online.CloudState.SYNCING -> Text("در حال همگام‌سازی…", color = c.sub)
-            com.haps.app.online.CloudState.OFFLINE, com.haps.app.online.CloudState.ERROR -> {
-                val blocked = cloudError == "local_account_mismatch"
-                TextButton(enabled = !blocked, onClick = {
-                    cloudScope.launch { com.haps.app.online.CloudSync.syncNow() }
-                }) {
-                    Text(if (blocked) "این گوشی اطلاعات حساب دیگری رو داره."
-                        else "همگام‌سازی انجام نشد · تلاش دوباره")
-                }
-            }
-            else -> Unit
         }
         // The next 6 hours, right here: tap empty space to plan, tap a block to edit, circle = done.
         val p = day?.progress
@@ -212,25 +195,44 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             "برنامه‌ی کامل روز ←", style = MaterialTheme.typography.labelLarge, color = c.ac,
             modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable { onOpenPlanner(0) }.padding(12.dp),
         )
-        FocusDock()
-        var toolsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { toolsExpanded = !toolsExpanded }) {
-            Text(if (toolsExpanded) "بستن ابزارهای روز" else "ابزارهای روز · مربی و خواب")
-        }
-        val recoveryRequested by vm.recoveryRequested.collectAsStateWithLifecycle()
-        androidx.compose.runtime.LaunchedEffect(recoveryRequested) {
-            if (recoveryRequested) toolsExpanded = true
-        }
-        if (toolsExpanded) {
-            // First days stay calm: coach and sleep cards appear only once there is something to talk about.
-            val hasHistory = studyMin > 0 || day?.activities?.isNotEmpty() == true
-            val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
-            if (hasHistory) {
-                if (!loggedIn) BackupNudge()
-                CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
-                SleepCard(vm)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.tint).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
+            CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
+            var goalHandled by remember { mutableStateOf(0) }
+            com.haps.app.guard.MorningGoalCard { goalHandled++ }
+            com.haps.app.guard.DayPlanCard(goalHandled)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.bg).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("نگهبان و روتین‌ها", style = MaterialTheme.typography.titleSmall, color = c.tx)
+                FocusDock()
+            }
+            SleepCard(vm)
+            com.haps.app.ui.ReviewSuggestion(vm)
+            if (studyBlocks.any { it.endMinute <= nowMin }) {
+                TextButton(onClick = { vm.recoveryRequested.value = true }) { Text("بازچینی پارت‌های عقب‌افتاده") }
             }
             CoachTools(vm, onOpenTimer)
+            val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
+            if (!loggedIn && (studyMin > 0 || day?.activities?.isNotEmpty() == true)) BackupNudge()
+            val cloud by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
+            val cloudError by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
+            val cloudScope = androidx.compose.runtime.rememberCoroutineScope()
+            when (cloud) {
+                com.haps.app.online.CloudState.SYNCING -> Text("در حال همگام‌سازی…", color = c.sub)
+                com.haps.app.online.CloudState.OFFLINE, com.haps.app.online.CloudState.ERROR -> {
+                    val blocked = cloudError == "local_account_mismatch"
+                    TextButton(enabled = !blocked, onClick = {
+                        cloudScope.launch { com.haps.app.online.CloudSync.syncNow() }
+                    }) {
+                        Text(if (blocked) "روی این گوشی اطلاعات یه حساب دیگه ذخیره شده."
+                            else "اطلاعات همگام نشد. دوباره امتحان کن")
+                    }
+                }
+                else -> Unit
+            }
         }
     }
     }
@@ -294,7 +296,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         val matches = StudyProgress.candidates(studyBlocks, subject.id, nowMin, blockMinutes)
         AlertDialog(
             onDismissRequest = { freeSubject = null },
-            title = { Text("وصل کردن مطالعه به پارت") },
+            title = { Text("مطالعه رو به کدوم پارت وصل کنیم؟") },
             text = {
                 Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                     matches.forEach { part ->
@@ -313,7 +315,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                 TextButton(onClick = {
                     freeSubject = null
                     vm.startFreeStudy(subject, onOpenTimer)
-                }) { Text("شروع بدون اتصال") }
+                }) { Text("شروع مطالعهٔ آزاد") }
             },
             dismissButton = { TextButton(onClick = { freeSubject = null }) { Text("انصراف") } },
         )

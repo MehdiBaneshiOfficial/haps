@@ -16,6 +16,21 @@ const GROUP_MIN_RANKED = 2;
 const GROUP_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O/1/I
 
 function groups_route($m, $p, $u) {
+    if (preg_match('#^/groups/(\d+)/presence$#', $p, $r)) {
+        $gid = (int)$r[1];
+        if (!group_is_member($gid, $u['id'])) fail(403, 'members_only');
+        if ($m === 'POST') {
+            $active = (body()['active'] ?? false) === true;
+            db()->prepare('UPDATE study_group_members SET seen_studying=? WHERE group_id=? AND user_id=?')
+                ->execute([$active ? time() : 0, $gid, $u['id']]);
+            out(['ok' => true]);
+        }
+        if ($m === 'GET') {
+            $q = db()->prepare('SELECT u.full_name, u.display_name FROM study_group_members m JOIN users u ON u.id=m.user_id WHERE m.group_id=? AND m.seen_studying>? ORDER BY m.user_id');
+            $q->execute([$gid, time()-90]);
+            out(['names' => array_map('public_name', $q->fetchAll())]);
+        }
+    }
     if ($m === 'GET' && $p === '/groups/rank') return groups_rank($u);
     if ($m === 'GET' && $p === '/groups/mine') out(['groups' => groups_of_user($u['id'])]);
     if ($m === 'POST' && $p === '/groups') return group_create($u, body());
@@ -36,7 +51,7 @@ function groups_route($m, $p, $u) {
 function group_metric_and_range() {
     $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? 0);
     if ($from <= 0 || $to < $from || $to - $from > 40) fail(422, 'bad_range');
-    $metric = (($_GET['metric'] ?? 'minutes') === 'tests') ? 'tests' : 'minutes';   // whitelisted: used as a column name
+    $metric = in_array($_GET['metric'] ?? '', ['tests', 'goal_days'], true) ? $_GET['metric'] : 'minutes';   // whitelisted: used as a column name
     return [$from, $to, $metric];
 }
 

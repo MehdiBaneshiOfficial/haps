@@ -65,15 +65,15 @@ private enum class League(val title: String, val range: String, val min: Int, va
 
 /** مطالعه‌ی هر یک از ۷ روز اخیر (قدیمی‌ترین اول، امروز آخر)، به دقیقه */
 @Composable
-private fun rememberWeek(): List<Int>? {
+private fun rememberWeek(days: Int = 7): List<Int>? {
     val dao = (LocalContext.current.applicationContext as HapsApp).repository.db.timeEntryDao()
     val today by produceState(LocalDate.now().toEpochDay()) {
         while (true) { value = LocalDate.now().toEpochDay(); delay(30_000) }
     }
-    val flow = remember(today) {
-        dao.observeRange(today - 6, today).map { entries ->
+    val flow = remember(today, days) {
+        dao.observeRange(today - days + 1, today).map { entries ->
             val totals = StudyProgress.recordedByDay(entries)
-            (today - 6..today).map { totals[it] ?: 0 }
+            (today - days + 1..today).map { totals[it] ?: 0 }
         }
     }
     return flow.collectAsStateWithLifecycle(initialValue = null).value
@@ -120,40 +120,18 @@ private val HallMuted = Color(0xFFD8DFED)
 @Composable
 fun LeaguesScreen(onOpenSignIn: () -> Unit, onOpenStudy: () -> Unit) {
     val c = Clay.c
-    val week = rememberWeek() ?: run {
+    val history = rememberWeek(14) ?: run {
         Box(Modifier.fillMaxSize().background(HallInk), contentAlignment = Alignment.Center) {
             androidx.compose.material3.CircularProgressIndicator(color = HallGold)
         }
         return
     }
+    val week = history.takeLast(7)
     val total = week.sum()
     val average = total / 7
     val current = League.of(average)
     val next = League.entries.getOrNull(current.ordinal + 1)
     var selected by remember(current) { mutableStateOf(current) }
-    var showAll by remember(selected) { mutableStateOf(false) }
-    val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
-    val bot by OnlineManager.botUrl.collectAsStateWithLifecycle()
-    val uri = LocalUriHandler.current
-    var ranking by remember(loggedIn) { mutableStateOf<List<LeaderEntry>?>(null) }
-    var rankError by remember(loggedIn) { mutableStateOf(false) }
-    var club by remember(loggedIn) { mutableStateOf<Res<LeagueClub>?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var linkIssue by remember { mutableStateOf(false) }
-    LaunchedEffect(loggedIn, reload) {
-        if (!loggedIn) return@LaunchedEffect
-        rankError = false
-        launch { club = OnlineManager.leagueClub() }
-        launch {
-            OnlineManager.sync()
-            val today = LocalDate.now().toEpochDay()
-            when (val result = OnlineManager.leaderboard(today - 6, today, "minutes")) {
-                is LeaderResult.Ok -> ranking = result.data.entries
-                is LeaderResult.Err -> rankError = true
-            }
-        }
-    }
-
     var intro by rememberSaveable { mutableStateOf(true) }
     if (intro) {
         LeagueOpening(current, average, next, total) { intro = false }
@@ -174,6 +152,10 @@ fun LeaguesScreen(onOpenSignIn: () -> Unit, onOpenStudy: () -> Unit) {
                 LeaguePanel {
                     Text("ریتم هفت روز اخیر", style = MaterialTheme.typography.titleMedium, color = c.tx)
                     Text(fa(week.count { it > 0 }.toString()) + " روز مطالعهٔ ثبت‌شده", color = c.sub)
+                    val change = total - history.take(7).sum()
+                    Text(if (change == 0) "مثل هفت روز قبل مطالعه کردی"
+                        else fa(kotlin.math.abs(change).toString()) + " دقیقه " +
+                            (if (change > 0) "بیشتر" else "کمتر") + " از هفت روز قبل", color = c.tx)
                     val peak = (week.maxOrNull() ?: 0).coerceAtLeast(1)
                     val today = LocalDate.now()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -190,69 +172,7 @@ fun LeaguesScreen(onOpenSignIn: () -> Unit, onOpenStudy: () -> Unit) {
                     }
                 }
             },
-            ranking = {
-                LeaguePanel {
-                    Text("جدول " + selected.heading, style = MaterialTheme.typography.titleMedium, color = c.tx)
-                    Text("میانگین روزانه " + selected.range + " · هفت روز اخیر", color = c.sub,
-                        style = MaterialTheme.typography.bodySmall)
-                    when {
-                        !loggedIn -> TextButton(onClick = onOpenSignIn) { Text("ورود و دیدن جدول") }
-                        rankError -> TextButton(onClick = { reload++ }) { Text("تلاش دوباره برای دریافت جدول") }
-                        ranking == null -> Text("در حال دریافت رتبه‌ها…", color = c.sub)
-                        else -> {
-                            val rows = ranking.orEmpty().filter { League.of(it.value / 7) == selected }
-                            val mine = rows.indexOfFirst { it.me }
-                            val shown = if (showAll) rows else if (mine < 4) rows.take(5) else rows.take(3) +
-                                rows.subList((mine - 1).coerceAtLeast(3), (mine + 2).coerceAtMost(rows.size))
-                            if (rows.isEmpty()) Text("برای این لیگ نتیجه‌ای در جدول فعلی نیست.", color = c.sub)
-                            shown.forEach { entry ->
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                    .background(if (entry.me) c.tint2 else c.tint).padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(fa(entry.rank.toString()), color = if (entry.me) c.ac else c.sub,
-                                        modifier = Modifier.widthIn(min = 28.dp))
-                                    Text(if (entry.me) "تو" else entry.name, color = c.tx, modifier = Modifier.weight(1f), maxLines = 1)
-                                    Text(fa(time(entry.value / 7)), color = c.tx, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            if (showAll || shown.size < rows.size) {
-                                TextButton(onClick = { showAll = !showAll }) {
-                                    Text(if (showAll) "نمایش خلاصهٔ جدول" else "نمایش همهٔ نتیجه‌های این لیگ")
-                                }
-                            }
-                            if (rows.isNotEmpty()) Text("عدد کنار اسم، رتبه در جدول کل است.", color = c.sub,
-                                style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            },
-            club = {
-                LeaguePanel {
-                    Text("کلاب تلگرام", style = MaterialTheme.typography.titleMedium, color = c.tx)
-                    val info = (club as? Res.Ok)?.data
-                    val subtitle = when {
-                        !loggedIn -> "برای دیدن تیم تعیین‌شده وارد حساب شو."
-                        club == null -> "در حال بررسی وضعیت تیم…"
-                        info == null -> "وضعیت تیم در دسترس نیست. از ربات بررسی کن."
-                        info.state == "unlinked" -> "ربات هنوز تیمی برای این حساب ثبت نکرده."
-                        info.state == "trial" -> "دورهٔ آزمایشی · " + info.name
-                        else -> "تیم تعیین‌شده · " + info.name
-                    }
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.sub)
-                    TextButton(onClick = {
-                        if (!loggedIn) onOpenSignIn()
-                        else {
-                            linkIssue = false
-                            runCatching { uri.openUri(bot.trimEnd('/') + "?start=club") }.onFailure { linkIssue = true }
-                        }
-            }) {
-                Text(if (!loggedIn) "ورود به حساب"
-                    else if (info?.available == true) "دریافت دعوت‌نامه از ربات" else "باز کردن ربات")
-            }
-            if (linkIssue) Text("باز کردن تلگرام ممکن نشد.", color = c.danger)
-        }
-            })
+        )
 
     }
 }
@@ -384,15 +304,13 @@ private fun LeagueTrail(
     total: Int,
     choose: (League) -> Unit,
     rhythm: @Composable () -> Unit,
-    ranking: @Composable () -> Unit,
-    club: @Composable () -> Unit,
 ) {
     val positions = listOf(.5f, .76f, .31f, .71f, .5f)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF273C61), HallInk, Color(0xFF231C36))))
         .padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("مسیر صعود", color = Color.White, style = MaterialTheme.typography.titleLarge)
-        Text("برای دیدن جدول هر لیگ، نشانش رو لمس کن", color = HallMuted,
+        Text("برای دیدن هدف هر لیگ، نشانش رو لمس کن", color = HallMuted,
             style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(18.dp))
         League.entries.forEachIndexed { index, league ->
@@ -432,7 +350,7 @@ private fun LeagueTrail(
                     if (index > current.ordinal) Text(goal(league, total), color = colors.tx)
                 }
                 Spacer(Modifier.height(8.dp))
-                ranking()
+
             }
             val next = League.entries.getOrNull(index + 1)
             if (next != null) {
@@ -451,9 +369,46 @@ private fun LeagueTrail(
             }
         }
         Spacer(Modifier.height(18.dp))
-        club()
+
         Spacer(Modifier.height(8.dp))
-        Text("هر روز قدیمی‌ترین روز از محاسبه خارج می‌شه. عضویت کلاب رو ربات تعیین می‌کنه.",
+        Text("هر روز قدیمی‌ترین روز از محاسبه خارج می‌شه.",
             color = HallMuted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
+}
+
+@Composable
+internal fun StudyClub(onOpenSignIn: () -> Unit) {
+    val c = Clay.c
+    val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
+    val bot by OnlineManager.botUrl.collectAsStateWithLifecycle()
+    val uri = LocalUriHandler.current
+    var club by remember(loggedIn) { mutableStateOf<Res<LeagueClub>?>(null) }
+    var linkIssue by remember { mutableStateOf(false) }
+    LaunchedEffect(loggedIn) { if (loggedIn) club = OnlineManager.leagueClub() }
+
+                LeaguePanel {
+                    Text("کلاب تلگرام", style = MaterialTheme.typography.titleMedium, color = c.tx)
+                    val info = (club as? Res.Ok)?.data
+                    val subtitle = when {
+                        !loggedIn -> "برای دیدن تیم تعیین‌شده وارد حساب شو."
+                        club == null -> "در حال بررسی وضعیت تیم…"
+                        info == null -> "وضعیت تیم در دسترس نیست. از ربات بررسی کن."
+                        info.state == "unlinked" -> "ربات هنوز تیمی برای این حساب ثبت نکرده."
+                        info.state == "trial" -> "دورهٔ آزمایشی · " + info.name
+                        else -> "تیم تعیین‌شده · " + info.name
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                    TextButton(onClick = {
+                        if (!loggedIn) onOpenSignIn()
+                        else {
+                            linkIssue = false
+                            runCatching { uri.openUri(bot.trimEnd('/') + "?start=club") }.onFailure { linkIssue = true }
+                        }
+            })
+ {
+                Text(if (!loggedIn) "ورود به حساب"
+                    else if (info?.available == true) "دریافت دعوت‌نامه از ربات" else "باز کردن ربات")
+            }
+            if (linkIssue) Text("باز کردن تلگرام ممکن نشد.", color = c.danger)
+        }
 }

@@ -49,7 +49,7 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val recoveryRequested by vm.recoveryRequested.collectAsStateWithLifecycle()
     LaunchedEffect(recoveryRequested) { if (recoveryRequested) open = true }
-    TextButton(onClick = { open = true }) { Text("جلسه با استاد هاپس") }
+    TextButton(onClick = { open = true }) { Text("کمک برای برنامهٔ مطالعه") }
     if (!open) return
 
     val scope = rememberCoroutineScope()
@@ -111,7 +111,7 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 490.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !recoveryBusy, onClick = ::loadRecovery) { Text("امروزمو نجات بده") }
+                TextButton(enabled = !recoveryBusy, onClick = ::loadRecovery) { Text("کمک کن برنامهٔ امروز رو مرتب کنم") }
                 recoveryMessage?.let { Text(it) }
                 recovery?.let { preview ->
                     if (preview.moves.isNotEmpty()) {
@@ -130,9 +130,9 @@ fun CoachTools(vm: MainViewModel, onOpenTimer: () -> Unit) {
                                 Text(move.original.title)
                                 Text("${recoveryTime(RecoverySlot.of(move.original))} ← ${recoveryTime(move.slot)}")
                                 val reason = when (move.reason) {
-                                    RecoveryReason.REVIEW -> "مرور عقب‌افتاده در اولویت است."
-                                    RecoveryReason.EXAM_PRACTICE -> "تست عقب‌افتاده با توجه به نزدیکی آزمون در اولویت است."
-                                    RecoveryReason.STUDY -> "جا‌به‌جایی به بازهٔ آزاد با حفظ مدت پارت."
+                                    RecoveryReason.REVIEW -> "بهتره اول به مرور عقب‌افتاده برسی."
+                                    RecoveryReason.EXAM_PRACTICE -> "آزمون نزدیکه، پس بهتره اول به تست عقب‌افتاده برسی."
+                                    RecoveryReason.STUDY -> "این پارت با همون مدت به یه ساعت آزاد می‌ره."
                                 }
                                 Text(reason)
                             }

@@ -55,13 +55,13 @@ fun SleepCard(vm: MainViewModel) {
     val proposal = p
     if (proposal != null) {
         Column(Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("🌙 خوابِ دیشبت رو این‌طوری ثبت کردم", style = MaterialTheme.typography.titleSmall, color = c.tx)
+            Text("حدس می‌زنم دیشب این‌قدر خوابیدی", style = MaterialTheme.typography.titleSmall, color = c.tx)
             Text(
                 "از ${clock(proposal.sleepMs)} تا ${clock(proposal.wakeMs)} · ${dur(((proposal.wakeMs - proposal.sleepMs) / 60_000).toInt())}",
                 style = MaterialTheme.typography.titleMedium, color = c.ac,
             )
             Text(
-                "آخرین باری که با گوشی کار کردی + ۱۵ دقیقه، تا اولین باری که صبح برش داشتی.",
+                "این زمان رو از ۱۵ دقیقه بعد از آخرین استفادهٔ دیشب تا اولین استفادهٔ صبح تخمین زدم.",
                 style = MaterialTheme.typography.labelSmall, color = c.sub,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -75,10 +75,10 @@ fun SleepCard(vm: MainViewModel) {
         }
     } else if (!access && !askHidden) {
         Column(Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("🌙 خوابت رو خودم ثبت کنم؟", style = MaterialTheme.typography.titleSmall, color = c.tx)
+            Text("دوست داری ساعت خوابت رو تخمین بزنم؟", style = MaterialTheme.typography.titleSmall, color = c.tx)
             Text(
                 "از روی آخرین و اولین استفاده از گوشی، ساعت خواب و بیداریت رو حدس می‌زنم و صبح ازت می‌پرسم درسته یا نه. " +
-                    "برای این کار در صفحهٔ بعد «هاپس» رو پیدا کن و «دسترسی به میزان استفاده» رو روشن کن. فقط زمان‌ها خونده می‌شن، نه محتوای برنامه‌ها.",
+                    "تو صفحهٔ بعد، «دسترسی به میزان استفاده» رو برای هاپس روشن کن. هاپس فقط زمان استفاده رو می‌خونه.",
                 style = MaterialTheme.typography.labelMedium, color = c.sub,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

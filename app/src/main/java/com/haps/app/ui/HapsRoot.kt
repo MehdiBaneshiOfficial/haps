@@ -37,6 +37,19 @@ import com.haps.app.ui.theme.Clay
 @Composable
 fun HapsRoot(vm: MainViewModel) {
     val timer by vm.timer.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val online by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
+    LaunchedEffect(timer, online) {
+        if (online && timer?.category == com.haps.app.data.ActivityCategory.STUDY) {
+            while (true) {
+                val prefs = sharingPreferences(context)
+                prefs.all.filter { (key, value) -> key.startsWith("presence_") && value == true }
+                    .keys.mapNotNull { it.substringAfter("presence_").toIntOrNull() }
+                    .forEach { com.haps.app.online.OnlineManager.sendPresence(it, true) }
+                kotlinx.coroutines.delay(30000)
+            }
+        }
+    }
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var focus by rememberSaveable { mutableStateOf(false) }
@@ -108,11 +121,6 @@ fun HapsRoot(vm: MainViewModel) {
     }
     LaunchedEffect(timer == null) { if (timer == null) focus = false }
 
-    com.haps.app.guard.MorningGoalDialog()
-
-    // بعد از هدفِ صبح، پیشنهاد برنامه‌ی روزانه (مرحله‌ی ۶)؛ هر دو پنجره پشت هم باز نمی‌شوند
-    com.haps.app.guard.DayPlanDialog()
-
     val level by vm.level.collectAsStateWithLifecycle()
     BackHandler(enabled = !focus && (tab == 2 || tab == 3 || tab == 4 || (tab == 1 && level >= 2))) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Clay.c.bg)) {
@@ -137,11 +145,8 @@ fun HapsRoot(vm: MainViewModel) {
             }
             HapsBottomBar(tab) { tab = it }
         }
-        val offer by vm.reviewOffer.collectAsStateWithLifecycle()
-        offer?.let { a ->
-            ReviewOffer(a.title, onAccept = { vm.acceptReview() }, onDismiss = { vm.dismissReview() },
-                Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
-        }
+        if (tab != 0) ReviewSuggestion(vm, Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+            .padding(start = 16.dp, end = 16.dp, bottom = 96.dp))
         val s = timer
         if (focus && s != null) {
             FocusScreen(
@@ -152,22 +157,24 @@ fun HapsRoot(vm: MainViewModel) {
         }
     }
 
+    StudySessionForm(vm)
     editor?.let { req -> QuickEditorSheet(vm, req, onClose = { editor = null }) }
 }
 
-/** کارت کوچک بعد از ثبت پارت درسی؛ مزاحم کار کاربر نمی‌شود و بدون لمس او چیزی اضافه نمی‌کند. */
 @Composable
-private fun ReviewOffer(title: String, onAccept: () -> Unit, onDismiss: () -> Unit, modifier: Modifier) {
+internal fun ReviewSuggestion(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val offer by vm.reviewOffer.collectAsStateWithLifecycle()
+    val item = offer ?: return
     androidx.compose.material3.Surface(
-        modifier.padding(start = 16.dp, end = 16.dp, bottom = 96.dp).fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = Clay.c.tint, shadowElevation = 8.dp,
+        modifier.fillMaxWidth(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = Clay.c.bg, shadowElevation = 2.dp,
     ) {
         Column(Modifier.padding(16.dp)) {
-            androidx.compose.material3.Text("«$title» ثبت شد. می‌خوای یادت بمونه؟", color = Clay.c.tx)
+            androidx.compose.material3.Text("برای «${item.title}» مرور بذارم؟", color = Clay.c.tx)
             androidx.compose.material3.Text("مرور کوتاه در ۱، ۳، ۷ و ۳۰ روز بعد", color = Clay.c.sub)
             androidx.compose.foundation.layout.Row {
-                androidx.compose.material3.TextButton(onClick = onAccept) { androidx.compose.material3.Text("🔁 مرور فاصله‌دار", color = Clay.c.ac) }
-                androidx.compose.material3.TextButton(onClick = onDismiss) { androidx.compose.material3.Text("لازم نیست", color = Clay.c.sub) }
+                androidx.compose.material3.TextButton(onClick = { vm.acceptReview() }) { androidx.compose.material3.Text("اضافه کردن مرور", color = Clay.c.ac) }
+                androidx.compose.material3.TextButton(onClick = { vm.dismissReview() }) { androidx.compose.material3.Text("لازم نیست", color = Clay.c.sub) }
             }
         }
     }

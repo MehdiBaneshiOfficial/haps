@@ -86,6 +86,9 @@ interface GoalDao {
 
 @Dao
 interface PreferenceDao {
+    @Query("SELECT prefValue FROM user_preferences WHERE prefKey GLOB 'study.result.*' ORDER BY prefKey")
+    fun observeStudyNotes(): Flow<List<String>>
+
     @Query("SELECT prefValue FROM user_preferences WHERE prefKey = :key")
     fun observe(key: String): Flow<String?>
 
