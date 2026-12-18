@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -208,6 +209,11 @@ fun LeaguesScreen(onOpenSignIn: () -> Unit, onOpenStudy: () -> Unit) {
             confirmButton = { TextButton(onClick = { info = false }) { Text("فهمیدم", color = c.ac) } },
         )
     }
+}
+
+@Composable
+private fun LeaguePanel(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
