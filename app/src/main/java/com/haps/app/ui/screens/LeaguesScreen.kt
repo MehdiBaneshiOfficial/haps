@@ -216,47 +216,6 @@ private fun LeaguePanel(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
-/** ایستگاه ساعتی: لوزی گرد با لبه‌ی برجسته؛ شکلش با گره‌ی دایره‌ای لیگ‌ها فرق دارد. */
-@Composable
-private fun StationBadge(hours: Int, reached: Boolean, upNext: Boolean) {
-    val c = Clay.c
-    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "station").animateFloat(
-        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1500, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "stationPulse",
-    )
-    Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            val side = 52.dp.toPx()
-            val corner = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
-            val topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f - 3.dp.toPx())
-            val face = when { reached -> c.ac; upNext -> c.bg; else -> c.tint }
-            val edge = when { reached -> c.acEdge; upNext -> c.ac; else -> c.line }
-            if (upNext) {
-                val grow = 10.dp.toPx() * pulse
-                androidx.compose.ui.graphics.drawscope.rotate(45f, Offset(size.width / 2f, size.height / 2f - 3.dp.toPx())) {
-                    drawRoundRect(c.ac.copy(alpha = 0.30f * (1f - pulse)), Offset(topLeft.x - grow, topLeft.y - grow),
-                        Size(side + 2 * grow, side + 2 * grow), androidx.compose.ui.geometry.CornerRadius(14.dp.toPx() + grow))
-                }
-            }
-            androidx.compose.ui.graphics.drawscope.rotate(45f, Offset(size.width / 2f, size.height / 2f - 3.dp.toPx())) {
-                drawRoundRect(edge, Offset(topLeft.x, topLeft.y + 6.dp.toPx()), Size(side, side), corner)
-                drawRoundRect(face, topLeft, Size(side, side), corner)
-                if (upNext) drawRoundRect(c.ac, topLeft, Size(side, side), corner, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
-                if (reached) drawRoundRect(c.gold, Offset(topLeft.x + 5.dp.toPx(), topLeft.y + 5.dp.toPx()),
-                    Size(side - 10.dp.toPx(), side - 10.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
-            }
-        }
-        Column(Modifier.padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (reached) Text("✓", style = MaterialTheme.typography.titleLarge, color = Color.White)
-            else {
-                Text(fa(hours.toString()), style = MaterialTheme.typography.titleMedium, color = if (upNext) c.ac else c.sub)
-                Text("ساعت", style = MaterialTheme.typography.labelSmall, color = if (upNext) c.ac else c.sub)
-            }
-        }
-    }
-}
-
 @Composable
 private fun RoadHeader(current: League, next: League?, average: Int, total: Int, onInfo: () -> Unit, onReplay: () -> Unit) {
     val c = Clay.c
@@ -368,7 +327,18 @@ private fun RoadStage(league: League, current: League, total: Int, onPick: (Leag
                         val off = (maxWidth - 112.dp).coerceAtLeast(0.dp) * (posList[k] - .5f)
                         Column(Modifier.align(Alignment.TopCenter).absoluteOffset(x = off).width(112.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            StationBadge(lo / 60, reached, upNext)
+                            Box(Modifier.size(74.dp), contentAlignment = Alignment.TopCenter) {
+                                Box(Modifier.padding(top = 5.dp).size(66.dp).clip(CircleShape).background(if (reached) c.acEdge else c.line))
+                                Box(
+                                    Modifier.size(66.dp).clip(CircleShape)
+                                        .background(if (reached) c.ac else if (upNext) c.tint2 else c.tint),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(if (reached) "✓" else fa((lo / 60).toString()),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (reached) Color.White else if (upNext) c.ac else c.sub)
+                                }
+                            }
                             Text(fa((lo / 60).toString()) + " ساعت" + if (upNext) " · ایستگاه بعدی" else "",
                                 style = MaterialTheme.typography.labelMedium, color = if (reached || upNext) c.ac else c.sub,
                                 textAlign = TextAlign.Center)
