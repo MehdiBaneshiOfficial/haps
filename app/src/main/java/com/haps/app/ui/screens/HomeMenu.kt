@@ -67,15 +67,15 @@ fun HomeMenu() {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
     Box(
-        Modifier.size(48.dp).clip(CircleShape)
+        Modifier.size(48.dp).padding(4.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f))
             .semantics { contentDescription = "منوی ابزارهای تمرکز" }
             .clickable(role = Role.Button) { open = true },
         contentAlignment = Alignment.Center,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
-            Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
-            Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp), horizontalAlignment = Alignment.End) {
+            Box(Modifier.width(20.dp).height(2.5.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.width(14.dp).height(2.5.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.width(20.dp).height(2.5.dp).clip(CircleShape).background(Color.White))
         }
     }
     if (!open) return

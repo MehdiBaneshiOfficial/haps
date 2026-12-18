@@ -185,22 +185,28 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             "برنامه‌ی کامل روز ←", style = MaterialTheme.typography.labelLarge, color = c.ac,
             modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable { onOpenPlanner(0) }.padding(12.dp),
         )
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.tint).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
-            CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
             var goalHandled by remember { mutableStateOf(0) }
-            com.haps.app.guard.MorningGoalCard { goalHandled++ }
-            com.haps.app.guard.DayPlanCard(goalHandled)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.bg).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("نگهبان و روتین‌ها", style = MaterialTheme.typography.titleSmall, color = c.tx)
-                FocusDock()
-            }
-            SleepCard(vm)
-            com.haps.app.ui.ReviewSuggestion(vm)
+            com.haps.app.ui.components.CardStack(
+                Modifier.fillMaxWidth(),
+                slots = listOf(
+                    { CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats) },
+                    { com.haps.app.guard.MorningGoalCard { goalHandled++ } },
+                    { com.haps.app.guard.DayPlanCard(goalHandled) },
+                    { SleepCard(vm) },
+                    { com.haps.app.ui.ReviewSuggestion(vm) },
+                    {
+                        Column(
+                            Modifier.fillMaxWidth().clay(22.dp, 5.dp).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("نگهبان و روتین‌ها", style = MaterialTheme.typography.titleSmall, color = c.tx)
+                            FocusDock()
+                        }
+                    },
+                ),
+            )
             if (studyBlocks.any { it.endMinute <= nowMin }) {
                 TextButton(onClick = { vm.recoveryRequested.value = true }) { Text("بازچینی پارت‌های عقب‌افتاده") }
             }
@@ -369,21 +375,27 @@ private fun StudyHero(
         Spacer(Modifier.height(12.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).clickable(onClick = onStart),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (runningTitle != null) "ادامه‌ی مطالعه" else if (nextTitle != null) (if (resumeNext) "ادامه: $nextTitle" else "شروع: $nextTitle") else "شروع مطالعه",
-                    style = MaterialTheme.typography.titleMedium, color = c.ac, maxLines = 1,
-                )
+            Box(Modifier.weight(1f).height(66.dp)) {
+                Box(Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.22f)))
+                Box(
+                    Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(20.dp)).background(Color.White).clickable(onClick = onStart),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (runningTitle != null) "ادامه‌ی مطالعه" else if (nextTitle != null) (if (resumeNext) "ادامه: $nextTitle" else "شروع: $nextTitle") else "شروع مطالعه",
+                        style = MaterialTheme.typography.titleMedium, color = c.ac, maxLines = 1,
+                    )
+                }
             }
             if (runningTitle != null) {
-                Box(
-                    Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.22f))
-                        .clickable(onClick = onStop).padding(horizontal = 22.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }
+                Box(Modifier.height(66.dp)) {
+                    Box(Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.22f)))
+                    Box(
+                        Modifier.height(60.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.28f))
+                            .clickable(onClick = onStop).padding(horizontal = 26.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }
+                }
             }
         }
     }
@@ -431,13 +443,18 @@ private fun StudyTotals(savedMillis: Long, liveStart: Long?, goalMin: Int, onCyc
     val time = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
     val fraction = (seconds / (goalMin.coerceAtLeast(1) * 60f)).coerceIn(0f, 1f)
 
-    Text(
-        time, Modifier.fillMaxWidth().padding(vertical = 10.dp), fontSize = 52.sp,
-        fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
-        style = MaterialTheme.typography.displayMedium.copy(
-            textAlign = TextAlign.Center, textDirection = TextDirection.Ltr, fontFeatureSettings = "tnum",
-        ),
+    val digit = MaterialTheme.typography.displaySmall.copy(
+        fontSize = 52.sp, lineHeight = 64.sp, color = Color.White, textAlign = TextAlign.Center, textDirection = TextDirection.Ltr,
     )
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            time.forEach { ch ->
+                Box(Modifier.width(if (ch == ':') 16.dp else 32.dp), contentAlignment = Alignment.Center) {
+                    Text(ch.toString(), style = digit, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onCycleGoal),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
