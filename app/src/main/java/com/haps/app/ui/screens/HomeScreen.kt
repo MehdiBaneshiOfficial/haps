@@ -43,8 +43,6 @@ import androidx.compose.ui.unit.sp
 import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityStatus
 import com.haps.app.ui.components.MiniTimeline
-import com.haps.app.ui.components.Phoenix
-import com.haps.app.ui.components.PhoenixMood
 import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,15 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,6 +136,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                     nextStudy != null -> {
                         vm.startBlock(nextStudy.id, onOpenTimer)
                     }
+                    subjects.size == 1 -> vm.startFreeStudy(subjects.single(), onOpenTimer)
                     subjects.isNotEmpty() -> { pickSubject = true }
                     else -> vm.startFreeStudy(null, onOpenTimer)
                 }
@@ -154,7 +149,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (running == null && (nextStudy != null || subjects.isNotEmpty())) {
+        if (running == null && (nextStudy != null || subjects.size == 1)) {
             TextButton(onClick = {
                 if (subjects.isEmpty()) vm.startFreeStudy(null, onOpenTimer) else pickSubject = true
             }) { Text("مطالعهٔ آزاد") }
@@ -182,16 +177,6 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             }
             else -> Unit
         }
-        FocusDock()
-        // First days stay calm: coach and sleep cards appear only once there is something to talk about.
-        val hasHistory = studyMin > 0 || day?.activities?.isNotEmpty() == true
-        val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
-        if (hasHistory) {
-            if (!loggedIn) BackupNudge()
-            CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
-            SleepCard(vm)
-        }
-        CoachTools(vm, onOpenTimer)
         // The next 6 hours, right here: tap empty space to plan, tap a block to edit, circle = done.
         val p = day?.progress
         val tomorrow = (tomorrowState as? UiState.Success)?.data
@@ -227,6 +212,26 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             "برنامه‌ی کامل روز ←", style = MaterialTheme.typography.labelLarge, color = c.ac,
             modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).clickable { onOpenPlanner(0) }.padding(12.dp),
         )
+        FocusDock()
+        var toolsExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { toolsExpanded = !toolsExpanded }) {
+            Text(if (toolsExpanded) "بستن ابزارهای روز" else "ابزارهای روز · مربی و خواب")
+        }
+        val recoveryRequested by vm.recoveryRequested.collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(recoveryRequested) {
+            if (recoveryRequested) toolsExpanded = true
+        }
+        if (toolsExpanded) {
+            // First days stay calm: coach and sleep cards appear only once there is something to talk about.
+            val hasHistory = studyMin > 0 || day?.activities?.isNotEmpty() == true
+            val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
+            if (hasHistory) {
+                if (!loggedIn) BackupNudge()
+                CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats)
+                SleepCard(vm)
+            }
+            CoachTools(vm, onOpenTimer)
+        }
     }
     }
 
@@ -269,14 +274,19 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
                     subjects.forEach { subject ->
                         SubjectPickChip(subject) {
                             pickSubject = false
-                            if (StudyProgress.candidates(studyBlocks, subject.id, nowMin, blockMinutes).isEmpty()) {
-                                vm.startFreeStudy(subject, onOpenTimer)
-                            } else freeSubject = subject
+                            val matches = StudyProgress.candidates(studyBlocks, subject.id, nowMin, blockMinutes)
+                            if (matches.isEmpty()) vm.startFreeStudy(subject, onOpenTimer)
+                            else freeSubject = subject
                         }
                     }
                 }
             },
-            confirmButton = {},
+            confirmButton = {
+                TextButton(onClick = {
+                    pickSubject = false
+                    vm.startFreeStudy(null, onOpenTimer)
+                }) { Text("شروع بدون انتخاب درس") }
+            },
             dismissButton = { TextButton(onClick = { pickSubject = false }) { Text("انصراف", color = c.sub) } },
         )
     }
@@ -346,20 +356,8 @@ private fun StudyHero(
     val frac = (minutes.toFloat() / goalMin).coerceIn(0f, 1f)
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-            .then(if (c.softSurfaces) {
-                Modifier.background(Brush.horizontalGradient(listOf(c.acEdge, Color(0xFF141E3C)))).drawBehind {
-                    val center = Offset(size.width * 0.19f, size.height * 0.53f)
-                    for (radius in listOf(70.dp, 90.dp, 112.dp)) {
-                        drawCircle(c.gold.copy(alpha = 0.24f), radius.toPx(), center, style = Stroke(1.dp.toPx()))
-                    }
-                }
-            } else {
-                Modifier.background(c.ac).drawBehind {
-                    drawCircle(Color.White.copy(alpha = 0.10f), 120.dp.toPx(), Offset(size.width * 0.05f, 0f))
-                    drawCircle(Color.White.copy(alpha = 0.07f), 90.dp.toPx(), Offset(size.width * 0.95f, size.height))
-                }
-            })
+            .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
+            .background(if (c.softSurfaces) c.acEdge else c.ac)
             .statusBarsPadding().padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -384,25 +382,8 @@ private fun StudyHero(
                     .clickable(onClick = onExam).padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
-        if (c.softSurfaces) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(time, modifier = Modifier.weight(1f), fontSize = 64.sp, fontWeight = FontWeight.Bold,
-                    color = Color.White, lineHeight = 74.sp, maxLines = 1)
-                val pose = when {
-                    runningTitle != null -> PhoenixMood.FOCUSED
-                    frac >= 1f -> PhoenixMood.ACHIEVEMENT
-                    nextTitle != null -> PhoenixMood.REMINDER
-                    else -> PhoenixMood.HAPPY
-                }
-                Phoenix(pose, Modifier.size(92.dp), animate = false)
-            }
-        } else {
-            Text(time, fontSize = 88.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 80.sp)
-        }
+        Text(time, Modifier.align(Alignment.Start), fontSize = 48.sp,
+            fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
         Spacer(Modifier.height(6.dp))
 
         // Daily goal bar — tap to open the goal editor.
@@ -419,7 +400,7 @@ private fun StudyHero(
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(22.dp)).background(Color.White).clickable(onClick = onStart),
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).clickable(onClick = onStart),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -429,7 +410,7 @@ private fun StudyHero(
             }
             if (runningTitle != null) {
                 Box(
-                    Modifier.height(64.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.22f))
+                    Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.22f))
                         .clickable(onClick = onStop).padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("توقف", style = MaterialTheme.typography.titleMedium, color = Color.White) }

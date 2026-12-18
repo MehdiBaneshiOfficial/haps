@@ -11,6 +11,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import com.haps.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,24 +91,25 @@ import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private const val PAGES = 7
-private const val AUTH_PAGE = 5
-private const val THEME_PAGE = 6
+private const val PAGES = 8
+private const val AUTH_PAGE = 6
+private const val THEME_PAGE = 7
 private const val LAST = THEME_PAGE
 
 private class Slide(val title: String, val body: String)
 
 private val SLIDES = listOf(
-    Slide("روزت ۲۴ ساعته؛ ببین کجا خرج می‌شود", "هاپس برنامه‌ریز روزانه‌ی فارسی توست. با تقویم شمسی و بدون نیاز به اینترنت."),
-    Slide("یک ضربه، یک بلوک", "روی جای خالی زمان‌بندی بزن تا فعالیت بسازی. بکشش تا جابه‌جا شود و با یک تیک انجامش بده. تکرار هفتگی هم دارد."),
-    Slide("تایمر تمرکز", "تایمر را از هر فعالیت شروع کن. زمان واقعی‌ات ثبت می‌شود و اعلان و صدا هم می‌گیری."),
-    Slide("برنامه یا واقعیت؟", "آمار هاپس برنامه‌ات را کنار آنچه واقعاً انجام دادی می‌گذارد: مطالعه، ورزش، خواب و بقیه."),
-    Slide("چالش‌های گروهی", "سحرخیزی و مطالعه را با بقیه جلو ببر. هر روز حاضری بزن و قوانین هر چالش را ببین. این بخش به یک حساب نیاز دارد."),
-    Slide("یک قدم تا چالش‌ها", "حسابت را در تلگرام می‌سازی و همین‌جا با شماره و رمزت وارد می‌شوی."),
+    Slide("روزت رو با هاپس بچین", "با تقویم شمسی برای مطالعه، کار، ورزش و استراحت برنامه بریز. برنامه‌ریزی و ثبت زمان آفلاین هم کار می‌کنن."),
+    Slide("برای هر کار وقت مشخص کن", "توی جدول روزت بلوک بساز، با کشیدن جابه‌جاش کن و برای کارهای ثابت تکرار هفتگی بذار."),
+    Slide("زمان واقعی مطالعه‌ات رو ثبت کن", "تایمر رو از صفحهٔ اصلی یا از داخل یک فعالیت شروع کن. زمان ثبت‌شده توی آمار و پیشرفت لیگ حساب می‌شه."),
+    Slide("ببین برنامه‌ات چطور پیش رفت", "زمان برنامه‌ریزی‌شده رو با زمانی که واقعاً برای مطالعه و بقیهٔ فعالیت‌ها گذاشتی مقایسه کن."),
+    Slide("لیگ بعدی چقدر فاصله داره؟", "نشان لیگت از میانگین مطالعهٔ هفت روز اخیر میاد. روی نقشهٔ صعود، حدنصاب هر لیگ و فاصله تا مرحلهٔ بعد رو ببین."),
+    Slide("با بقیه درس بخون", "در چالش‌های گروهی مثل مطالعه و سحرخیزی شرکت کن. برای حضور در چالش‌ها و دیدن جدول آنلاین، وارد حسابت شو."),
+    Slide("ورود به حساب هاپس", "حسابت رو از ربات تلگرام بساز و با شماره و رمز وارد شو. می‌تونی بدون حساب هم برنامه‌ریزی رو شروع کنی."),
 )
 
 /**
- * First-run intro: five illustrated slides, then the sign-up / sign-in page.
+ * First-run intro: illustrated feature tour followed by account and theme setup.
  * [onFinish] gets true when the person just signed in (the app then opens the Challenges tab).
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -115,17 +121,17 @@ fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, firs
     val loggedIn by OnlineManager.loggedIn.collectAsStateWithLifecycle()
     var signedIn by rememberSaveable { mutableStateOf(false) }
     // After sign-in: first run continues to the theme step; reopened from Challenges it just closes.
-    LaunchedEffect(loggedIn) {
-        if (loggedIn && pager.currentPage == AUTH_PAGE) {
+    LaunchedEffect(loggedIn, pager.settledPage) {
+        if (loggedIn && pager.settledPage == AUTH_PAGE) {
             signedIn = true
             if (firstRun) pager.animateScrollToPage(THEME_PAGE) else onFinish(true)
         }
     }
     val toTheme: () -> Unit = { if (firstRun) scope.launch { pager.animateScrollToPage(THEME_PAGE) } else onFinish(false) }
     LaunchedEffect(Unit) { OnlineManager.loadBotUrl() }
-    BackHandler(enabled = pager.currentPage in 1 until THEME_PAGE) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+    BackHandler(enabled = firstRun && pager.currentPage in 1 until THEME_PAGE) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
-    val tints = listOf(c.ac, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), ActivityCategory.REST.color(), c.ac, c.gold)
+    val tints = listOf(c.ac, ActivityCategory.STUDY.color(), ActivityCategory.WORK.color(), ActivityCategory.PERSONAL.color(), c.gold, ActivityCategory.REST.color(), c.ac, c.gold)
     val blob by animateColorAsState(tints[pager.currentPage].copy(alpha = if (c.dark) 0.20f else 0.16f), tween(500), label = "blob")
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -144,9 +150,11 @@ fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, firs
                 }
             }
             // The theme step is reached only by signing in or skipping, never by swiping.
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = pager.currentPage < THEME_PAGE) { page ->
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = firstRun && pager.currentPage < AUTH_PAGE) { page ->
+                var entered by remember { mutableStateOf(false) }
+                LaunchedEffect(pager.currentPage == page) { entered = pager.currentPage == page }
                 val reveal by animateFloatAsState(
-                    if (pager.currentPage == page) 1f else 0f,
+                    if (entered) 1f else 0f,
                     tween(1200, easing = FastOutSlowInEasing), label = "reveal",
                 )
                 val fade = Modifier.graphicsLayer {
@@ -164,7 +172,7 @@ fun OnboardingScreen(vm: com.haps.app.ui.MainViewModel, startPage: Int = 0, firs
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (pager.currentPage < THEME_PAGE) Dots(pager.currentPage, Modifier.weight(1f)) else Box(Modifier.weight(1f))
+                if (firstRun && pager.currentPage < THEME_PAGE) Dots(pager.currentPage, Modifier.weight(1f)) else Box(Modifier.weight(1f))
                 if (pager.currentPage == THEME_PAGE) {
                     HapsButton("همین قشنگه", Modifier.width(150.dp)) { onFinish(signedIn) }
                 } else if (pager.currentPage < AUTH_PAGE) {
@@ -194,23 +202,59 @@ private fun Dots(current: Int, modifier: Modifier = Modifier) {
 private fun SlidePage(page: Int, reveal: Float, fade: Modifier) {
     val c = Clay.c
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 26.dp).then(fade),
+        Modifier.fillMaxSize().then(fade).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(308.dp).clip(RoundedCornerShape(32.dp))
+            .background(Brush.verticalGradient(listOf(c.tint, c.bg)))
+            .graphicsLayer {
+                translationY = 18.dp.toPx() * (1f - reveal)
+                alpha = reveal
+                scaleX = .94f + .06f * reveal
+                scaleY = scaleX
+            }, contentAlignment = Alignment.Center) {
             when (page) {
                 0 -> DayRingArt(reveal)
                 1 -> PlannerArt(reveal)
                 2 -> TimerArt(reveal)
                 3 -> StatsArt(reveal)
+                4 -> LeaguePreviewArt(reveal)
                 else -> ChallengeArt(reveal)
             }
         }
-        Text(SLIDES[page].title, style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
+        Text(SLIDES[page].title, Modifier.padding(top = 20.dp), style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
         Text(
             SLIDES[page].body, style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 10.dp, bottom = 12.dp),
         )
+    }
+}
+
+@Composable
+private fun LeaguePreviewArt(reveal: Float) {
+    val ink = Color(0xFF121D34)
+    val gold = Color(0xFFFFCF85)
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF354D76), ink))),
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            for (step in 0..22) {
+                val t = step / 22f
+                val point = Offset(size.width * (.2f + .6f * t),
+                    size.height * (.76f - .51f * t + .075f * kotlin.math.sin(t * 6.28f)))
+                if (t <= reveal) drawCircle(gold.copy(alpha = .2f), 8.dp.toPx(), point)
+                drawCircle(if (t <= reveal) gold else Color(0xFF657693), 2.dp.toPx(), point)
+            }
+        }
+        Image(painterResource(R.drawable.league_badge_ember), null,
+            Modifier.align(Alignment.BottomStart).padding(24.dp).size(66.dp))
+        Image(painterResource(R.drawable.league_badge_flame), null,
+            Modifier.size(138.dp).graphicsLayer {
+                scaleX = .65f + .35f * reveal
+                scaleY = scaleX
+                translationY = 26.dp.toPx() * (1f - reveal)
+            })
+        Image(painterResource(R.drawable.league_badge_wing), null,
+            Modifier.align(Alignment.TopEnd).padding(24.dp).size(66.dp))
     }
 }
 

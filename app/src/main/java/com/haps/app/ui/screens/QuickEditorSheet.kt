@@ -394,7 +394,13 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         }
     }
 
-    if (pickStart) TimeDialog("شروع", start, onDismiss = { pickStart = false }) { start = it; shake = false; pickStart = false }
+    if (pickStart) TimeDialog("شروع", start, onDismiss = { pickStart = false }) { newStart ->
+        val duration = (end - start).coerceAtLeast(1)
+        start = newStart
+        end = minOf(newStart + duration, MINUTES_PER_DAY)
+        shake = false
+        pickStart = false
+    }
     if (pickEnd) TimeDialog("پایان", end, allow24 = true, onDismiss = { pickEnd = false }) { end = it; endEdited = true; baseMinutes = 0; shake = false; pickEnd = false }
 
     if (confirmDelete) {

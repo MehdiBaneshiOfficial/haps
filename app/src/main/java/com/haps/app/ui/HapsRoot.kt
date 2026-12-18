@@ -21,7 +21,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.haps.app.ui.components.HapsBottomBar
-import com.haps.app.ui.screens.ChallengesScreen
 import com.haps.app.ui.screens.LeaderboardScreen
 import com.haps.app.ui.screens.OnboardingScreen
 import com.haps.app.util.LocalSettings
@@ -127,7 +126,9 @@ fun HapsRoot(vm: MainViewModel) {
                         tab = 0
                     })
                 } else if (tab == 3) {
-                    com.haps.app.ui.screens.LeaguesScreen(onOpenSignIn = { introPage = 99 }, onOpenStudy = { tab = 0 })
+                    com.haps.app.ui.screens.LeaguesScreen(onOpenSignIn = { introPage = 99 }, onOpenStudy = {
+                        if (timer != null) focus = true else vm.startFreeStudy(null) { focus = true }
+                    })
                 } else if (tab == 4) {
                     LeaderboardScreen(onOpenSignIn = { introPage = 99 })
                 } else {
