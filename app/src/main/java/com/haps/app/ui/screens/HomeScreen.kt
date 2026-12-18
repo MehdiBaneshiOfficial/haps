@@ -430,6 +430,10 @@ private fun StudyTotals(savedMillis: Long, liveStart: Long?, goalMin: Int, onCyc
     val fraction = (seconds / (goalMin.coerceAtLeast(1) * 60f)).coerceIn(0f, 1f)
 
     val digit = MaterialTheme.typography.displaySmall.copy(
+        fontFamily = androidx.compose.ui.text.font.FontFamily(
+            androidx.compose.ui.text.font.Font(com.haps.app.R.font.vazirmatn_extrabold, FontWeight.ExtraBold),
+        ),
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 52.sp, lineHeight = 64.sp, color = Color.White, textAlign = TextAlign.Center, textDirection = TextDirection.Ltr,
     )
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
