@@ -88,6 +88,10 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     val running = timer
     val savedMillis = entries.filter { it.category == ActivityCategory.STUDY }.sumOf { it.durationMillis }
     val dayStartMs = now.toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val liveStart = running?.takeIf { it.category == ActivityCategory.STUDY }
+        ?.let { maxOf(it.startMillis, dayStartMs) }
+    val hasStudyMinutes = savedMillis >= 60_000L ||
+        (liveStart != null && System.currentTimeMillis() - liveStart >= 60_000L)
     val baseGoal by LocalSettings.studyGoal.collectAsStateWithLifecycle()
     val goalVersion by com.haps.app.guard.DailyGoal.changed.collectAsStateWithLifecycle()
     val goalContext = androidx.compose.ui.platform.LocalContext.current
@@ -113,8 +117,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState())) {
         StudyHero(
             date = PersianDate.full(now.toLocalDate()),
-            savedMillis = savedMillis, liveStart = running?.takeIf { it.category == ActivityCategory.STUDY }
-                ?.let { maxOf(it.startMillis, dayStartMs) }, goalMin = goal,
+            savedMillis = savedMillis, liveStart = liveStart, goalMin = goal,
             runningTitle = running?.title, nextTitle = nextStudy?.title, resumeNext = isResume,
             examText = if (daysLeft != null) "${daysLeft.fa()} روز تا کنکور" else "D-Day", onExam = { examDialog = true },
             onStart = {
@@ -203,7 +206,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             }
             CoachTools(vm, onOpenTimer)
             val loggedIn by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
-            if (!loggedIn && (studyMin > 0 || day?.activities?.isNotEmpty() == true)) BackupNudge()
+            if (!loggedIn && (hasStudyMinutes || day?.activities?.isNotEmpty() == true)) BackupNudge()
             val cloud by com.haps.app.online.CloudSync.state.collectAsStateWithLifecycle()
             val cloudError by com.haps.app.online.CloudSync.lastError.collectAsStateWithLifecycle()
             val cloudScope = androidx.compose.runtime.rememberCoroutineScope()

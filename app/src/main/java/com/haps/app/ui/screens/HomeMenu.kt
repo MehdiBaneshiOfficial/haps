@@ -72,7 +72,7 @@ fun HomeMenu() {
             .clickable(role = Role.Button) { open = true },
         contentAlignment = Alignment.Center,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
             Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
             Box(Modifier.width(24.dp).height(4.dp).clip(CircleShape).background(Color.White))
