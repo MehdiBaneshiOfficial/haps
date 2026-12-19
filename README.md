@@ -2,11 +2,11 @@
 
 Offline-first Persian (RTL, Jalali) daily planner for Android — Kotlin, Jetpack Compose (own "clay" theme on top of Material 3), Room.
 Online backend: see `backend/README.md`.
-Package: `com.haps.app` · minSdk 26 · v0.3.0
+Package: `com.haps.app` · minSdk 26
 
 ## Build
-The APK is built by GitHub Actions (`.github/workflows/android.yml`): unit tests → `assembleDebug` → artifact `haps-debug-apk`.
-Nothing needs to be installed locally. Download the APK from the workflow run's *Artifacts* section.
+GitHub Actions runs unit tests and builds the signed release APK. Download the `haps-release-apk` artifact from the workflow run.
+Install each new release APK over the installed release to keep its data. Release APKs must keep the `com.haps.app` ID and use the same release signing key configured in GitHub Actions. Each new workflow run uses a higher Android version code. A release signed with that key cannot update an older APK signed with a debug key.
 
 ## Progress rule
 Daily progress = completed ÷ total activities (skipped stay in the total; empty day = 0%).

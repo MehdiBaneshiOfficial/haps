@@ -22,8 +22,9 @@ android {
         applicationId = "com.haps.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.4.2"
+        // Previous APKs used version codes up to 6. Keep this offset fixed.
+        versionCode = 6 + (providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toInt() ?: 1)
+        versionName = "0.4.3"
     }
 
     signingConfigs {
