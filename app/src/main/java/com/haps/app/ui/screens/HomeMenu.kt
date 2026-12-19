@@ -42,7 +42,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.haps.app.R
 import com.haps.app.guard.Brain
+import com.haps.app.ui.components.ToolIcon
 import com.haps.app.guard.FocusLock
 import com.haps.app.guard.GuardActivity
 import com.haps.app.guard.GuardStatus
@@ -107,7 +109,7 @@ fun HomeMenu() {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (on) c.ac else c.tint2).clickable { go(GuardActivity::class.java, "guard") }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("🛡️", fontSize = 30.sp)
+                ToolIcon(R.drawable.ic_tool_shield, if (on) Color.White else c.ac, Modifier.size(30.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("نگهبان تمرکز", style = MaterialTheme.typography.titleMedium, color = if (on) Color.White else c.tx)
@@ -127,7 +129,7 @@ fun HomeMenu() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("📱", fontSize = 25.sp)
+                ToolIcon(R.drawable.ic_tool_phone, c.ac, Modifier.size(25.dp))
                 Column(Modifier.weight(1f)) {
                     Text("مدیریت گوشی", color = c.tx, style = MaterialTheme.typography.titleMedium)
                     Text("نمودار مصرف، محدودیت‌ها و ورود درسی", color = c.sub, style = MaterialTheme.typography.labelMedium)
@@ -136,13 +138,13 @@ fun HomeMenu() {
             }
 
             @Composable
-            fun Tile(icon: String, title: String, sub: String, hot: Boolean = false, modifier: Modifier, onClick: () -> Unit) {
+            fun Tile(icon: Int, title: String, sub: String, hot: Boolean = false, modifier: Modifier, onClick: () -> Unit) {
                 Column(
                     modifier.clay(20.dp, 4.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(if (hot) c.ac else c.tint2), contentAlignment = Alignment.Center) {
-                        Text(icon, fontSize = 20.sp)
+                        ToolIcon(icon, c.ac, Modifier.size(23.dp))
                     }
                     Text(title, style = MaterialTheme.typography.titleSmall, color = c.tx, maxLines = 1)
                     Text(sub, style = MaterialTheme.typography.labelMedium, color = if (hot) c.ac else c.sub, maxLines = 2)
@@ -150,16 +152,16 @@ fun HomeMenu() {
             }
             val tiles = listOf(
                 listOf(
-                    Triple("🔥", "استاد هاپس", score?.let { "امتیاز تمرکز امروز ${it.fa()}" } ?: "کارنامه و کار مهم امروز") to { go(MentorActivity::class.java) },
-                    Triple("📚", "حالت مطالعه", if (locked) "قفل فعال است" else "با مدت دلخواه") to { go(StudyActivity::class.java) },
+                    Triple(R.drawable.ic_tool_mentor, "استاد هاپس", score?.let { "امتیاز تمرکز امروز ${it.fa()}" } ?: "کارنامه و کار مهم امروز") to { go(MentorActivity::class.java) },
+                    Triple(R.drawable.ic_tool_study, "حالت مطالعه", if (locked) "قفل فعال است" else "با مدت دلخواه") to { go(StudyActivity::class.java) },
                 ),
                 listOf(
-                    Triple("🗓️", "روتین‌ها", if (routines.isEmpty()) "هنوز نساخته‌ای" else "${routines.size.fa()} روتین فعال") to { go(GuardActivity::class.java, "routines") },
-                    Triple("🌙", "خواب", sleep?.let { "خاموشی ${Sleep.text(it).let(String::trim)}".replace(Regex("\\d")) { m -> ('۰' + m.value.toInt()).toString() } } ?: "برنامه خاموش است") to { go(GuardActivity::class.java, "sleep") },
+                    Triple(R.drawable.ic_tool_routines, "روتین‌ها", if (routines.isEmpty()) "هنوز نساخته‌ای" else "${routines.size.fa()} روتین فعال") to { go(GuardActivity::class.java, "routines") },
+                    Triple(R.drawable.ic_tool_sleep, "خواب", sleep?.let { "خاموشی ${Sleep.text(it).let(String::trim)}".replace(Regex("\\d")) { m -> ('۰' + m.value.toInt()).toString() } } ?: "برنامه خاموش است") to { go(GuardActivity::class.java, "sleep") },
                 ),
                 listOf(
-                    Triple("🚫", "سایت‌های ممنوعه", if (sites == 0) "فهرست خودت خالی است" else "${sites.fa()} سایت بسته") to { go(GuardActivity::class.java, "sites") },
-                    Triple("🔑", "مجوزها", "${perms.fa()} از ${3.fa()} داده شده") to { go(GuardActivity::class.java, "permissions") },
+                    Triple(R.drawable.ic_tool_sites, "سایت‌های ممنوعه", if (sites == 0) "فهرست خودت خالی است" else "${sites.fa()} سایت بسته") to { go(GuardActivity::class.java, "sites") },
+                    Triple(R.drawable.ic_tool_permissions, "مجوزها", "${perms.fa()} از ${3.fa()} داده شده") to { go(GuardActivity::class.java, "permissions") },
                 ),
             )
             tiles.forEachIndexed { r, row ->

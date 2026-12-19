@@ -70,7 +70,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haps.app.R
 import com.haps.app.ui.MainViewModel
+import com.haps.app.ui.components.ToolIcon
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
@@ -182,7 +184,7 @@ private fun GuardScreen(ctx: Context, section: String?) {
             }
 
             @Composable
-            fun Card(key: String, icon: String, title: String, status: String?, ok: Boolean?, body: @Composable () -> Unit) {
+            fun Card(key: String, icon: Int, title: String, status: String?, ok: Boolean?, body: @Composable () -> Unit) {
                 val hl = section == key
                 Column(
                     Modifier.fillMaxWidth()
@@ -194,7 +196,7 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.tint2), contentAlignment = Alignment.Center) {
-                            Text(icon, fontSize = 20.sp)
+                            ToolIcon(icon, c.ac, Modifier.size(23.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(title, style = MaterialTheme.typography.titleMedium, color = c.tx, modifier = Modifier.weight(1f))
@@ -204,7 +206,7 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 }
             }
 
-            Card("guard", "🛡️", "نگهبان", if (on) "روشن" else "خاموش", on) {
+            Card("guard", R.drawable.ic_tool_shield, "نگهبان", if (on) "روشن" else "خاموش", on) {
                 Text(
                     if (on) "نگهبان در پس‌زمینه کار می‌کند." else if (allOk) "همه‌چیز آماده است؛ فقط روشنش کن." else "اول مجوزهای پایین را بده، بعد روشنش کن.",
                     style = MaterialTheme.typography.bodyMedium, color = c.sub,
@@ -222,13 +224,13 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 }
             }
 
-            Card("phone", "📱", "مدیریت گوشی", null, null) {
+            Card("phone", R.drawable.ic_tool_phone, "مدیریت گوشی", null, null) {
                 SoftButton("نمودار مصرف و قوانین برنامه‌ها") {
                     ctx.startActivity(Intent(ctx, PhoneControlActivity::class.java))
                 }
             }
 
-            Card("permissions", "🔑", "مجوزها", "${listOf(usage, overlay, battery).count { it }.toString().toPersianDigits()} از ۳", usage && overlay) {
+            Card("permissions", R.drawable.ic_tool_permissions, "مجوزها", "${listOf(usage, overlay, battery).count { it }.toString().toPersianDigits()} از ۳", usage && overlay) {
                 Text("دو مجوز اول برای کار نگهبان لازم‌اند؛ مجوز باتری اختیاری است.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
                 PermRow("۱", "آمار مصرف اپ‌ها", "تا بفهمد کدام اپ باز است", usage) { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                 PermRow("۲", "نمایش روی اپ‌ها", "برای پنجره‌ی دروازه و تایمر", overlay) {
@@ -237,17 +239,17 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 PermRow("۳", "بدون محدودیت باتری", "تا سیستم نگهبان را نبندد", battery) { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             }
 
-            Card("mentor", "🔥", "استاد هاپس", null, null) {
+            Card("mentor", R.drawable.ic_tool_mentor, "استاد هاپس", null, null) {
                 Text(if (goal.isBlank()) "مهم‌ترین کار امروز هنوز مشخص نشده." else "مهم‌ترین کار امروز: $goal", style = MaterialTheme.typography.bodyLarge, color = c.tx)
                 PrimaryButton("صفحه‌ی استاد هاپس") { ctx.startActivity(Intent(ctx, MentorActivity::class.java)) }
             }
 
-            Card("study", "📚", "حالت مطالعه", null, null) {
+            Card("study", R.drawable.ic_tool_study, "حالت مطالعه", null, null) {
                 Text("ساعت، ماشین‌حساب و بقیه‌ی اپ‌ها بسته می‌شوند تا فقط درس بماند.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
                 PrimaryButton("ورود به حالت مطالعه") { ctx.startActivity(Intent(ctx, StudyActivity::class.java)) }
             }
 
-            Card("routines", "🗓️", "روتین‌ها", if (routines.isEmpty()) null else routines.size.toString().toPersianDigits(), true) {
+            Card("routines", R.drawable.ic_tool_routines, "روتین‌ها", if (routines.isEmpty()) null else routines.size.toString().toPersianDigits(), true) {
                 if (routines.isEmpty()) Text("هنوز روتینی نساخته‌ای.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
                 routines.forEach {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.tint).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +273,7 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 sleepActive -> "در حال خاموشی"
                 else -> "زمان‌بندی شده"
             }
-            Card("sleep", "🌙", "خواب", sleepStatus, bed != null && allOk) {
+            Card("sleep", R.drawable.ic_tool_sleep, "خواب", sleepStatus, bed != null && allOk) {
                 if (bed != null) {
                     val bedtime = Sleep.text(bed)
                     val wake = Sleep.text(Sleep.wake(ctx))
@@ -322,7 +324,7 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 allOk -> "فعال"
                 else -> "مجوز لازم است"
             }
-            Card("sites", "🚫", "سایت‌های ممنوعه", siteStatus, filterOn && allOk) {
+            Card("sites", R.drawable.ic_tool_sites, "سایت‌های ممنوعه", siteStatus, filterOn && allOk) {
                 Text("در حالت سخت‌گیرانه، ققنوس جلوی مرورگرهای بیرونی را می‌گیرد. سایت‌های مجاز را می‌توانی در مرور امن هاپس باز کنی.",
                     style = MaterialTheme.typography.bodyMedium, color = c.sub)
                 if (filterOn) {
