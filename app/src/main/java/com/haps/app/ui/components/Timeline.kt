@@ -320,6 +320,13 @@ internal fun StudyIntervalMarks(recorded: RecordedStudy, start: Int, end: Int, m
                     size = androidx.compose.ui.geometry.Size(width, (bottom - top) * scale))
             }
         }
+        val edge = 3.dp.toPx().coerceAtMost(size.height)
+        if (recorded.intervals.any { it.start < start }) {
+            drawRect(color, topLeft = Offset(x, 0f), size = androidx.compose.ui.geometry.Size(width, edge))
+        }
+        if (recorded.intervals.any { it.end > end }) {
+            drawRect(color, topLeft = Offset(x, size.height - edge), size = androidx.compose.ui.geometry.Size(width, edge))
+        }
     }
 }
 

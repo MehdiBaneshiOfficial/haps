@@ -294,8 +294,8 @@ class HapsRepository(val db: HapsDatabase) {
                     dateEpochDay = slice.epochDay, startMinute = slice.startMinute, endMinute = slice.endMinute,
                     subject = if (activity != null) activity.subject else subject, recordedMillis = slice.millis)
                 if (activityId == null && category == ActivityCategory.STUDY) {
-                    val overlapping = activityDao.findOverlapping(slice.epochDay, slice.startMinute, slice.endMinute, 0)
-                    val plan = StudyTimeline.findPlan(entry, overlapping)
+                    val dayPlans = activityDao.getRange(slice.epochDay, slice.epochDay)
+                    val plan = StudyTimeline.findPlan(entry, dayPlans)
                     if (plan != null) entry.copy(activityId = plan.id, title = plan.title,
                         subject = plan.subject ?: entry.subject) else entry
                 } else entry

@@ -44,7 +44,7 @@ internal data class StudyTimeline(
             val groups = standalone.groupBy {
                 StandaloneKey(it.dateEpochDay, it.activityId,
                     if (it.activityId == null) it.subject else null,
-                    if (it.activityId == null) it.title.trim() else "")
+                    if (it.activityId == null && it.subject == null) it.title.trim() else "")
             }
             for ((key, group) in groups) {
                 val chronological = group.sortedWith(compareBy({ it.startMinute }, { it.endMinute }, { it.id }))
@@ -63,8 +63,8 @@ internal data class StudyTimeline(
                 }
 
                 for (entry in chronological) {
-                    // Without a link, separated runs can be distinct parts of the same subject.
-                    if (key.activityId == null && entry.startMinute > end) {
+                    // Keep tiny interruptions in one card while preserving each real interval.
+                    if (key.activityId == null && entry.startMinute > end + 5) {
                         addPart()
                         end = 0
                     }
@@ -77,18 +77,40 @@ internal data class StudyTimeline(
         }
 
         fun findPlan(entry: TimeEntryEntity, plans: List<ActivityEntity>): ActivityEntity? {
-            val candidates = plans.filter { plan ->
-                plan.category == ActivityCategory.STUDY && plan.dateEpochDay == entry.dateEpochDay &&
-                    plan.startMinute <= entry.startMinute && entry.endMinute <= plan.endMinute &&
-                    (entry.subject == null || plan.subject == null || entry.subject == plan.subject)
+            val length = entry.endMinute - entry.startMinute
+            if (length <= 0 || entry.activityId != null || entry.category != ActivityCategory.STUDY) return null
+            val title = entry.title.trim()
+            val candidates = plans.mapNotNull { plan ->
+                if (plan.category != ActivityCategory.STUDY || plan.dateEpochDay != entry.dateEpochDay ||
+                    plan.status == ActivityStatus.SKIPPED ||
+                    (entry.subject != null && plan.subject != null && entry.subject != plan.subject)) return@mapNotNull null
+
+                val identity = when {
+                    title.isNotEmpty() && title == plan.title.trim() -> 2
+                    entry.subject != null && entry.subject == plan.subject -> 1
+                    else -> 0
+                }
+                val overlap = minOf(entry.endMinute, plan.endMinute) - maxOf(entry.startMinute, plan.startMinute)
+                val eligible = when {
+                    overlap > 0 -> overlap >= (length + 1) / 2 || (identity > 0 && overlap >= 5)
+                    else -> -overlap <= 10 && length <= plan.endMinute - plan.startMinute + 20
+                }
+                if (eligible) Match(plan, identity, overlap) else null
             }
-            val sameTitle = candidates.filter { entry.title.isNotBlank() && it.title.trim() == entry.title.trim() }
-            if (sameTitle.isNotEmpty()) return sameTitle.singleOrNull()
-            return if (entry.subject == null) candidates.singleOrNull()
-            else candidates.singleOrNull { it.subject == entry.subject }
+
+            val overlapping = candidates.filter { it.overlap > 0 }
+            val ranked = (overlapping.ifEmpty { candidates }).sortedWith(
+                compareByDescending<Match> { it.identity }.thenByDescending { it.overlap },
+            )
+            val best = ranked.firstOrNull() ?: return null
+            val runnerUp = ranked.getOrNull(1)
+            if (runnerUp != null && runnerUp.identity == best.identity && runnerUp.overlap == best.overlap) return null
+            return best.plan
         }
     }
 }
+
+private data class Match(val plan: ActivityEntity, val identity: Int, val overlap: Int)
 
 private data class StandaloneKey(val day: Long, val activityId: Long?, val subject: String?, val title: String)
 

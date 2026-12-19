@@ -50,14 +50,40 @@ class StudyTimelineTest {
         assertEquals(listOf(StudyInterval(365, 375)), result.recorded.getValue(1).intervals)
     }
 
-    @Test fun freeStudyDoesNotGuessBetweenOverlappingPlansOrCrossTheirBoundaries() {
+    @Test fun freeStudyCanCrossOneBoundaryButDoesNotGuessBetweenTiedPlans() {
         val free = entry(365, 375).copy(title = "مطالعهٔ آزاد", subject = null)
         val ambiguous = StudyTimeline.build(listOf(plan(), plan(2)), listOf(free))
         assertEquals(1, ambiguous.standalone.size)
         val crossing = StudyTimeline.build(listOf(plan()), listOf(free.copy(startMinute = 350)))
-        assertEquals(1, crossing.standalone.size)
+        assertTrue(crossing.standalone.isEmpty())
+        assertEquals(listOf(StudyInterval(350, 375)), crossing.recorded.getValue(1).intervals)
         val conflicting = StudyTimeline.build(listOf(plan()), listOf(free.copy(subject = "physics")))
         assertEquals(1, conflicting.standalone.size)
+    }
+
+    @Test fun mathStartedJustAfterItsPlannedBlockUsesTheSameCard() {
+        val math = plan().copy(title = "مطالعه ریاضی", subject = "math")
+        val free = entry(484, 499).copy(title = "مطالعهٔ آزاد", subject = null)
+        val result = StudyTimeline.build(listOf(math), listOf(free))
+        assertTrue(result.standalone.isEmpty())
+        assertEquals(15 * 60_000L, result.recorded.getValue(1).millis)
+        assertEquals(math, StudyTimeline.findPlan(free, listOf(math)))
+    }
+
+    @Test fun strongestOverlapWinsUnlessThereIsAConflictingSubject() {
+        val first = plan().copy(startMinute = 360, endMinute = 400)
+        val second = plan(2).copy(startMinute = 400, endMinute = 460)
+        val free = entry(395, 430).copy(title = "مطالعهٔ آزاد", subject = null)
+        assertEquals(second, StudyTimeline.findPlan(free, listOf(first, second)))
+        assertEquals(null, StudyTimeline.findPlan(free.copy(subject = "physics"), listOf(first, second)))
+    }
+
+    @Test fun shortRunsWithBriefBreaksUseOneCardWithoutCountingTheBreaks() {
+        val result = StudyTimeline.build(emptyList(), listOf(entry(360, 362), entry(365, 366), entry(370, 371)))
+        val card = result.standalone.single()
+        val recorded = result.recorded.getValue(card.id)
+        assertEquals(4 * 60_000L, recorded.millis)
+        assertEquals(listOf(StudyInterval(360, 362), StudyInterval(365, 366), StudyInterval(370, 371)), recorded.intervals)
     }
 
     @Test fun overlappingAndAdjacentFreeStudyMergeButGapsAndOtherSubjectsRemainSeparate() {
