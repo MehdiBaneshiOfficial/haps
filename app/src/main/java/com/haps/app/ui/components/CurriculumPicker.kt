@@ -114,45 +114,45 @@ internal fun CurriculumTopics(
         TextButton(onClick = { expanded = !expanded }) {
             Text(headline.ifBlank { "فصل و زیرفصل (اختیاری)" }, color = c.ac)
         }
-        if (!expanded) return@Column
-
-        val names = (chapters.map { it.name } + personal.sorted()).distinct()
-        if (book != null && chapters.isEmpty()) Text("برای این کتاب هنوز فصلی در بانک ثبت نشده است.",
-            color = c.sub, style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            names.forEach { name ->
-                FilterChip(selected = selection.chapter == name, onClick = {
-                    onChange(selection.copy(chapter = if (selection.chapter == name) "" else name, topic = ""))
-                }, label = { Text(name) })
-            }
-            FilterChip(selected = customChapter, onClick = { customChapter = !customChapter },
-                label = { Text("＋ فصل دلخواه") })
-        }
-        if (customChapter) {
-            TopicInput("نام فصل یا مبحث", draftChapter, { draftChapter = it }) {
-                personal = personal + it
-                prefs.edit().putStringSet(key, personal).apply()
-                onChange(selection.copy(chapter = it, topic = ""))
-                draftChapter = ""
-                customChapter = false
-            }
-        }
-        if (selection.chapter.isNotBlank()) {
-            val topics = chapters.firstOrNull { it.name == selection.chapter }?.topics.orEmpty()
-            Text("زیرفصل", color = c.tx, style = MaterialTheme.typography.labelLarge)
+        if (expanded) {
+            val names = (chapters.map { it.name } + personal.sorted()).distinct()
+            if (book != null && chapters.isEmpty()) Text("برای این کتاب هنوز فصلی در بانک ثبت نشده است.",
+                color = c.sub, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                topics.forEach { topic ->
-                    FilterChip(selected = selection.topic == topic, onClick = {
-                        onChange(selection.copy(topic = if (selection.topic == topic) "" else topic))
-                    }, label = { Text(topic) })
+                names.forEach { name ->
+                    FilterChip(selected = selection.chapter == name, onClick = {
+                        onChange(selection.copy(chapter = if (selection.chapter == name) "" else name, topic = ""))
+                    }, label = { Text(name) })
                 }
-                FilterChip(selected = customTopic, onClick = { customTopic = !customTopic },
-                    label = { Text("＋ زیرفصل دلخواه") })
+                FilterChip(selected = customChapter, onClick = { customChapter = !customChapter },
+                    label = { Text("＋ فصل دلخواه") })
             }
-            if (customTopic) TopicInput("نام زیرفصل", draftTopic, { draftTopic = it }) {
-                onChange(selection.copy(topic = it))
-                draftTopic = ""
-                customTopic = false
+            if (customChapter) {
+                TopicInput("نام فصل یا مبحث", draftChapter, { draftChapter = it }) {
+                    personal = personal + it
+                    prefs.edit().putStringSet(key, personal).apply()
+                    onChange(selection.copy(chapter = it, topic = ""))
+                    draftChapter = ""
+                    customChapter = false
+                }
+            }
+            if (selection.chapter.isNotBlank()) {
+                val topics = chapters.firstOrNull { it.name == selection.chapter }?.topics.orEmpty()
+                Text("زیرفصل", color = c.tx, style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    topics.forEach { topic ->
+                        FilterChip(selected = selection.topic == topic, onClick = {
+                            onChange(selection.copy(topic = if (selection.topic == topic) "" else topic))
+                        }, label = { Text(topic) })
+                    }
+                    FilterChip(selected = customTopic, onClick = { customTopic = !customTopic },
+                        label = { Text("＋ زیرفصل دلخواه") })
+                }
+                if (customTopic) TopicInput("نام زیرفصل", draftTopic, { draftTopic = it }) {
+                    onChange(selection.copy(topic = it))
+                    draftTopic = ""
+                    customTopic = false
+                }
             }
         }
     }

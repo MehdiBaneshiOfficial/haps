@@ -118,7 +118,6 @@ internal fun StudySessionForm(vm: MainViewModel) {
                 loaded = true
             }
         }
-        if (!loaded) return@key
         val selection = remember(encoded) { CurriculumSelection.decode(encoded) }
         val book = bank.book(selection.scope, subjectId)
         val available = remember(bank, selection.scope, subjects) { curriculumSubjects(bank, selection.scope, subjects) }
@@ -145,7 +144,7 @@ internal fun StudySessionForm(vm: MainViewModel) {
         }
         val close = { vm.finishedStudy.value = null }
 
-        ModalBottomSheet(
+        if (loaded) ModalBottomSheet(
             onDismissRequest = close, containerColor = c.bg,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
