@@ -26,16 +26,19 @@ object Brain {
             .putInt("win_$m", p.getInt("win_$m", 0) + if (good) 1 else 0).apply()
     }
 
-    fun plan(c: Context, pkg: String): Plan {
+    fun plan(c: Context, pkg: String, consumed: Int? = null, dailyBudget: Int? = null): Plan {
         val now = at(System.currentTimeMillis())
         val today = now.toLocalDate()
         val rows = c.getSharedPreferences("guard", Context.MODE_PRIVATE).getString("log", "").orEmpty().lines()
-            .mapNotNull { val p = it.split('|'); runCatching { Triple(at(p[0].toLong()), p, p[2].toInt()) }.getOrNull() }
+            .mapNotNull {
+                val p = it.split('|')
+                if (p.size < 4) null else runCatching { Triple(at(p[0].toLong()), p, p[2].toInt()) }.getOrNull()
+            }
         val week = rows.filter { it.first.toLocalDate() >= today.minusDays(7) && it.first.toLocalDate() < today }
         // هدف امروز: ده درصد کمتر از میانگین روزهای اخیر
         val days = week.map { it.first.toLocalDate() }.distinct().size
-        val budget = if (days == 0) 60 else (week.sumOf { it.third } * 9 / 10 / days).coerceIn(15, 180)
-        val used = rows.filter { it.first.toLocalDate() == today }.sumOf { it.third }
+        val budget = dailyBudget ?: if (days == 0) 60 else (week.sumOf { it.third } * 9 / 10 / days).coerceIn(15, 180)
+        val used = consumed ?: rows.filter { it.first.toLocalDate() == today }.sumOf { it.third }
         // خطر: سهم «حیف شد» در همین اپ و همین حوالی ساعت
         val near = rows.filter { it.second[1] == pkg && Math.floorMod(it.first.hour - now.hour + 1, 24) <= 2 }
         val risk = (near.count { it.second[3] == "false" } + 1.0) / (near.size + 2.0)

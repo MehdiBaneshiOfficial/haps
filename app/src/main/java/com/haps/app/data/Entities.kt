@@ -36,6 +36,7 @@ data class ActivityEntity(
     /** e.g. 20 (tests). */
     val quantity: Int? = null,
     val studyTargetMinutes: Int? = null,
+    val curriculum: String? = null,
 ) {
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
 }
@@ -62,6 +63,7 @@ data class RecurrenceRuleEntity(
     val subject: String? = null,
     val taskType: String? = null,
     val quantity: Int? = null,
+    val curriculum: String? = null,
 )
 
 /** What actually happened (timer sessions or manual logs). Split at midnight, so one row never crosses a day. */

@@ -27,6 +27,8 @@ import com.haps.app.data.RecurrenceRuleEntity
 import com.haps.app.data.SubjectEntity
 import com.haps.app.data.TimeEntryEntity
 import com.haps.app.domain.SubjectDef
+import com.haps.app.domain.CurriculumBank
+import com.haps.app.domain.CurriculumSelection
 import com.haps.app.domain.Subjects
 import com.haps.app.domain.CalendarGrid
 import com.haps.app.domain.DaySummary
@@ -595,14 +597,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun findOverlaps(date: LocalDate, start: Int, end: Int, excludeId: Long) =
         repo.findOverlaps(date, start, end, excludeId)
 
+    private fun curriculumSubject(encoded: String?, subject: String?): SubjectDef? {
+        val scope = CurriculumSelection.decode(encoded).scope ?: return null
+        return CurriculumBank.load(getApplication<Application>()).book(scope, subject)?.subject(0)
+    }
+
     fun saveActivity(activity: ActivityEntity, onDone: () -> Unit) = launch {
+        val book = curriculumSubject(activity.curriculum, activity.subject)
         val previous = activity.id.takeIf { it > 0 }?.let { repo.getActivity(it) }
         val finishing = previous?.status != ActivityStatus.COMPLETED && activity.status == ActivityStatus.COMPLETED
         if (finishing && previous != null && timer.value?.activityId == activity.id) {
-            repo.saveActivity(activity.copy(status = ActivityStatus.PENDING))
+            repo.saveActivity(activity.copy(status = ActivityStatus.PENDING), book)
             stopTimer(markDone = true)
         } else {
-            repo.saveActivity(activity)
+            repo.saveActivity(activity, book)
             if (finishing && previous != null) {
                 coachMemory.resolve(activity.id, completed = true)
                 offerReview(activity.id)
@@ -611,7 +619,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onDone()
     }
 
-    fun startFreeStudy(subject: SubjectEntity?, onStarted: () -> Unit) {
+    fun startFreeStudy(subject: SubjectEntity?, onStarted: () -> Unit) = launch {
+        if (subject != null) repo.ensureSubject(SubjectDef(subject.id, subject.name, subject.color))
         if (TimerController.start(timerApp, null, subject?.name ?: "مطالعهٔ آزاد", ActivityCategory.STUDY, 60, subject?.id)) {
             onStarted()
         }
@@ -628,11 +637,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun getRule(id: Long) = repo.getRule(id)
 
     fun createSeries(rule: RecurrenceRuleEntity, horizon: LocalDate, onDone: () -> Unit) = launch {
-        repo.createRule(rule, horizon); onDone()
+        repo.createRule(rule, horizon, curriculumSubject(rule.curriculum, rule.subject))
+        onDone()
     }
 
     fun saveSeriesEdit(activity: ActivityEntity, rule: RecurrenceRuleEntity, horizon: LocalDate, onDone: () -> Unit) = launch {
-        repo.saveSeriesEdit(activity, rule, horizon); onDone()
+        repo.saveSeriesEdit(activity, rule, horizon, curriculumSubject(activity.curriculum, activity.subject))
+        onDone()
     }
 
     fun deleteSeriesFrom(id: Long, onDone: () -> Unit) = launch { repo.deleteSeriesFrom(id); onDone() }

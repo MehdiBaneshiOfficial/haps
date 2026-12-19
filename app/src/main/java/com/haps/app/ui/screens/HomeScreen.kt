@@ -69,6 +69,8 @@ import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.LocalSettings
+import com.haps.app.domain.CurriculumBank
+import com.haps.app.ui.components.curriculumSubjects
 import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
 import com.haps.app.util.formatMinutes
@@ -209,7 +211,8 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             )
         }
         MiniTimeline(
-            activities = shifted, windowStart = winStart, windowLen = 360, nowMinute = nowMin, snap = snap,
+            activities = shifted, entries = entries.filter { it.dateEpochDay == today0.toEpochDay() },
+            windowStart = winStart, windowLen = 360, nowMinute = nowMin, snap = snap,
             onActivityClick = { a -> onEdit(EditorRequest(a.id, a.date)) },
             onToggleDone = { a -> vm.setStatus(a.id, if (a.status == ActivityStatus.COMPLETED) ActivityStatus.PENDING else ActivityStatus.COMPLETED) },
             onCreateRange = { s, e -> create(s, e) },
@@ -251,13 +254,18 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     }
 
     if (pickSubject) {
+        val context = LocalContext.current
+        val bank = remember(context) { CurriculumBank.load(context) }
+        val scope by LocalSettings.curriculum.collectAsStateWithLifecycle()
+        val available = remember(bank, scope, subjects) { curriculumSubjects(bank, scope, subjects) }
         AlertDialog(
             onDismissRequest = { pickSubject = false },
             containerColor = c.bg,
             title = { Text("چی می‌خونی؟", color = c.tx) },
             text = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    subjects.forEach { subject ->
+                FlowRow(Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    available.forEach { subject ->
                         SubjectPickChip(subject) {
                             pickSubject = false
                             val matches = StudyProgress.candidates(studyBlocks, subject.id, nowMin, blockMinutes)

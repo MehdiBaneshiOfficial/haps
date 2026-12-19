@@ -34,12 +34,12 @@ object BackupCodec {
             .put("activities", arr(s.activities) {
                 JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("day", it.dateEpochDay)
                     .put("s", it.startMinute).put("e", it.endMinute).put("cat", it.category.name).put("st", it.status.name)
-                    .putOpt("rule", it.ruleId).put("ovr", it.ruleOverride).putOpt("subj", it.subject).putOpt("type", it.taskType).putOpt("q", it.quantity).putOpt("studyTarget", it.studyTargetMinutes)
+                    .putOpt("rule", it.ruleId).put("ovr", it.ruleOverride).putOpt("subj", it.subject).putOpt("type", it.taskType).putOpt("q", it.quantity).putOpt("studyTarget", it.studyTargetMinutes).putOpt("curriculum", it.curriculum)
             })
             .put("rules", arr(s.rules) {
                 JSONObject().put("id", it.id).put("title", it.title).put("desc", it.description).put("s", it.startMinute).put("e", it.endMinute)
                     .put("cat", it.category.name).put("mask", it.weekdayMask).put("from", it.fromEpochDay).putOpt("until", it.untilEpochDay)
-                    .put("skip", it.skipDays).putOpt("subj", it.subject).putOpt("type", it.taskType).putOpt("q", it.quantity)
+                    .put("skip", it.skipDays).putOpt("subj", it.subject).putOpt("type", it.taskType).putOpt("q", it.quantity).putOpt("curriculum", it.curriculum)
             })
             .put("entries", arr(s.entries) {
                 JSONObject().put("id", it.id).putOpt("act", it.activityId).put("title", it.title).put("cat", it.category.name)
@@ -70,14 +70,14 @@ object BackupCodec {
                     id = it.getLong("id"), title = it.optString("title"), description = it.optString("desc"), dateEpochDay = it.getLong("day"),
                     startMinute = it.getInt("s"), endMinute = it.getInt("e"), category = cat(it),
                     status = runCatching { ActivityStatus.valueOf(it.optString("st")) }.getOrDefault(ActivityStatus.PENDING),
-                    ruleId = lng(it, "rule"), ruleOverride = it.optBoolean("ovr"), subject = str(it, "subj"), taskType = str(it, "type"), quantity = int(it, "q"), studyTargetMinutes = int(it, "studyTarget"),
+                    ruleId = lng(it, "rule"), ruleOverride = it.optBoolean("ovr"), subject = str(it, "subj"), taskType = str(it, "type"), quantity = int(it, "q"), studyTargetMinutes = int(it, "studyTarget"), curriculum = str(it, "curriculum"),
                 )
             },
             rules = list(o, "rules") {
                 RecurrenceRuleEntity(
                     id = it.getLong("id"), title = it.optString("title"), description = it.optString("desc"), startMinute = it.getInt("s"),
                     endMinute = it.getInt("e"), category = cat(it), weekdayMask = it.getInt("mask"), fromEpochDay = it.getLong("from"),
-                    untilEpochDay = lng(it, "until"), skipDays = it.optString("skip"), subject = str(it, "subj"), taskType = str(it, "type"), quantity = int(it, "q"),
+                    untilEpochDay = lng(it, "until"), skipDays = it.optString("skip"), subject = str(it, "subj"), taskType = str(it, "type"), quantity = int(it, "q"), curriculum = str(it, "curriculum"),
                 )
             },
             entries = list(o, "entries") {

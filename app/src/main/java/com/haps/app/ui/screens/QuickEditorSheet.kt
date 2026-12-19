@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,7 +61,13 @@ import com.haps.app.data.ActivityStatus
 import com.haps.app.data.RecurrenceRuleEntity
 import com.haps.app.data.SubjectEntity
 import com.haps.app.domain.Subjects
+import com.haps.app.domain.CurriculumBank
+import com.haps.app.domain.CurriculumSelection
+import com.haps.app.ui.components.CurriculumScopePicker
+import com.haps.app.ui.components.CurriculumTopics
+import com.haps.app.ui.components.curriculumSubjects
 import com.haps.app.domain.TaskTitle
+import com.haps.app.util.LocalSettings
 import com.haps.app.util.fa
 import com.haps.app.ui.components.HapsInput
 import com.haps.app.domain.ActivityValidator
@@ -95,6 +102,10 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     val now by vm.now.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
     val subjects by vm.subjects.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val bank = remember(context) { CurriculumBank.load(context) }
+    var curriculum by remember(req.id) { mutableStateOf(CurriculumSelection(LocalSettings.curriculum.value)) }
+    val available = remember(bank, curriculum.scope, subjects) { curriculumSubjects(bank, curriculum.scope, subjects) }
     val isNew = req.id == 0L
     val tracked by remember(req.id) { vm.observeMinutesForActivity(req.id) }.collectAsStateWithLifecycle(initialValue = 0)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -115,7 +126,13 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     var category by remember { mutableStateOf(ActivityCategory.STUDY) }
     var nonStudy by remember { mutableStateOf(false) }
     var subject by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(req, subjects) { if (isNew && req.suggestedSubject != null && subject == null) subject = subjects.firstOrNull { it.name == req.suggestedSubject }?.id }
+    LaunchedEffect(req, available, subjects) {
+        if (isNew && req.suggestedSubject != null && subject == null) {
+            subject = (available + subjects).firstOrNull {
+                it.name == req.suggestedSubject || Subjects.legacyName(it.id) == req.suggestedSubject
+            }?.id
+        }
+    }
     var taskType by remember { mutableStateOf<String?>(req.suggestedType) }
     var quantity by remember { mutableStateOf<Int?>(if (req.suggestedSubject != null) 10 else null) }
     var status by remember { mutableStateOf(ActivityStatus.PENDING) }
@@ -133,10 +150,11 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
             val a = vm.getActivity(req.id)
             if (a == null) { onClose(); return@LaunchedEffect }
             original = a; title = a.title; description = a.description; date = a.date
+            curriculum = a.curriculum?.let { CurriculumSelection.decode(it) } ?: curriculum
             nonStudy = a.category != ActivityCategory.STUDY
             if (!nonStudy) {
                 // A title that is just the auto one is not a custom title.
-                val nm = a.subject?.let { i -> subjects.firstOrNull { it.id == i }?.name ?: Subjects.legacyName(i) }
+                val nm = a.subject?.let { i -> bank.book(curriculum.scope, i)?.name ?: subjects.firstOrNull { it.id == i }?.name ?: Subjects.legacyName(i) }
                 if (a.title == TaskTitle.auto(nm, a.taskType, a.quantity) { it.fa() }) title = ""
             }
             start = a.startMinute; end = a.endMinute; category = a.category; status = a.status
@@ -170,7 +188,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
     val inSeries = original?.ruleId != null && rule != null
 
-    val subjectName = subject?.let { i -> subjects.firstOrNull { it.id == i }?.name ?: Subjects.legacyName(i) }
+    val subjectName = subject?.let { i -> bank.book(curriculum.scope, i)?.name ?: subjects.firstOrNull { it.id == i }?.name ?: Subjects.legacyName(i) }
     val autoTitle = TaskTitle.auto(subjectName, taskType, quantity) { it.fa() }
     /** Study blocks are named after their subject unless the user typed a title. */
     val effectiveTitle = if (category == ActivityCategory.STUDY) title.trim().ifBlank { autoTitle } else title.trim()
@@ -180,6 +198,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
         dateEpochDay = date.toEpochDay(), startMinute = start, endMinute = end,
         category = category, status = status,
         subject = if (category == ActivityCategory.STUDY) subject else null,
+        curriculum = curriculum.encode().takeIf { category == ActivityCategory.STUDY },
         taskType = if (category == ActivityCategory.STUDY) taskType else null,
         quantity = if (category == ActivityCategory.STUDY) quantity else null,
         studyTargetMinutes = original?.takeIf {
@@ -212,7 +231,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 RecurrenceRuleEntity(
                     title = a.title, description = a.description, startMinute = start, endMinute = end,
                     category = category, weekdayMask = mask, fromEpochDay = date.toEpochDay(),
-                    subject = a.subject, taskType = a.taskType, quantity = a.quantity,
+                    subject = a.subject, taskType = a.taskType, quantity = a.quantity, curriculum = a.curriculum,
                 ),
                 horizon, onClose,
             )
@@ -221,7 +240,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
                 r.copy(
                     title = a.title, description = a.description, startMinute = start, endMinute = end,
                     category = category, weekdayMask = mask,
-                    subject = a.subject, taskType = a.taskType, quantity = a.quantity,
+                    subject = a.subject, taskType = a.taskType, quantity = a.quantity, curriculum = a.curriculum,
                 ),
                 horizon, onClose,
             )
@@ -263,17 +282,38 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
             if (!nonStudy) {
                 // Step 1 — subject: wrapping colour chips, all visible at once.
+                CurriculumScopePicker(curriculum.scope) { scope ->
+                    if (curriculum.scope != scope) {
+                        curriculum = CurriculumSelection(scope)
+                        if (subject?.let { it in bank.subjectIds } == true && bank.book(scope, subject) == null) subject = null
+                    }
+                }
                 val current = subject
-                val shown = if (current != null && subjects.none { it.id == current })
-                    subjects + SubjectEntity(current, Subjects.legacyName(current) ?: current, Subjects.PALETTE.last(), Int.MAX_VALUE)
-                else subjects
+                val shown = if (current != null && available.none { it.id == current })
+                    available + SubjectEntity(current, Subjects.legacyName(current) ?: current, Subjects.PALETTE.last(), Int.MAX_VALUE)
+                else available
                 StepLabel("۱", "کدوم درس؟", shake && subject == null)
                 SubjectGrid(
                     shown, subject,
-                    onPick = { subject = if (subject == it) null else it; shake = false },
+                    onPick = {
+                        subject = if (subject == it) null else it
+                        curriculum = curriculum.copy(chapter = "", topic = "")
+                        shake = false
+                    },
                     onAdd = { vm.addSubject(it) },
-                    onDelete = { id -> vm.deleteSubject(id); if (subject == id) subject = null },
+                    canDelete = { id -> bank.book(curriculum.scope, id) == null },
+                    onDelete = { id ->
+                        vm.deleteSubject(id)
+                        if (subject == id) {
+                            subject = null
+                            curriculum = curriculum.copy(chapter = "", topic = "")
+                        }
+                    },
                 )
+
+                if (subject != null) {
+                    CurriculumTopics(bank.book(curriculum.scope, subject), subjectName.orEmpty(), curriculum) { curriculum = it }
+                }
 
                 // Step 2 — only after a subject: what kind of work, and how many (for tests / exercises).
                 androidx.compose.animation.AnimatedVisibility(subject != null) {
@@ -502,6 +542,7 @@ private fun StepLabel(n: String, text: String, error: Boolean) {
 private fun SubjectGrid(
     items: List<SubjectEntity>, selected: String?,
     onPick: (String) -> Unit, onAdd: (String) -> Unit, onDelete: (String) -> Unit,
+    canDelete: (String) -> Boolean,
 ) {
     val c = Clay.c
     var adding by remember { mutableStateOf(false) }
@@ -517,7 +558,9 @@ private fun SubjectGrid(
             Box(
                 Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
                     .background(if (on) col else col.copy(alpha = 0.14f))
-                    .combinedClickableCompat(onClick = { onPick(s.id) }, onLongClick = { deleting = s })
+                    .then(if (canDelete(s.id)) Modifier.combinedClickableCompat(
+                        onClick = { onPick(s.id) }, onLongClick = { deleting = s },
+                    ) else Modifier.clickable { onPick(s.id) })
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(s.name, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.tx, maxLines = 1) }

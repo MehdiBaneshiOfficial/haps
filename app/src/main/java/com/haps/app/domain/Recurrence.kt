@@ -53,14 +53,14 @@ object RecurrenceEngine {
     fun toActivity(rule: RecurrenceRuleEntity, epochDay: Long) = ActivityEntity(
         title = rule.title, description = rule.description, dateEpochDay = epochDay,
         startMinute = rule.startMinute, endMinute = rule.endMinute, category = rule.category,
-        ruleId = rule.id, subject = rule.subject, taskType = rule.taskType, quantity = rule.quantity,
+        ruleId = rule.id, subject = rule.subject, taskType = rule.taskType, quantity = rule.quantity, curriculum = rule.curriculum,
     )
 
     /** Applies a rule's current fields to an already materialized (non-overridden) occurrence. */
     fun applyRule(a: ActivityEntity, rule: RecurrenceRuleEntity) = a.copy(
         title = rule.title, description = rule.description,
         startMinute = rule.startMinute, endMinute = rule.endMinute, category = rule.category,
-        subject = rule.subject, taskType = rule.taskType, quantity = rule.quantity,
+        subject = rule.subject, taskType = rule.taskType, quantity = rule.quantity, curriculum = rule.curriculum,
     )
 }
 

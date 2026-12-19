@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecurrenceRuleEntity::class, TimeEntryEntity::class, BehaviorEventEntity::class, SubjectEntity::class,
         ExamEntity::class, ExamScoreEntity::class, TimerReceipt::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -124,9 +124,16 @@ abstract class HapsDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE activities ADD COLUMN curriculum TEXT")
+                db.execSQL("ALTER TABLE recurrence_rules ADD COLUMN curriculum TEXT")
+            }
+        }
+
         fun create(context: Context): HapsDatabase =
             Room.databaseBuilder(context.applicationContext, HapsDatabase::class.java, "haps.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
     }
 }

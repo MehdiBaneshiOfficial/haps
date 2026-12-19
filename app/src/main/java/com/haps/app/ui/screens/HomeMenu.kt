@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +47,7 @@ import com.haps.app.guard.FocusLock
 import com.haps.app.guard.GuardActivity
 import com.haps.app.guard.GuardStatus
 import com.haps.app.guard.MentorActivity
+import com.haps.app.guard.PhoneControlActivity
 import com.haps.app.guard.Routines
 import com.haps.app.guard.Sleep
 import com.haps.app.guard.BlockedSites
@@ -91,7 +93,7 @@ fun HomeMenu() {
     fun go(cls: Class<*>, section: String? = null) { open = false; ctx.open(cls, section) }
 
     ModalBottomSheet(onDismissRequest = { open = false }, containerColor = c.bg) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Phoenix(PhoenixMood.FOCUSED, Modifier.size(54.dp))
                 Spacer(Modifier.width(10.dp))
@@ -119,6 +121,20 @@ fun HomeMenu() {
                     modifier = Modifier.clip(CircleShape).background(if (on) Color.White else c.bg).padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
+            Row(
+                Modifier.fillMaxWidth().clay(20.dp, 4.dp).clip(RoundedCornerShape(20.dp))
+                    .clickable { go(PhoneControlActivity::class.java) }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("📱", fontSize = 25.sp)
+                Column(Modifier.weight(1f)) {
+                    Text("مدیریت گوشی", color = c.tx, style = MaterialTheme.typography.titleMedium)
+                    Text("نمودار مصرف، محدودیت‌ها و ورود درسی", color = c.sub, style = MaterialTheme.typography.labelMedium)
+                }
+                Text("←", color = c.ac)
+            }
+
             @Composable
             fun Tile(icon: String, title: String, sub: String, hot: Boolean = false, modifier: Modifier, onClick: () -> Unit) {
                 Column(

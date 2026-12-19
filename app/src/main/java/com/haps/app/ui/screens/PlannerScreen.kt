@@ -200,14 +200,15 @@ fun PlannerScreen(vm: MainViewModel, onEdit: (EditorRequest) -> Unit, onOpenTime
 private fun DayBody(vm: MainViewModel, date: LocalDate, today: LocalDate, nowHour: Int, showHint: Boolean, onEdit: (EditorRequest) -> Unit) {
     val c = Clay.c
     val state by vm.selectedState.collectAsStateWithLifecycle()
-    val entries by vm.selectedEntries.collectAsStateWithLifecycle()
+    val observedEntries by vm.selectedEntries.collectAsStateWithLifecycle()
+    val entries = remember(observedEntries, date) { observedEntries.filter { it.dateEpochDay == date.toEpochDay() } }
     val snap by vm.snap.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     var hourDp by remember { mutableFloatStateOf(DEFAULT_HOUR_DP) }
     val isToday = date == today
-    val day = (state as? UiState.Success)?.data
+    val day = (state as? UiState.Success)?.data?.takeIf { it.date == date }
 
     LaunchedEffect(date, day != null) {
         if (day == null) return@LaunchedEffect

@@ -3,6 +3,8 @@ package com.haps.app.data
 import androidx.room.withTransaction
 import com.haps.app.domain.DailyProgress
 import com.haps.app.domain.RecordedSlice
+import com.haps.app.domain.StudyTimeline
+import com.haps.app.domain.SubjectDef
 import com.haps.app.domain.RecurrenceEngine
 import com.haps.app.domain.RecoveryMove
 import com.haps.app.domain.RecoveryPlanner
@@ -144,7 +146,8 @@ class HapsRepository(val db: HapsDatabase) {
      * Saves an activity. Moving a rule occurrence to another day detaches it from the series
      * (the old day is skipped), so the series can never re-create it or collide with it.
      */
-    suspend fun saveActivity(activity: ActivityEntity) = db.withTransaction {
+    suspend fun saveActivity(activity: ActivityEntity, book: SubjectDef? = null) = db.withTransaction {
+        if (book != null) ensureSubject(book)
         if (activity.id == 0L) {
             activityDao.insert(activity)
         } else {
@@ -218,7 +221,8 @@ class HapsRepository(val db: HapsDatabase) {
     }
 
     /** Creates a series and its first occurrences up to [horizon]. Returns the rule id. */
-    suspend fun createRule(rule: RecurrenceRuleEntity, horizon: LocalDate): Long = db.withTransaction {
+    suspend fun createRule(rule: RecurrenceRuleEntity, horizon: LocalDate, book: SubjectDef? = null): Long = db.withTransaction {
+        if (book != null) ensureSubject(book)
         val id = ruleDao.insert(rule.copy(id = 0))
         materializeRule(rule.copy(id = id), rule.fromEpochDay, horizon.toEpochDay())
         id
@@ -242,7 +246,8 @@ class HapsRepository(val db: HapsDatabase) {
      * "All days" edit from an occurrence: saves this occurrence as a normal (non-override) one and applies [rule]
      * to every later untouched occurrence.
      */
-    suspend fun saveSeriesEdit(activity: ActivityEntity, rule: RecurrenceRuleEntity, horizon: LocalDate) = db.withTransaction {
+    suspend fun saveSeriesEdit(activity: ActivityEntity, rule: RecurrenceRuleEntity, horizon: LocalDate, book: SubjectDef? = null) = db.withTransaction {
+        if (book != null) ensureSubject(book)
         activityDao.update(activity.copy(ruleOverride = false))
         updateRuleFrom(rule, activity.dateEpochDay, horizon)
     }
@@ -284,9 +289,18 @@ class HapsRepository(val db: HapsDatabase) {
         if (entryDao.insertReceipt(TimerReceipt(key)) == -1L) return@withTransaction null
         val activity = activityId?.let { activityDao.getById(it) }
         if (slices.isNotEmpty()) {
-            entryDao.insertAll(slices.map { TimeEntryEntity(activityId = activity?.id, title = title, category = category,
-                dateEpochDay = it.epochDay, startMinute = it.startMinute, endMinute = it.endMinute,
-                subject = if (activity != null) activity.subject else subject, recordedMillis = it.millis) })
+            val entries = slices.map { slice ->
+                val entry = TimeEntryEntity(activityId = activity?.id, title = title, category = category,
+                    dateEpochDay = slice.epochDay, startMinute = slice.startMinute, endMinute = slice.endMinute,
+                    subject = if (activity != null) activity.subject else subject, recordedMillis = slice.millis)
+                if (activityId == null && category == ActivityCategory.STUDY) {
+                    val overlapping = activityDao.findOverlapping(slice.epochDay, slice.startMinute, slice.endMinute, 0)
+                    val plan = StudyTimeline.findPlan(entry, overlapping)
+                    if (plan != null) entry.copy(activityId = plan.id, title = plan.title,
+                        subject = plan.subject ?: entry.subject) else entry
+                } else entry
+            }
+            entryDao.insertAll(entries)
             if (activity != null) log("TIMER", activity, activity.endMinute - activity.startMinute,
                 (slices.sumOf { it.millis } / 60_000L).toInt())
         }
@@ -311,6 +325,10 @@ class HapsRepository(val db: HapsDatabase) {
     /** Replaces the whole list (first-run setup). Existing activities keep their subject keys. */
     suspend fun replaceSubjects(list: List<SubjectEntity>) = db.withTransaction {
         subjectDao.clear(); subjectDao.insertAll(list)
+    }
+
+    suspend fun ensureSubject(book: SubjectDef) = db.withTransaction {
+        subjectDao.insertIfMissing(SubjectEntity(book.id, book.name, book.color, subjectDao.maxOrder() + 1))
     }
 
     suspend fun addSubject(id: String, name: String, color: Int) {

@@ -18,6 +18,14 @@
 
     <queries>
         <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
@@ -67,6 +75,7 @@
                 android:value="user_started_activity_timer" />
         </service>
 
+        <activity android:name=".guard.PhoneControlActivity" android:exported="false" />
         <activity android:name=".guard.GuardActivity" android:exported="false" />
         <activity android:name=".guard.MentorActivity" android:exported="false" />
         <activity android:name=".guard.StudyActivity" android:exported="false" android:launchMode="singleTask" />
@@ -79,18 +88,7 @@
                 android:value="user_enabled_screen_time_guard" />
         </service>
 
-        <service
-            android:name=".guard.SiteDnsVpn"
-            android:exported="true"
-            android:permission="android.permission.BIND_VPN_SERVICE"
-            android:foregroundServiceType="specialUse">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="user_enabled_dns_site_filter" />
-        </service>
+        <activity android:name=".guard.FilteredBrowserActivity" android:exported="false" />
 
         <receiver android:name=".guard.BedtimeReminder" android:exported="false" />
         <receiver android:name=".guard.SiteFilterShutdownReceiver" android:exported="false" />

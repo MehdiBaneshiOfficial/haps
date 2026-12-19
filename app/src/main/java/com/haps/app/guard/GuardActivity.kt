@@ -1,7 +1,6 @@
 package com.haps.app.guard
 
 import android.Manifest
-import android.net.VpnService
 import android.os.Build
 import android.app.NotificationManager
 import android.app.AppOpsManager
@@ -164,18 +163,13 @@ private fun GuardScreen(ctx: Context, section: String?) {
         if (section != null) offsets[section]?.let { scroll.animateScrollTo((it - 24).coerceAtLeast(0)) }
     }
     val allOk = usage && overlay
-    LaunchedEffect(tick) { GuardStatus.sync(ctx) }
+    LaunchedEffect(tick) {
+        SiteFilter.refresh(ctx, rearm = true)
+        GuardStatus.sync(ctx)
+    }
     val notifications = remember(tick) { ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
-    val filter by SiteDnsVpn.state.collectAsStateWithLifecycle()
-    val filterShutdownAt by SiteDnsVpn.shutdownAt.collectAsStateWithLifecycle()
-    fun startFilter() {
-        runCatching { ctx.startForegroundService(Intent(ctx, SiteDnsVpn::class.java)) }
-            .onFailure { toast("فیلتر سایت‌ها شروع نشد.") }
-    }
-    val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == android.app.Activity.RESULT_OK) startFilter()
-    }
+    val siteFilter by SiteFilter.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(
@@ -225,6 +219,12 @@ private fun GuardScreen(ctx: Context, section: String?) {
                         prefs.edit().putBoolean("on", false).apply(); on = false
                         GuardStatus.sync(ctx)
                     }
+                }
+            }
+
+            Card("phone", "📱", "مدیریت گوشی", null, null) {
+                SoftButton("نمودار مصرف و قوانین برنامه‌ها") {
+                    ctx.startActivity(Intent(ctx, PhoneControlActivity::class.java))
                 }
             }
 
@@ -316,36 +316,34 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 }
             }
 
-            val filterOn = filter == SiteDnsVpn.State.ON
-            Card("sites", "🚫", "سایت‌های ممنوعه", if (filterOn) "فعال" else "خاموش", filterOn) {
-                Text("پس از تأیید VPN اندروید، فهرست شخصی و فیلتر خانوادگی کلادفلر روی DNS سیستم اعمال می‌شوند. مرورگرهایی که DNS جدا دارند ممکن است از این فیلتر عبور کنند.",
+            val filterOn = siteFilter.enabled
+            val siteStatus = when {
+                !filterOn -> "خاموش"
+                allOk -> "فعال"
+                else -> "مجوز لازم است"
+            }
+            Card("sites", "🚫", "سایت‌های ممنوعه", siteStatus, filterOn && allOk) {
+                Text("در حالت سخت‌گیرانه، ققنوس جلوی مرورگرهای بیرونی را می‌گیرد. سایت‌های مجاز را می‌توانی در مرور امن هاپس باز کنی.",
                     style = MaterialTheme.typography.bodyMedium, color = c.sub)
-                if (!filterOn) Text("روشن کردن فیلتر اختیاری است. بعد از روشن کردن، خاموشی با یک ساعت تأخیر انجام می‌شود.",
-                    style = MaterialTheme.typography.labelMedium, color = c.sub)
-                if (filter == SiteDnsVpn.State.ERROR) Text("اتصال فیلتر برقرار نشد. دوباره امتحان کن.", color = c.danger)
                 if (filterOn) {
-                    if (filterShutdownAt > 0L) {
-                        val time = android.text.format.DateFormat.getTimeFormat(ctx).format(filterShutdownAt)
-                        Text("درخواست ثبت شد. فیلتر ساعت $time خودکار خاموش می‌شود و تا آن زمان فعال می‌ماند."
-                            .toPersianDigits(), color = c.tx)
-                        if (allOk) {
-                            Text("اگر مرورگر دامنه‌ای از فهرست مسدود را باز کند، ققنوس روی صفحه هشدار می‌دهد.",
-                                style = MaterialTheme.typography.labelMedium, color = c.sub)
-                        } else {
-                            SoftButton("مجوزهای هشدار ققنوس") {
-                                offsets["permissions"]?.let { permissionOffset ->
-                                    permissionJump = permissionOffset
-                                }
-                            }
-                        }
-                    } else SoftButton("درخواست خاموش کردن فیلتر") {
-                        if (SiteDnsVpn.requestShutdown(ctx)) toast("درخواست ثبت شد. فیلتر یک ساعت دیگر خاموش می‌شود.")
+                    if (allOk) PrimaryButton("باز کردن مرور امن") {
+                        if (Sleep.active(ctx) || FocusLock.active(ctx)) toast("مرور امن بعد از پایان خواب یا مطالعه در دسترس است.")
+                        else ctx.startActivity(Intent(ctx, FilteredBrowserActivity::class.java))
                     }
-                } else PrimaryButton("روشن کردن فیلتر سایت‌ها") {
-                    runCatching {
-                        val permission = VpnService.prepare(ctx)
-                        if (permission == null) startFilter() else vpnPermission.launch(permission)
-                    }.onFailure { toast("اندروید نتوانست تأیید VPN را باز کند.") }
+                    val shutdownAt = siteFilter.shutdownAt
+                    if (shutdownAt != null) {
+                        val time = android.text.format.DateFormat.getTimeFormat(ctx).format(shutdownAt)
+                        Text("فیلتر ساعت $time خودکار خاموش می‌شود.".toPersianDigits(), color = c.tx)
+                    } else SoftButton("درخواست خاموش کردن فیلتر") {
+                        if (SiteFilter.requestShutdown(ctx)) toast("درخواست ثبت شد. فیلتر یک ساعت دیگر خاموش می‌شود.")
+                    }
+                } else if (allOk) PrimaryButton("روشن کردن حالت سخت‌گیرانه") {
+                    SiteFilter.enable(ctx)
+                }
+                if (!allOk) {
+                    Text("برای هشدار ققنوس، آمار مصرف و نمایش روی اپ‌ها را فعال کن.",
+                        style = MaterialTheme.typography.labelMedium, color = c.sub)
+                    SoftButton("مجوزهای هشدار ققنوس") { permissionJump = offsets["permissions"] }
                 }
                 if (sites.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sites.forEach { Pill(it, null) }

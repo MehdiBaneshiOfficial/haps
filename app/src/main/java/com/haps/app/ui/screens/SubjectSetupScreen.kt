@@ -35,11 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.FilterChip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haps.app.domain.SubjectDef
+import com.haps.app.domain.CurriculumBank
+import com.haps.app.domain.CurriculumScope
+import com.haps.app.util.LocalSettings
 import com.haps.app.domain.Subjects
 import com.haps.app.domain.Track
 import com.haps.app.ui.MainViewModel
@@ -58,18 +63,34 @@ import com.haps.app.ui.theme.Clay
 @Composable
 fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
     val c = Clay.c
+    val context = LocalContext.current
+    val bank = remember(context) { CurriculumBank.load(context) }
+    var grade by rememberSaveable { mutableStateOf(0) }
     var trackName by rememberSaveable { mutableStateOf<String?>(null) }
-    val track = trackName?.let { n -> Track.entries.firstOrNull { it.name == n } }
-    val chosen = remember(track) { mutableStateListOf<SubjectDef>().also { l -> track?.let { l.addAll(Subjects.defaults(it)) } } }
+    val track = Track.entries.firstOrNull { it.name == trackName }
+    val scope = when {
+        grade == 9 -> CurriculumScope(9, null)
+        grade in 10..12 && track != null -> CurriculumScope(grade, track)
+        else -> null
+    }
+    val chosen = remember(scope) {
+        mutableStateListOf<SubjectDef>().also { list ->
+            val books = bank.books(scope)
+            if (books.isNotEmpty()) list.addAll(books.mapIndexed { i, book -> book.subject(i) })
+            else if (scope != null && track != null) list.addAll(Subjects.defaults(track))
+        }
+    }
     var draft by remember { mutableStateOf("") }
 
-    BackHandler(enabled = track != null) { trackName = null }
-
+    fun back() {
+        if (grade == 9 || track == null) grade = 0 else trackName = null
+    }
+    BackHandler(enabled = grade != 0) { back() }
     Column(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()
             .padding(horizontal = 20.dp),
     ) {
-        if (track == null) {
+        if (scope == null) {
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -77,14 +98,18 @@ fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
             ) {
                 Phoenix(PhoenixMood.READING, Modifier.size(120.dp))
                 Spacer(Modifier.height(8.dp))
-                Text("رشتهٔ تو چیه؟", style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
+                Text(if (grade == 0) "کدام پایه‌ای؟" else "رشتهٔ تو چیه؟", style = MaterialTheme.typography.headlineSmall, color = c.tx, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "درس‌هات رو بر اساس رشته می‌سازیم؛ بعداً هم می‌تونی عوضشون کنی.",
+                    "درس‌هات را بر اساس پایه و رشته آماده می‌کنیم.",
                     style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(20.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (grade == 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CurriculumScope.grades.forEach { (number, label) ->
+                        FilterChip(selected = false, onClick = { grade = number }, label = { Text(label) })
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Track.entries.forEach { t ->
                         Column(
                             Modifier.fillMaxWidth().clay(20.dp, 4.dp).clip(RoundedCornerShape(20.dp))
@@ -99,7 +124,7 @@ fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 28.dp)) {
-                Text("درس‌های تو", style = MaterialTheme.typography.headlineSmall, color = c.tx)
+                Text(listOfNotNull(scope.gradeLabel, scope.track?.label).joinToString(" · "), style = MaterialTheme.typography.headlineSmall, color = c.tx)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "روی درسی که نمی‌خوای بزن تا برداشته بشه. درس دیگه‌ای داری؟ پایین اضافه‌اش کن.",
@@ -125,12 +150,15 @@ fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
                 HapsInput(draft, { draft = it }, "اسم درس دیگه", imeAction = ImeAction.Done, onDone = { addDraft() })
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "تغییر رشته", style = MaterialTheme.typography.labelLarge, color = c.ac,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { trackName = null }.padding(8.dp),
+                    "تغییر پایه یا رشته", style = MaterialTheme.typography.labelLarge, color = c.ac,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { grade = 0; trackName = null }.padding(8.dp),
                 )
             }
             HapsButton("شروع", Modifier.padding(vertical = 16.dp), enabled = chosen.isNotEmpty()) {
-                vm.setupSubjects(chosen.toList(), onDone)
+                vm.setupSubjects(chosen.toList()) {
+                    LocalSettings.setCurriculum(scope)
+                    onDone()
+                }
             }
         }
     }

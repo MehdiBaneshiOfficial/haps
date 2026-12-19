@@ -1,6 +1,5 @@
 package com.haps.app.ui
 
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +25,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.haps.app.ui.components.HapsInput
 import com.haps.app.ui.theme.Clay
+import com.haps.app.domain.CurriculumBank
+import com.haps.app.domain.CurriculumSelection
+import com.haps.app.domain.Subjects
+import com.haps.app.ui.components.CurriculumScopePicker
+import com.haps.app.ui.components.CurriculumTopics
+import com.haps.app.ui.components.curriculumSubjects
+import com.haps.app.util.LocalSettings
 import com.haps.app.util.fa
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +46,6 @@ import org.json.JSONObject
 internal fun sharingPreferences(context: Context) =
     context.getSharedPreferences("group_sharing_" + OnlineStore.userId, Context.MODE_PRIVATE)
 
-private val GRADES = listOf("دهم", "یازدهم", "دوازدهم")
 
 @Composable
 private fun Pick(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -54,7 +59,7 @@ private fun Pick(text: String, selected: Boolean, modifier: Modifier = Modifier,
     )
 }
 
-private enum class StudyField { GRADE, SUBJECT, CHAPTER, QUESTIONS, RECALL }
+private enum class StudyField { SUBJECT, QUESTIONS, RECALL }
 
 @Composable
 private fun StudyFieldRow(
@@ -97,29 +102,46 @@ internal fun StudySessionForm(vm: MainViewModel) {
     val ctx = LocalContext.current
     val c = Clay.c
     key(part.startMillis) {
-        var grade by rememberSaveable { mutableStateOf("") }
-        var subject by rememberSaveable { mutableStateOf(subjects.find { it.id == part.subject }?.name.orEmpty()) }
-        var chapter by rememberSaveable { mutableStateOf("") }
+        val bank = remember(ctx) { CurriculumBank.load(ctx) }
+        var encoded by rememberSaveable { mutableStateOf(CurriculumSelection(LocalSettings.curriculum.value).encode()) }
+        var subjectId by rememberSaveable { mutableStateOf(part.subject) }
+        var typedSubject by rememberSaveable { mutableStateOf("") }
+        var loaded by rememberSaveable { mutableStateOf(part.activityId == null) }
+        LaunchedEffect(part.startMillis) {
+            if (!loaded) {
+                val activity = part.activityId?.let { vm.getActivity(it) }
+                if (activity != null) {
+                    activity.curriculum?.let { encoded = it }
+                    subjectId = activity.subject ?: part.subject
+                }
+                loaded = true
+            }
+        }
+        if (!loaded) return@key
+        val selection = remember(encoded) { CurriculumSelection.decode(encoded) }
+        val book = bank.book(selection.scope, subjectId)
+        val available = remember(bank, selection.scope, subjects) { curriculumSubjects(bank, selection.scope, subjects) }
+        val subject = book?.name ?: subjects.firstOrNull { it.id == subjectId }?.name
+            ?: subjectId?.let(Subjects::legacyName) ?: typedSubject
+        val chapter = selection.chapter
+        val grade = selection.scope?.gradeLabel.orEmpty()
         var count by rememberSaveable { mutableIntStateOf(0) }
         var kind by rememberSaveable { mutableStateOf("test") }
         var recall by rememberSaveable { mutableStateOf<String?>(null) }
         var field by rememberSaveable { mutableStateOf<StudyField?>(null) }
         var adding by rememberSaveable { mutableStateOf(false) }
         var draft by rememberSaveable { mutableStateOf("") }
+
         fun open(next: StudyField?) {
             field = next
             adding = false
             draft = ""
         }
         fun toggle(target: StudyField) = open(if (field == target) null else target)
-        fun selectChapter(name: String) {
-            if (chapter != name) recall = null
-            chapter = name
+        fun select(next: CurriculumSelection) {
+            if (next != selection) recall = null
+            encoded = next.encode()
         }
-        var chaptersVersion by remember { mutableIntStateOf(0) }
-        val prefs = remember { ctx.getSharedPreferences("study_chapters", Context.MODE_PRIVATE) }
-        val chapterKey = "$grade|$subject"
-        val myChapters = remember(chapterKey, chaptersVersion) { prefs.getStringSet(chapterKey, emptySet())!!.toList().sorted() }
         val close = { vm.finishedStudy.value = null }
 
         ModalBottomSheet(
@@ -132,23 +154,19 @@ internal fun StudySessionForm(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("جزئیات مطالعه", style = MaterialTheme.typography.titleMedium, color = c.tx)
-                StudyFieldRow("پایه", grade, field == StudyField.GRADE, { toggle(StudyField.GRADE) }) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GRADES.forEach { option ->
-                            Pick(option, grade == option, Modifier.weight(1f)) {
-                                grade = if (grade == option) "" else option
-                                selectChapter("")
-                                open(null)
-                            }
-                        }
+                CurriculumScopePicker(selection.scope) { scope ->
+                    if (scope != selection.scope) {
+                        if (subjectId?.let { it in bank.subjectIds } == true && bank.book(scope, subjectId) == null) subjectId = null
+                        select(CurriculumSelection(scope))
                     }
                 }
                 StudyFieldRow("درس", subject, field == StudyField.SUBJECT, { toggle(StudyField.SUBJECT) }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        subjects.forEach { option ->
-                            Pick(option.name, subject == option.name) {
-                                subject = if (subject == option.name) "" else option.name
-                                selectChapter("")
+                        available.forEach { option ->
+                            Pick(option.name, subjectId == option.id) {
+                                subjectId = if (subjectId == option.id) null else option.id
+                                typedSubject = ""
+                                select(selection.copy(chapter = "", topic = ""))
                                 open(null)
                             }
                         }
@@ -156,34 +174,16 @@ internal fun StudySessionForm(vm: MainViewModel) {
                     }
                     if (adding) {
                         NameInput(draft, { draft = it.take(40) }, "اسم درس") { name ->
-                            if (subjects.none { it.name == name }) vm.addSubject(name)
-                            if (subject != name) selectChapter("")
-                            subject = name
+                            val existing = available.firstOrNull { it.name == name }
+                            if (existing == null) vm.addSubject(name)
+                            subjectId = existing?.id
+                            typedSubject = if (existing == null) name else ""
+                            select(selection.copy(chapter = "", topic = ""))
                             open(null)
                         }
                     }
                 }
-                if (subject.isNotBlank()) {
-                    StudyFieldRow("فصل یا مبحث", chapter, field == StudyField.CHAPTER, { toggle(StudyField.CHAPTER) }) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            myChapters.forEach { name ->
-                                Pick(name, chapter == name) {
-                                    selectChapter(if (chapter == name) "" else name)
-                                    open(null)
-                                }
-                            }
-                            Pick("＋ فصل یا مبحث", false) { adding = !adding; draft = "" }
-                        }
-                        if (adding) {
-                            NameInput(draft, { draft = it.take(60) }, "اسم فصل یا مبحث") { name ->
-                                prefs.edit().putStringSet(chapterKey, myChapters.toSet() + name).apply()
-                                chaptersVersion++
-                                selectChapter(name)
-                                open(null)
-                            }
-                        }
-                    }
-                }
+                if (subject.isNotBlank()) CurriculumTopics(book, subject, selection, ::select)
 
                 val questionKind = if (kind == "test") "تست" else "سؤال تشریحی"
                 StudyFieldRow(
@@ -240,14 +240,15 @@ internal fun StudySessionForm(vm: MainViewModel) {
                         colors = ButtonDefaults.buttonColors(containerColor = c.ac, contentColor = Color.White),
                         onClick = {
                             val result = JSONObject().put("grade", grade).put("subject", subject.trim())
-                                .put("chapter", chapter.trim())
+                                .put("chapter", chapter.trim()).put("topic", selection.topic.trim())
+                                .putOpt("track", selection.scope?.track?.name)
                                 .put("tests", if (count > 0 && kind == "test") count else null)
                                 .put("written", if (count > 0 && kind == "written") count else null)
                                 .put("start", part.startMillis).put("end", vm.finishedAt)
                                 .put("activity", part.activityId).put("recall", recall)
                             vm.saveStudyResult(part.startMillis, result)
                             if (chapter.isNotBlank() && recall != null) {
-                                val topic = listOf(grade, subject, chapter).filter { it.isNotBlank() }.joinToString(" · ").take(80)
+                                val topic = listOf(grade, subject, chapter, selection.topic).filter { it.isNotBlank() }.joinToString(" · ").take(80)
                                 vm.scheduleSessionReview(topic, RecallGrade.valueOf(recall!!))
                             }
                             close()

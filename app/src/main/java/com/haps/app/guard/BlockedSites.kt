@@ -31,3 +31,14 @@ object BlockedSites {
     fun blocked(c: Context, host: String) =
         words.any { it in host } || custom(c).any { host == it || host.endsWith(".$it") }
 }
+
+/** Share the same hostname interpretation for typed navigation and WebView requests. */
+internal fun browserHost(url: String): String? = runCatching {
+    val parsed = URI(url)
+    if (!parsed.scheme.equals("https", ignoreCase = true)) return null
+    val authority = parsed.rawAuthority ?: return null
+    if (authority.any { it == '@' || it == '%' || it == '[' }) return null
+    val host = IDN.toASCII(authority.removeSuffix(":443").trimEnd('.'), IDN.USE_STD3_ASCII_RULES)
+        .lowercase(Locale.ROOT)
+    host.takeIf { '.' in it && it.substringAfterLast('.').any(Char::isLetter) }
+}.getOrNull()

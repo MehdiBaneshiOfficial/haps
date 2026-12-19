@@ -200,7 +200,7 @@ fun StatsScreen(
             notes.filter { java.time.Instant.ofEpochMilli(it.optLong("start")).atZone(zone).toLocalDate() == w.from }
                 .sortedBy { it.optLong("start") }.forEach { log ->
                 val subject = log.optString("subject")
-                val topic = listOf(log.optString("grade"), subject, log.optString("chapter")).filter { it.isNotBlank() }.joinToString(" · ")
+                val topic = listOf(log.optString("grade"), subject, log.optString("chapter"), log.optString("topic")).filter { it.isNotBlank() }.joinToString(" · ")
                 Card(topic.ifBlank { "مطالعهٔ آزاد" }, "نتیجهٔ پارت") {
                     Text(listOf("tests" to "تست", "written" to "سؤال تشریحی").filter { log.has(it.first) }
                         .joinToString(" · ") { log.optInt(it.first).fa() + " " + it.second }.ifBlank { "زمان مطالعه ثبت شد" })
@@ -216,6 +216,8 @@ fun StatsScreen(
                 val samples = notes.filter { it.optString("subject") == name &&
                     it.optString("grade") == example.optString("grade") &&
                     it.optString("chapter") == example.optString("chapter") &&
+                    it.optString("track") == example.optString("track") &&
+                    it.optString("topic") == example.optString("topic") &&
                     it.optInt(countKey) > 0 && it.optInt(if (testing) "written" else "tests") == 0 }
 
                 if (samples.size >= 3) {

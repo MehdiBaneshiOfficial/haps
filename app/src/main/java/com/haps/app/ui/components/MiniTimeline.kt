@@ -34,12 +34,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
+import com.haps.app.data.TimeEntryEntity
+import com.haps.app.domain.StudyTimeline
 import com.haps.app.domain.TimelineLayout
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.fa
@@ -57,6 +63,7 @@ private val HOUR_H = 56.dp
 @Composable
 fun MiniTimeline(
     activities: List<ActivityEntity>,
+    entries: List<TimeEntryEntity>,
     windowStart: Int,
     windowLen: Int,
     nowMinute: Int,
@@ -84,7 +91,8 @@ fun MiniTimeline(
     fun selEnd() = maxOf(anchor, current) + snap
     fun yOf(minute: Int) = PAD + HOUR_H * ((minute - windowStart) / 60f)
 
-    val visible = activities.filter { it.endMinute > windowStart && it.startMinute < windowEnd }
+    val study = remember(activities, entries) { StudyTimeline.build(activities, entries) }
+    val visible = (activities + study.standalone).filter { it.endMinute > windowStart && it.startMinute < windowEnd }
 
     Box(modifier.fillMaxWidth().height(HOUR_H * (windowLen / 60f) + PAD * 2)) {
         // Hour lines + labels (24 → 0 wraps past midnight).
@@ -125,25 +133,44 @@ fun MiniTimeline(
                 val laneW = laneArea / p.laneCount
                 val done = a.status == ActivityStatus.COMPLETED
                 val skipped = a.status == ActivityStatus.SKIPPED
-                val blockH = (HOUR_H * ((e - s) / 60f)).coerceAtLeast(34.dp)
+                val durationHeight = HOUR_H * ((e - s) / 60f)
+                val width = (laneW - 3.dp).coerceAtLeast(0.dp)
+                val recorded = study.recorded[a.id]
+                val position = Modifier.offset(x = laneW * p.lane, y = yOf(s)).width(width)
+                if (a.id < 0 && recorded != null) {
+                    RecordedStudyBlock(a, recorded, s, e, durationHeight, position)
+                    return@forEach
+                }
+                val blockH = if (durationHeight >= 16.dp) durationHeight - 2.dp else durationHeight
                 Box(
-                    Modifier.offset(x = laneW * p.lane, y = yOf(s)).width(laneW - 3.dp).height(blockH - 2.dp)
+                    position.height(blockH)
                         .clay(16.dp, 3.dp, fill = a.category.pastel().copy(alpha = if (skipped) 0.45f else 1f), lip = a.category.color().copy(alpha = if (skipped) 0.4f else 1f))
                         .clip(RoundedCornerShape(16.dp))
+                        .semantics {
+                            if (recorded != null) contentDescription = a.title + "، " + recorded.label() + " ثبت شد"
+                            if (blockH < 38.dp) customActions = listOf(CustomAccessibilityAction(
+                                if (done) "برگرداندن به در انتظار" else "علامت‌زدن به عنوان انجام‌شده",
+                            ) { onToggleDone(a); true })
+                        }
                         .clickable { onActivityClick(a) },
                 ) {
                     if (done) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.45f)))
-                    Column(Modifier.padding(start = 38.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)) {
+                    if (recorded != null) StudyIntervalMarks(recorded, s, e, Modifier.matchParentSize())
+                    if (blockH >= 20.dp) Column(Modifier.padding(start = if (blockH >= 38.dp) 38.dp else 8.dp, end = 8.dp, top = 3.dp)) {
                         Text(
                             a.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, color = OnPastel,
                             textDecoration = if (skipped || done) TextDecoration.LineThrough else null,
                         )
-                        if (blockH >= 48.dp) Text(
+                        if (recorded != null && blockH >= 36.dp) Text(
+                            "✓ " + recorded.label() + " ثبت شد", style = MaterialTheme.typography.labelSmall,
+                            color = OnPastel.copy(alpha = 0.8f), maxLines = 1,
+                        )
+                        if (blockH >= 48.dp && (recorded == null || blockH >= 68.dp)) Text(
                             "${formatMinutes(a.startMinute % 1440)} – ${formatMinutes(if (a.endMinute % 1440 == 0) 1440 else a.endMinute % 1440)}",
                             style = MaterialTheme.typography.labelSmall, color = OnPastel.copy(alpha = 0.65f), maxLines = 1,
                         )
                     }
-                    Box(Modifier.align(Alignment.TopStart).size(38.dp).clip(CircleShape).clickable { onToggleDone(a) }, contentAlignment = Alignment.Center) {
+                    if (blockH >= 38.dp) Box(Modifier.align(Alignment.TopStart).size(38.dp).clip(CircleShape).clickable { onToggleDone(a) }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(22.dp).background(if (done) com.haps.app.ui.theme.Clay.c.ac else Color.White.copy(alpha = 0.85f), CircleShape), contentAlignment = Alignment.Center) {
                             if (done) Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }

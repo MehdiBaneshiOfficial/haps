@@ -16,6 +16,7 @@ class BootReceiver : BroadcastReceiver() {
         val app = context.applicationContext as HapsApp
         // goAsync keeps the process alive until the database read and the alarm are done.
         val pending = goAsync()
+        com.haps.app.guard.SiteFilter.refresh(context, rearm = true)
         CoachNotices.arm(context)
         com.haps.app.guard.BedtimeReminder.arm(context)
         app.appScope.launch {
@@ -31,6 +32,5 @@ class BootReceiver : BroadcastReceiver() {
             runCatching { TimerController.resume(context) }
             com.haps.app.guard.GuardStatus.sync(context)
         }
-        com.haps.app.guard.SiteDnsVpn.restore(context)
     }
 }

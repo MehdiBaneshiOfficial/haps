@@ -24,6 +24,8 @@ object Subjects {
     )
 
     private val BUILTIN: List<SubjectDef> = listOf(
+        SubjectDef("science_9", "علوم تجربی نهم", PALETTE[1]),
+        SubjectDef("iran_geography", "جغرافیای ایران", PALETTE[5]),
         SubjectDef("math", "ریاضی", PALETTE[0]),
         SubjectDef("geometry", "هندسه", PALETTE[8]),
         SubjectDef("discrete", "گسسته", PALETTE[3]),
@@ -96,6 +98,8 @@ object Subjects {
     }
 
     /** Name of a subject id the table no longer (or does not yet) holds, e.g. a block from before the subjects table. */
+    fun color(id: String): Int? = byId[id]?.color
+
     fun legacyName(id: String): String? = if (id == "other") "سایر" else byId[id]?.name
 
     /** Id for a user-made subject. [nowMillis] is passed in so it stays testable. */

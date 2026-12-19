@@ -1,5 +1,6 @@
 package com.haps.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import com.haps.app.ui.theme.Clay
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +52,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -59,6 +63,9 @@ import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.TimeEntryEntity
 import com.haps.app.domain.TimelineLayout
+import com.haps.app.domain.RecordedStudy
+import com.haps.app.domain.StudyTimeline
+import com.haps.app.util.formatDuration
 import com.haps.app.util.fa
 import com.haps.app.util.formatMinutes
 import kotlinx.coroutines.launch
@@ -81,7 +88,7 @@ private data class DragInfo(val id: Long, val start: Int, val end: Int)
  * - long-press + drag on a block moves it, dragging its bottom grip resizes it (both snap to [snap] minutes),
  * - two-finger pinch zooms the hour height,
  * - overlapping activities are laid out side by side,
- * - recorded study appears as completed blocks at the actual times in [entries].
+ * - recorded intervals appear inside their plan, with completed blocks for standalone study.
  */
 @Composable
 fun DayTimeline(
@@ -114,20 +121,7 @@ fun DayTimeline(
     var viewportPx by remember { mutableIntStateOf(0) }
     var drag by remember { mutableStateOf<DragInfo?>(null) }
 
-    val recordedStudy = remember(activities, entries) {
-        val completedPlans = activities.filter { it.status == ActivityStatus.COMPLETED }.associateBy { it.id }
-        entries.filter { entry ->
-            val plan = completedPlans[entry.activityId]
-            entry.category == ActivityCategory.STUDY && entry.endMinute > entry.startMinute &&
-                (plan == null || plan.startMinute != entry.startMinute || plan.endMinute != entry.endMinute)
-        }.mapIndexed { index, entry ->
-            ActivityEntity(
-                id = Long.MIN_VALUE + index, title = entry.title, dateEpochDay = entry.dateEpochDay,
-                startMinute = entry.startMinute, endMinute = entry.endMinute, category = ActivityCategory.STUDY,
-                status = ActivityStatus.COMPLETED, subject = entry.subject,
-            )
-        }
-    }
+    val study = remember(activities, entries) { StudyTimeline.build(activities, entries) }
 
     fun minuteAt(y: Float): Int = (((y - topPx) / hourPx * 60f) / snap).toInt().times(snap).coerceIn(0, 1440 - snap)
     fun selStart() = minOf(anchor, current)
@@ -213,7 +207,7 @@ fun DayTimeline(
                         )
                     },
                 )
-                TimelineLayout.lanes(activities + recordedStudy).forEach { p ->
+                TimelineLayout.lanes(activities + study.standalone).forEach { p ->
                     val a = p.activity
                     val live = drag?.takeIf { it.id == a.id }
                     val s = live?.start ?: a.startMinute
@@ -221,13 +215,15 @@ fun DayTimeline(
                     val laneW = laneAreaWidth / p.laneCount
                     val top = TOP_PAD + hourH * (s / 60f)
                     val durationHeight = hourH * ((e - s) / 60f)
-                    if (a.id < Long.MIN_VALUE + recordedStudy.size) {
-                        RecordedStudyBlock(a, durationHeight, Modifier.offset(x = laneW * p.lane, y = top).width(laneW - 3.dp))
+                    val recorded = study.recorded[a.id]
+                    if (a.id < 0 && recorded != null) {
+                        RecordedStudyBlock(a, recorded, s, e, durationHeight,
+                            Modifier.offset(x = laneW * p.lane, y = top).width((laneW - 3.dp).coerceAtLeast(0.dp)))
                         return@forEach
                     }
-                    val h = durationHeight.coerceAtLeast(30.dp)
+                    val h = if (durationHeight >= 16.dp) durationHeight - 2.dp else durationHeight
                     ActivityBlock(
-                        a = a, startMinute = s, endMinute = e, showTime = h >= 48.dp, dragging = live != null,
+                        a = a, recorded = recorded, startMinute = s, endMinute = e, height = h, dragging = live != null,
                         hourPx = hourPx, snap = snap,
                         onClick = { onActivityClick(a) },
                         onToggle = { onToggleDone(a) },
@@ -242,7 +238,7 @@ fun DayTimeline(
                             if (d != null && (d.start != a.startMinute || d.end != a.endMinute)) onTimeChange(a, d.start, d.end)
                         },
                         onDragCancel = { drag = null },
-                        modifier = Modifier.offset(x = laneW * p.lane, y = top).width(laneW - 3.dp).height(h - 2.dp),
+                        modifier = Modifier.offset(x = laneW * p.lane, y = top).width((laneW - 3.dp).coerceAtLeast(0.dp)).height(h),
                     )
                 }
                 if (anchor >= 0) {
@@ -275,27 +271,53 @@ fun DayTimeline(
 }
 
 @Composable
-private fun RecordedStudyBlock(activity: ActivityEntity, height: Dp, modifier: Modifier) {
+internal fun RecordedStudyBlock(
+    activity: ActivityEntity,
+    recorded: RecordedStudy,
+    startMinute: Int,
+    endMinute: Int,
+    height: Dp,
+    modifier: Modifier,
+) {
     val c = Clay.c
-    val time = "${formatMinutes(activity.startMinute)} – ${formatMinutes(activity.endMinute)}"
-    Row(
-        modifier.height(height.coerceAtLeast(16.dp))
-            .clip(RoundedCornerShape(12.dp)).background(c.tint2)
-            .semantics { contentDescription = "${activity.title}، $time، انجام شد" }
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val time = formatMinutes(activity.startMinute) + " – " + formatMinutes(activity.endMinute)
+    val duration = recorded.label()
+    Box(
+        modifier.height(if (height >= 16.dp) height - 2.dp else height)
+            .clip(RoundedCornerShape(10.dp)).background(c.tint2)
+            .semantics { contentDescription = activity.title + "، " + time + "، " + duration + " ثبت شد" },
     ) {
-        Box(Modifier.size(18.dp).background(c.ac, CircleShape), contentAlignment = Alignment.Center) {
-            Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)
-        }
+        StudyIntervalMarks(recorded, startMinute, endMinute, Modifier.matchParentSize())
         if (height >= 24.dp) {
-            Column {
-                Text(activity.title, color = c.tx, style = MaterialTheme.typography.labelLarge,
+            Column(Modifier.padding(start = 9.dp, end = 5.dp, top = 2.dp)) {
+                Text("✓ " + activity.title, color = c.tx, style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (height >= 40.dp) {
-                    Text(time, color = c.sub, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
+                if (height >= 40.dp) Text(duration + " ثبت شد", color = c.sub,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
+    }
+}
+
+internal fun RecordedStudy.label(): String {
+    val minutes = (millis / 60_000L).toInt()
+    return if (minutes > 0) formatDuration(minutes) else "کمتر از یک دقیقه"
+}
+
+@Composable
+internal fun StudyIntervalMarks(recorded: RecordedStudy, start: Int, end: Int, modifier: Modifier) {
+    val color = Clay.c.ac
+    Canvas(modifier) {
+        if (end <= start) return@Canvas
+        val scale = size.height / (end - start)
+        val width = 4.dp.toPx().coerceAtMost(size.width)
+        val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - width else 0f
+        for (interval in recorded.intervals) {
+            val top = maxOf(interval.start, start)
+            val bottom = minOf(interval.end, end)
+            if (bottom > top) {
+                drawRect(color, topLeft = Offset(x, (top - start) * scale),
+                    size = androidx.compose.ui.geometry.Size(width, (bottom - top) * scale))
             }
         }
     }
@@ -308,9 +330,10 @@ private fun RecordedStudyBlock(activity: ActivityEntity, height: Dp, modifier: M
 @Composable
 private fun ActivityBlock(
     a: ActivityEntity,
+    recorded: RecordedStudy?,
     startMinute: Int,
     endMinute: Int,
-    showTime: Boolean,
+    height: Dp,
     dragging: Boolean,
     hourPx: Float,
     snap: Int,
@@ -324,6 +347,7 @@ private fun ActivityBlock(
 ) {
     val done = a.status == ActivityStatus.COMPLETED
     val skipped = a.status == ActivityStatus.SKIPPED
+    val showTime = height >= 48.dp
     val length = a.endMinute - a.startMinute
     val changeCb by rememberUpdatedState(onDragChange)
     val shape = RoundedCornerShape(16.dp)
@@ -349,23 +373,36 @@ private fun ActivityBlock(
                     onDragCancel = onDragCancel,
                 )
             }
+            .semantics {
+                if (recorded != null) contentDescription = a.title + "، " + recorded.label() + " ثبت شد"
+                if (height < 38.dp) customActions = listOf(CustomAccessibilityAction(
+                    if (done) "برگرداندن به در انتظار" else "علامت‌زدن به عنوان انجام‌شده",
+                ) { onToggle(); true })
+            }
             .clickable(onClick = onClick),
     ) {
         // Done = a soft white veil over the pastel.
         if (done) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.45f)))
-        Column(Modifier.padding(start = 36.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)) {
+        if (recorded != null && !dragging) {
+            StudyIntervalMarks(recorded, startMinute, endMinute, Modifier.matchParentSize())
+        }
+        if (height >= 20.dp) Column(Modifier.padding(start = if (height >= 38.dp) 36.dp else 8.dp, end = 8.dp, top = 3.dp)) {
             Text(
                 a.title, maxLines = if (showTime) 2 else 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge, color = OnPastel,
                 textDecoration = if (skipped || done) TextDecoration.LineThrough else null,
             )
-            if (showTime || dragging) Text(
+            if (recorded != null && height >= 36.dp) Text(
+                "✓ " + recorded.label() + " ثبت شد",
+                style = MaterialTheme.typography.labelSmall, color = OnPastel.copy(alpha = 0.8f), maxLines = 1,
+            )
+            if ((showTime && (recorded == null || height >= 68.dp)) || dragging) Text(
                 "${formatMinutes(startMinute)} – ${formatMinutes(endMinute)}",
                 style = MaterialTheme.typography.labelSmall, color = OnPastel.copy(alpha = 0.65f), maxLines = 1,
             )
         }
         // Tap target for "done" (the visible circle is smaller than the touch area).
-        Box(
+        if (height >= 38.dp) Box(
             Modifier.align(Alignment.TopStart).size(38.dp).clip(CircleShape).clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
@@ -378,7 +415,7 @@ private fun ActivityBlock(
         }
         // Resize grip.
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(14.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(minOf(14.dp, height / 3))
                 .pointerInput(a.id, a.startMinute, a.endMinute, hourPx, snap) {
                     var acc = 0f
                     detectVerticalDragGestures(

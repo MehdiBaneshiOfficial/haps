@@ -54,7 +54,7 @@ object GuardStatus {
 
     fun sync(c: Context) {
         val intent = Intent(c, GuardService::class.java)
-        if (FocusLock.ready(c) && (on(c) || Sleep.tonight(c) != null || FocusLock.active(c))) {
+        if (FocusLock.ready(c) && (on(c) || Sleep.tonight(c) != null || FocusLock.active(c) || SiteFilter.enabled(c))) {
             runCatching { c.startForegroundService(intent) }
         } else {
             c.stopService(intent)
