@@ -61,16 +61,13 @@ import kotlinx.coroutines.launch
 internal fun GroupBoardPage(f: RankFilters, onOpen: (Int) -> Unit) {
     val c = Clay.c
     var reload by remember { mutableStateOf(0) }
-    var result by remember { mutableStateOf<Res<GroupBoard>?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var result by remember(f, reload) { mutableStateOf<Res<GroupBoard>?>(null) }
     var dialog by remember { mutableStateOf(0) }   // 0 none, 1 create, 2 join with code
     val m = f.metric
     val (from, to) = f.bounds()
 
     LaunchedEffect(f, reload) {
-        loading = true
         result = OnlineManager.groupRank(from, to, m.key)
-        loading = false
     }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -79,23 +76,28 @@ internal fun GroupBoardPage(f: RankFilters, onOpen: (Int) -> Unit) {
     }
 
     when (val r = result) {
-        null -> Hint(if (loading) "در حال دریافت…" else "")
+        null -> Hint("در حال دریافت رتبه‌ها…")
         is Res.Err -> {
             Hint(r.message)
             NavText("تلاش دوباره") { reload++ }
         }
-        is Res.Ok<GroupBoard> -> Column(Modifier.alpha(if (loading) 0.5f else 1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        is Res.Ok<GroupBoard> -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val ranked = r.data.entries.sortedBy { it.rank }
+            val podium = ranked.take(3).map { group ->
+                PodiumEntry(group.rank, group.name, group.value, if (group.mine) "گروه تو" else null) { onOpen(group.id) }
+            }
+            if (podium.isNotEmpty()) CompetitionPodium(podium, m, "سکوی گروه‌ها", "میانگین هر عضو")
             SectionTitle("گروه‌های من")
             if (r.data.mine.isEmpty()) {
                 Text("هنوز عضو هیچ گروهی نیستی. یکی بساز یا با کد دعوت دوستت وارد شو.", style = MaterialTheme.typography.bodySmall, color = c.sub)
             } else {
                 r.data.mine.forEach { MyGroupCard(it, m) { onOpen(it.id) } }
             }
-            SectionTitle("برترین گروه‌ها")
-            if (r.data.entries.isEmpty()) Hint("برای این بازه هنوز گروهی امتیاز نگرفته.")
-            else {
+            if (ranked.isEmpty()) Hint("برای این بازه هنوز گروهی امتیاز نگرفته.")
+            if (ranked.size > 3) {
+                SectionTitle("جدول گروه‌ها")
                 Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    r.data.entries.forEach { GroupRow(it, m) { onOpen(it.id) } }
+                    ranked.drop(3).forEach { GroupRow(it, m) { onOpen(it.id) } }
                 }
             }
             Text(

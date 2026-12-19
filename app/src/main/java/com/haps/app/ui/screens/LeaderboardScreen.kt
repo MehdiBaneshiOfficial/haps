@@ -1,7 +1,9 @@
 package com.haps.app.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,9 +33,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +53,8 @@ import com.haps.app.online.Leaderboard
 import com.haps.app.online.OnlineManager
 import com.haps.app.ui.components.Phoenix
 import com.haps.app.ui.components.PhoenixMood
+import com.haps.app.ui.components.HapsIcon
+import com.haps.app.ui.components.HapsIconKind
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
@@ -54,7 +64,7 @@ import java.time.LocalDate
 
 internal val MONTHS = MonthCalendar(PersianDate::monthStart, PersianDate::addMonths, PersianDate::daysInMonth)
 
-internal enum class Metric(val key: String, val label: String) { MINUTES("minutes", "ساعت مطالعه"), TESTS("tests", "تعداد تست"), GOALS("goal_days", "روزهای رسیدن به هدف") }
+internal enum class Metric(val key: String, val label: String) { MINUTES("minutes", "ساعت مطالعه"), TESTS("tests", "تعداد تست") }
 
 /** Period + metric + the day/week/month being looked at. Shared by the individual and the group ranking. */
 internal data class RankFilters(val period: RankPeriod, val metric: Metric, val anchor: LocalDate) {
@@ -73,7 +83,8 @@ fun LeaderboardScreen(onOpenSignIn: () -> Unit = {}) {
     var metric by rememberSaveable { mutableStateOf(Metric.MINUTES.name) }
     var anchorDay by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
     var ready by remember { mutableStateOf(false) }
-    val filters = RankFilters(RankPeriod.valueOf(period), Metric.valueOf(metric), LocalDate.ofEpochDay(anchorDay))
+    val selectedMetric = Metric.entries.firstOrNull { it.name == metric } ?: Metric.MINUTES
+    val filters = RankFilters(RankPeriod.valueOf(period), selectedMetric, LocalDate.ofEpochDay(anchorDay))
     val setFilters: (RankFilters) -> Unit = { period = it.period.name; metric = it.metric.name; anchorDay = it.anchor.toEpochDay() }
 
     // Push my own latest numbers first (once per visit) so the lists below already contain them.
@@ -89,18 +100,22 @@ fun LeaderboardScreen(onOpenSignIn: () -> Unit = {}) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!loggedIn) {
-            Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
+            RankingHeader()
             SignedOut(onOpenSignIn, hasInvite = invite != null)
         } else if (openGroup >= 0) {
             GroupDetailPage(openGroup, filters, setFilters, onBack = { openGroup = -1 })
         } else {
-            Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
+            RankingHeader()
             Segmented(listOf("رقابت فردی", "رقابت گروهی"), mode) { mode = it }
-            if (mode == 1) StudyClub(onOpenSignIn)
             if (!ready) Hint("در حال دریافت…")
             else {
                 FilterBar(filters, setFilters)
-                if (mode == 0) Board(filters) else GroupBoardPage(filters, onOpen = { openGroup = it })
+                if (mode == 0) {
+                    Board(filters)
+                } else {
+                    GroupBoardPage(filters, onOpen = { openGroup = it })
+                    StudyClub(onOpenSignIn)
+                }
             }
         }
         Box(Modifier.height(96.dp)) // clear the bottom bar
@@ -136,23 +151,65 @@ private fun SignedOut(onOpenSignIn: () -> Unit, hasInvite: Boolean) {
     }
 }
 
-/** Period / metric switches and the previous-next navigator. "previous" sits on the right in RTL. */
+private val ArenaGold = Color(0xFFFFD583)
+private val ArenaSilver = Color(0xFFD8E4EF)
+private val ArenaBronze = Color(0xFFE8AC7E)
+
+@Composable
+private fun RankingHeader() {
+    val c = Clay.c
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF103D35)), contentAlignment = Alignment.Center) {
+            HapsIcon(HapsIconKind.RANK, ArenaGold)
+        }
+        Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
+    }
+}
+
 @Composable
 internal fun FilterBar(f: RankFilters, onChange: (RankFilters) -> Unit) {
-    val c = Clay.c
     val today = LocalDate.now()
-    Segmented(RankPeriod.values().map { it.label }, RankPeriod.values().indexOf(f.period)) { onChange(f.copy(period = RankPeriod.values()[it])) }
-    Segmented(Metric.values().map { it.label }, Metric.values().indexOf(f.metric)) { onChange(f.copy(metric = Metric.values()[it])) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        NavText("قبلی") { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, -1, MONTHS))) }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(periodTitle(f.period, f.anchor), style = MaterialTheme.typography.titleSmall, color = c.tx, textAlign = TextAlign.Center)
-            if (!RankRange.containsToday(f.period, f.anchor, today, MONTHS)) {
-                Text("برگرد به امروز", style = MaterialTheme.typography.labelSmall, color = c.ac,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onChange(f.copy(anchor = today)) }.padding(horizontal = 8.dp, vertical = 2.dp))
+        RankDropdown(f.period.label, "بازهٔ رتبه‌بندی", Modifier.weight(0.8f),
+            RankPeriod.entries.map { item -> item.label to { onChange(f.copy(period = item)) } })
+        RankDropdown(f.metric.label, "معیار رتبه‌بندی", Modifier.weight(1.05f),
+            Metric.entries.map { item -> item.label to { onChange(f.copy(metric = item)) } })
+        RankDropdown(periodTitle(f.period, f.anchor), "تاریخ رتبه‌بندی", Modifier.weight(1.4f), listOf(
+            "بازهٔ قبل" to { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, -1, MONTHS))) },
+            "بازهٔ امروز" to { onChange(f.copy(anchor = today)) },
+            "بازهٔ بعد" to { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, 1, MONTHS))) },
+        ), showFullLabel = true)
+    }
+}
+
+@Composable
+private fun RankDropdown(
+    label: String, description: String, modifier: Modifier, choices: List<Pair<String, () -> Unit>>,
+    showFullLabel: Boolean = false,
+) {
+    val c = Clay.c
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(42.dp).clip(shape).background(c.tint).border(1.dp, c.line, shape)
+                .semantics { contentDescription = description + "، " + label }
+                .clickable { expanded = true }.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.tx,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("▾", style = MaterialTheme.typography.labelMedium, color = c.ac)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (showFullLabel) DropdownMenuItem(text = { Text(label) }, onClick = {}, enabled = false)
+            choices.forEach { (text, select) ->
+                DropdownMenuItem(text = { Text(text, color = if (text == label) c.ac else c.tx) }, onClick = {
+                    expanded = false
+                    select()
+                })
             }
         }
-        NavText("بعدی") { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, 1, MONTHS))) }
     }
 }
 
@@ -161,36 +218,112 @@ internal fun FilterBar(f: RankFilters, onChange: (RankFilters) -> Unit) {
 private fun Board(f: RankFilters) {
     val c = Clay.c
     var reload by remember { mutableStateOf(0) }
-    var result by remember { mutableStateOf<LeaderResult?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var result by remember(f, reload) { mutableStateOf<LeaderResult?>(null) }
     val m = f.metric
     val (from, to) = f.bounds()
-
-    // A change of filter cancels the request in flight; the last list stays on screen (dimmed) until the new one arrives.
-    LaunchedEffect(f, reload) {
-        loading = true
-        result = OnlineManager.leaderboard(from, to, m.key)
-        loading = false
-    }
+    LaunchedEffect(f, reload) { result = OnlineManager.leaderboard(from, to, m.key) }
 
     when (val r = result) {
-        null -> Hint(if (loading) "در حال دریافت…" else "")
+        null -> Hint("در حال دریافت رتبه‌ها…")
         is LeaderResult.Err -> {
             Hint(r.message)
             NavText("تلاش دوباره") { reload++ }
         }
-        is LeaderResult.Ok -> Column(Modifier.alpha(if (loading) 0.5f else 1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        is LeaderResult.Ok -> {
+            val ranked = r.data.entries.sortedBy { it.rank }
+            val podium = ranked.take(3).map { PodiumEntry(it.rank, it.name, it.value, if (it.me) "تو" else null) }
+            if (podium.isNotEmpty()) CompetitionPodium(podium, m, "سکوی برترین‌ها", r.data.total.fa() + " شرکت‌کننده")
             MyCard(r.data, m)
-            if (r.data.entries.isEmpty()) Hint("برای این بازه هنوز کسی چیزی ثبت نکرده.")
-            else {
-                Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    r.data.entries.forEach { LeaderRow(it, m) }
+            if (ranked.isEmpty()) Hint("برای این بازه هنوز رکوردی ثبت نشده.")
+            val rest = ranked.drop(3)
+            if (rest.isNotEmpty()) {
+                Text("جدول رقابت", style = MaterialTheme.typography.titleMedium, color = c.tx)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.tint).padding(5.dp)) {
+                    rest.forEachIndexed { index, entry ->
+                        if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = c.line)
+                        LeaderRow(entry, m)
+                    }
                 }
-                Text(
-                    "${r.data.total.fa()} نفر در این بازه فعالیت داشته‌اند" + if (r.data.total > r.data.entries.size) " · ${r.data.entries.size.fa()} نفر برتر نمایش داده می‌شود" else "",
-                    style = MaterialTheme.typography.labelSmall, color = c.sub, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                )
             }
+            if (r.data.total > ranked.size) Text(
+                "نمایش " + ranked.size.fa() + " نفر برتر از " + r.data.total.fa() + " نفر",
+                style = MaterialTheme.typography.labelSmall, color = c.sub, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+internal data class PodiumEntry(
+    val rank: Int, val name: String, val value: Int, val badge: String? = null, val onOpen: (() -> Unit)? = null,
+)
+
+@Composable
+internal fun CompetitionPodium(entries: List<PodiumEntry>, metric: Metric, title: String, subtitle: String) {
+    val podiumShape = RoundedCornerShape(25.dp)
+    val displayOrder = when (entries.size) {
+        1 -> entries
+        2 -> listOf(entries[1], entries[0])
+        else -> listOf(entries[1], entries[0], entries[2])
+    }
+    Box(Modifier.fillMaxWidth().clip(podiumShape)
+        .background(Brush.linearGradient(listOf(Color(0xFF194C3E), Color(0xFF0A2628), Color(0xFF0A191B))))
+        .border(1.dp, Color(0xFF35635A), podiumShape)) {
+        Canvas(Modifier.matchParentSize()) {
+            val center = Offset(size.width * 0.5f, size.height * 0.54f)
+            drawCircle(Brush.radialGradient(listOf(ArenaGold.copy(alpha = 0.24f), Color.Transparent),
+                center = center, radius = (size.width * 0.48f).coerceAtLeast(1f)), center = center)
+            repeat(8) { i ->
+                val x = size.width * (0.03f + i * 0.11f)
+                drawLine(ArenaGold.copy(alpha = 0.08f), Offset(x, size.height), Offset(x + size.width * 0.27f, 0f))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, color = Color(0xFFC6DDD3), style = MaterialTheme.typography.labelMedium)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+                displayOrder.forEach { entry ->
+                    PodiumPlace(entry, metric, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodiumPlace(entry: PodiumEntry, metric: Metric, modifier: Modifier) {
+    val medal = when (entry.rank) {
+        1 -> ArenaGold
+        2 -> ArenaSilver
+        else -> ArenaBronze
+    }
+    val height = when (entry.rank) {
+        1 -> 64.dp
+        2 -> 46.dp
+        else -> 36.dp
+    }
+    val name = entry.name.ifBlank { "عضو هاپس" }
+    val touch = entry.onOpen?.let { Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = it) } ?: Modifier
+    Column(modifier.then(touch), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(if (entry.rank == 1) 54.dp else 42.dp).clip(CircleShape)
+            .background(medal.copy(alpha = 0.15f)).border(1.5.dp, medal, CircleShape), contentAlignment = Alignment.Center) {
+            Text(name.take(1), style = MaterialTheme.typography.titleLarge, color = medal)
+        }
+        Text(name + (entry.badge?.let { " (" + it + ")" } ?: ""), style = MaterialTheme.typography.labelLarge,
+            color = Color.White, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val fullValue = valueText(entry.value, metric)
+        val compact = if (metric == Metric.MINUTES && entry.value >= 60 && entry.value % 60 != 0) {
+            (entry.value / 60).fa() + "س " + (entry.value % 60).fa() + "د"
+        } else fullValue
+        Text(compact, Modifier.semantics { contentDescription = fullValue }, style = MaterialTheme.typography.labelMedium,
+            color = medal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+        Box(Modifier.fillMaxWidth().height(height).clip(shape).background(
+            Brush.verticalGradient(listOf(medal.copy(alpha = 0.92f), medal.copy(alpha = 0.38f)))),
+            contentAlignment = Alignment.Center) {
+            Text(entry.rank.fa(), style = MaterialTheme.typography.headlineSmall, color = Color(0xFF102721))
         }
     }
 }
@@ -202,7 +335,6 @@ internal fun periodTitle(p: RankPeriod, anchor: LocalDate): String = when (p) {
 }
 
 internal fun valueText(minutesOrTests: Int, m: Metric): String = when (m) {
-    Metric.GOALS -> "${minutesOrTests.fa()} روز"
     Metric.TESTS -> "${minutesOrTests.fa()} تست"
     Metric.MINUTES -> {
         val h = minutesOrTests / 60; val mm = minutesOrTests % 60
@@ -244,35 +376,44 @@ internal fun Hint(text: String) {
 @Composable
 private fun MyCard(d: Leaderboard, m: Metric) {
     val c = Clay.c
+    val rank = d.myRank
+    val next = rank?.let { current -> d.entries.firstOrNull { it.rank == current - 1 } }
+    val gap = next?.value?.minus(d.myValue)?.takeIf { it > 0 }
+    val shape = RoundedCornerShape(18.dp)
     Row(
-        Modifier.fillMaxWidth().clay(20.dp, 4.dp, fill = c.tint2).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().clip(shape).background(c.tint2).border(1.dp, c.line, shape).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("رتبه‌ی تو", style = MaterialTheme.typography.labelMedium, color = c.sub)
-            if (d.myRank == null) Text("در این بازه چیزی ثبت نکرده‌ای", style = MaterialTheme.typography.titleSmall, color = c.tx)
-            else Text(valueText(d.myValue, m), style = MaterialTheme.typography.titleSmall, color = c.tx)
+        Box(Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(c.ac), contentAlignment = Alignment.Center) {
+            if (rank != null) Text(rank.fa(), style = MaterialTheme.typography.titleLarge, color = Color.White)
+            else HapsIcon(HapsIconKind.RANK, Color.White, iconSize = 23.dp)
         }
-        if (d.myRank != null) Text(d.myRank.fa(), style = MaterialTheme.typography.headlineMedium, color = c.ac)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("جایگاه تو", style = MaterialTheme.typography.labelLarge, color = c.sub)
+            Text(if (rank == null) "هنوز رکوردی ثبت نکرده‌ای"
+                else valueText(d.myValue, m) + " · از میان " + d.total.fa() + " نفر",
+                style = MaterialTheme.typography.titleSmall, color = c.tx)
+            if (gap != null && next != null) Text(valueText(gap, m) + " تا برابری با رتبهٔ " + next.rank.fa(),
+                color = c.ac, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
 @Composable
 private fun LeaderRow(e: LeaderEntry, m: Metric) {
     val c = Clay.c
-    val medal = when (e.rank) { 1 -> c.gold; 2 -> Color(0xFFC3CAD2); 3 -> Color(0xFFD99A5B); else -> null }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (e.me) Modifier.background(c.tint2) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).then(if (e.me) Modifier.background(c.tint2) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(medal ?: c.tint), contentAlignment = Alignment.Center) {
-            Text(e.rank.fa(), style = MaterialTheme.typography.labelLarge, color = if (medal != null) Color(0xFF10231A) else c.sub)
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (e.me) c.ac else c.bg),
+            contentAlignment = Alignment.Center) {
+            Text(e.rank.fa(), style = MaterialTheme.typography.labelLarge, color = if (e.me) Color.White else c.sub)
         }
-        Text(
-            e.name + if (e.me) " (تو)" else "", style = MaterialTheme.typography.bodyLarge, color = c.tx,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        Text(valueText(e.value, m), style = MaterialTheme.typography.labelLarge, color = if (e.me) c.ac else c.sub, maxLines = 1)
+        Text(e.name + if (e.me) " (تو)" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(valueText(e.value, m), style = MaterialTheme.typography.labelLarge,
+            color = if (e.me) c.ac else c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
