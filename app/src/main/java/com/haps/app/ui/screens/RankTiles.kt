@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.fa
+import com.haps.app.util.formatMinutes
 
 internal data class RankTile(
     val rank: Int, val name: String, val value: Int, val activity: String = "off",
@@ -90,7 +91,7 @@ private fun RankTileCard(entry: RankTile, metric: Metric, modifier: Modifier) {
     val name = entry.name.ifBlank { "عضو هاپس" }
     val fullValue = valueText(entry.value, metric)
     val compact = when (metric) {
-        Metric.MINUTES -> ((entry.value / 60).toString() + ":" + (entry.value % 60).toString().padStart(2, '0')).fa()
+        Metric.MINUTES -> formatMinutes(entry.value)
         Metric.TESTS -> entry.value.fa() + " تست"
     }
     BoxWithConstraints(
@@ -140,7 +141,11 @@ private fun RankGlyph(symbol: RankSymbol, ink: Color, modifier: Modifier) {
                 drawLine(ink, Offset(x, y), Offset(endX, endY), stroke.width, StrokeCap.Round)
             fun circle(x: Float, y: Float, r: Float) = drawCircle(ink, r, Offset(x, y), style = stroke)
             fun path(vararg points: Pair<Float, Float>) {
-                points.zipWithNext().forEach { (a, b) -> line(a.first, a.second, b.first, b.second) }
+                for (index in 1 until points.size) {
+                    val from = points[index - 1]
+                    val to = points[index]
+                    line(from.first, from.second, to.first, to.second)
+                }
             }
             when (symbol) {
                 RankSymbol.BOOK -> {
