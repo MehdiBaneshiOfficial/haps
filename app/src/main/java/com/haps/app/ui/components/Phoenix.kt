@@ -36,7 +36,11 @@ import com.haps.app.R
 import com.haps.app.domain.CoachMood
 import com.haps.app.ui.theme.Clay
 
-/** The Haps phoenix mark, paired with a symbol for each mood. */
+/**
+ * The Haps mascot: a cartoon phoenix (قفنوس). One sticker per mood; screens pick the mood that matches
+ * what is happening (goal reached, reading, sleeping, empty screen...). Duolingo-owl style: it appears at
+ * emotional moments only, never as a popup.
+ */
 enum class PhoenixMood(@DrawableRes val res: Int) {
     HAPPY(R.drawable.phoenix_happy),         // wings open: goal reached, session finished
     FOCUSED(R.drawable.phoenix_focused),     // determined: timer running, "let's go"
@@ -59,31 +63,28 @@ fun CoachMood.phoenix() = when (this) {
     CoachMood.SURPRISED -> PhoenixMood.SURPRISED
 }
 
-/** Render the vector phoenix at the size specified by [modifier]. */
+/** The phoenix sticker. Size it with [modifier] (it scales to fit). Idles with a soft bob (or "breathes" while asleep). */
 @Composable
 fun Phoenix(mood: PhoenixMood, modifier: Modifier = Modifier, animate: Boolean = true) {
-    val motion = if (animate) {
-        val transition = rememberInfiniteTransition(label = "phoenix")
-        val phase by transition.animateFloat(
-            initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                tween(if (mood == PhoenixMood.SLEEPING) 2600 else 1700, easing = FastOutSlowInEasing),
-                RepeatMode.Reverse,
-            ),
-            label = "bob",
-        )
-        Modifier.graphicsLayer {
-            if (mood == PhoenixMood.SLEEPING) {
-                transformOrigin = TransformOrigin(0.5f, 1f)
-                scaleX = 1f + phase * 0.02f
-                scaleY = scaleX
-            } else {
-                translationY = -phase * 2.dp.toPx()
-            }
-        }
-    } else Modifier
+    val t = rememberInfiniteTransition(label = "phoenix")
+    val p by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(if (mood == PhoenixMood.SLEEPING) 2600 else 1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bob",
+    )
     Crossfade(
-        targetState = mood, label = "mood", modifier = modifier.then(motion),
+        targetState = mood, label = "mood",
+        modifier = modifier.graphicsLayer {
+            if (animate) {
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                if (mood == PhoenixMood.SLEEPING) {
+                    val s = 1f + p * 0.03f
+                    scaleX = s; scaleY = s
+                } else {
+                    translationY = -p * 5.dp.toPx()
+                }
+            }
+        },
     ) { m ->
         Image(painterResource(m.res), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     }

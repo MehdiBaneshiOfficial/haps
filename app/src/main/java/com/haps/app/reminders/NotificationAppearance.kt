@@ -39,15 +39,13 @@ internal object NotificationAppearance {
             .setColor(LAPIS)
             .setContentTitle(title)
             .setContentText(summary)
-        val mascot = Notifications.mascot(context, pose.res)
-        if (mascot != null) builder.setLargeIcon(mascot)
+        Notifications.mascot(context, pose.res)?.let { builder.setLargeIcon(it) }
 
         if (compact) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
             if (context.resources.configuration.fontScale <= 1.15f) {
                 val card = RemoteViews(context.packageName, R.layout.notification_haps_compact).apply {
-                    if (mascot != null) setImageViewBitmap(R.id.haps_notice_mascot, mascot)
-                    else setImageViewResource(R.id.haps_notice_mascot, pose.res)
+                    setImageViewResource(R.id.haps_notice_mascot, pose.res)
                     setTextViewText(R.id.haps_notice_title, title)
                     setTextViewText(R.id.haps_notice_body, summary)
                 }

@@ -1,8 +1,0 @@
-<!-- Generated from artwork/icons. Edit the SVG source, then run build_vectors.py. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
-    <path android:pathData="M32 3 L49 8 L59 21 L61 38 L53 52 L40 60 H24 L11 52 L3 38 L5 21 L15 8 Z" android:fillColor="#493761" android:strokeColor="#D8BAFF" android:strokeWidth="2.1" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M32 9 L45 13 L53 23 L55 36 L49 47 L38 54 H26 L15 47 L9 36 L11 23 L19 13 Z" android:fillColor="#00000000" android:strokeColor="#D8BAFF" android:strokeWidth="0.85" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M13 40 L32 52 L51 40 L49 47 L38 54 H26 L15 47 Z" android:fillColor="#D8BAFF" android:fillAlpha="0.16" />
-    <path android:pathData="M28 34 C18 33 12 25 10 16 C18 18 24 22 28 27 C29 21 34 17 42 17 L39 13 L47 15 L43 20 C41 25 38 29 34 31 C33 38 30 43 23 48 L25 40 C21 43 17 44 14 43 C20 40 24 38 28 34 Z" android:fillColor="#D8BAFF" />
-    <path android:pathData="M18 29 C21 31 25 33 28 33" android:fillColor="#00000000" android:strokeColor="#493761" android:strokeWidth="1.25" android:strokeLineCap="round" android:strokeLineJoin="round" />
-</vector>
