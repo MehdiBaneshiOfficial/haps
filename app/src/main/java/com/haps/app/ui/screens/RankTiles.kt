@@ -19,12 +19,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haps.app.ui.theme.Clay
@@ -38,20 +38,22 @@ internal data class RankTile(
 )
 
 @Composable
-internal fun RankTiles(entries: List<RankTile>, metric: Metric) {
+internal fun RankTiles(entries: List<RankTile>, metric: Metric, title: String, subtitle: String? = null) {
     val c = Clay.c
     val shape = RoundedCornerShape(22.dp)
     var visibleCount by rememberSaveable { mutableIntStateOf(60) }
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(c.tint).border(1.dp, c.line, shape).padding(8.dp)) {
-        val columns = when {
-            maxWidth >= 540.dp -> 5
-            maxWidth >= 336.dp -> 4
-            maxWidth >= 240.dp -> 3
-            else -> 2
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().clip(shape).background(c.tint).border(1.dp, c.line, shape).padding(8.dp),
+    ) {
+        val columns = if (maxWidth >= 264.dp) 4 else 3
+        Column {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = c.tx)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = c.ac) }
+            }
             entries.take(visibleCount).chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     row.forEach { entry -> RankTileCard(entry, metric, Modifier.weight(1f)) }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -64,7 +66,7 @@ internal fun RankTiles(entries: List<RankTile>, metric: Metric) {
 @Composable
 private fun RankTileCard(entry: RankTile, metric: Metric, modifier: Modifier) {
     val c = Clay.c
-    val shape = RoundedCornerShape(13.dp)
+    val shape = RoundedCornerShape(12.dp)
     val symbol = when {
         entry.activity == "group" -> RankSymbol.GROUP
         entry.activity == "rest" -> RankSymbol.REST
@@ -82,12 +84,7 @@ private fun RankTileCard(entry: RankTile, metric: Metric, modifier: Modifier) {
         RankSymbol.ORBIT -> Color(0xFFAE8FF5)
         else -> c.ac
     }
-    val rankColor = when (entry.rank) {
-        1 -> c.gold
-        2 -> Color(0xFF94A9BF)
-        3 -> Color(0xFFCE8D66)
-        else -> c.sub
-    }
+    val nameColor = if (symbol == RankSymbol.OFF) c.sub else c.tx
     val name = entry.name.ifBlank { "عضو هاپس" }
     val fullValue = valueText(entry.value, metric)
     val compact = when (metric) {
@@ -96,8 +93,7 @@ private fun RankTileCard(entry: RankTile, metric: Metric, modifier: Modifier) {
     }
     BoxWithConstraints(
         modifier.aspectRatio(1f).clip(shape)
-            .background(Brush.verticalGradient(listOf(ink.copy(alpha = if (entry.mine) 0.19f else 0.09f), c.bg)))
-            .border(1.dp, if (entry.mine) c.ac else c.line, shape)
+            .then(if (entry.mine) Modifier.background(c.tint2) else Modifier)
             .then(entry.onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier)
             .clearAndSetSemantics {
                 contentDescription = listOfNotNull("رتبهٔ " + entry.rank.fa(), name, if (entry.mine) "تو" else null,
@@ -109,18 +105,19 @@ private fun RankTileCard(entry: RankTile, metric: Metric, modifier: Modifier) {
                     }
                 }
             }
-            .padding(4.dp),
+            .padding(horizontal = 3.dp, vertical = 4.dp),
     ) {
-        val iconSize = minOf(34.dp, maxHeight * 0.37f)
-        Text(entry.rank.fa(), Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.labelSmall,
-            color = rankColor, maxLines = 1)
-        if (entry.mine || entry.owner) Text(if (entry.mine) "تو" else "مدیر", Modifier.align(Alignment.TopEnd),
-            style = MaterialTheme.typography.labelSmall, color = c.ac, maxLines = 1)
-        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+        val iconSize = minOf(54.dp, maxHeight * 0.58f)
+        if (entry.rank > 0) Text(
+            entry.rank.fa(), Modifier.align(Alignment.TopStart), style = MaterialTheme.typography.labelSmall,
+            color = if (entry.rank == 1) c.gold else c.sub, maxLines = 1,
+        )
+        Column(Modifier.fillMaxWidth().align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             RankGlyph(symbol, ink, Modifier.size(iconSize))
-            Text(name, style = MaterialTheme.typography.labelMedium, color = c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(compact, style = MaterialTheme.typography.labelMedium, color = if (entry.mine) c.ac else c.sub, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.labelLarge,
+                color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(compact, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
+                color = if (entry.mine) c.ac else nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

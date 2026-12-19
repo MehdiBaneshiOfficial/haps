@@ -94,10 +94,9 @@ internal fun GroupBoardPage(f: RankFilters, onOpen: (Int) -> Unit) {
             }
             if (ranked.isEmpty()) Hint("برای این بازه هنوز گروهی امتیاز نگرفته.")
             if (ranked.isNotEmpty()) {
-                SectionTitle("رتبه‌بندی گروه‌ها")
                 RankTiles(ranked.map { group ->
                     RankTile(group.rank, group.name, group.value, activity = "group", mine = group.mine) { onOpen(group.id) }
-                }, m)
+                }, m, "رتبه‌بندی گروه‌ها")
             }
             Text(
                 "امتیاز هر گروه میانگین اعضای آن است تا گروه‌های شلوغ‌تر برنده‌ی خودکار نباشند. فقط گروه‌های عمومی با دست‌کم ۲ عضو در جدول می‌آیند.",
@@ -345,8 +344,6 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
                 if (d.member) {
                     val prefs = com.haps.app.ui.sharingPreferences(ctx)
                     var sharing by remember(id) { mutableStateOf(prefs.getBoolean("presence_$id", false)) }
-                    val studying = d.entries.count { it.activity == "study" }
-                    Text(studying.fa() + " نفر در حال مطالعه", style = MaterialTheme.typography.labelLarge, color = c.ac)
                     NavText(if (sharing) "خاموش کردن نمایش وضعیت من" else "نمایش وضعیت من برای این گروه") {
                         sharing = !sharing
                         prefs.edit().putBoolean("presence_$id", sharing).apply()
@@ -357,6 +354,7 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
                 }
 
                 FilterBar(f, onFilters)
+                if (d.member) RankingFocus()
 
                 Row(Modifier.fillMaxWidth().clay(20.dp, 4.dp, fill = c.tint2).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.weight(1f)) {
@@ -372,7 +370,7 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
                 RankTiles(d.entries.map { e ->
                     RankTile(e.rank, e.name, e.value, e.activity, e.todayMinutes, e.me, e.owner,
                         onClick = if (d.owner && !e.me) { { confirm = Confirm.Kick(e) } } else null)
-                }, m)
+                }, m, "اعضای گروه", if (d.member) d.entries.count { it.activity == "study" }.fa() + " نفر در حال مطالعه" else null)
 
                 if (d.member && d.code != null) InviteCard(d, ctx)
 

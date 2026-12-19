@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +49,9 @@ import kotlinx.coroutines.delay
 import com.haps.app.online.publicRankPresenceKey
 import com.haps.app.ui.sharingPreferences
 import com.haps.app.AppIntents
+import com.haps.app.data.ActivityCategory
+import com.haps.app.domain.TimerMath
+import com.haps.app.timer.TimerController
 import com.haps.app.domain.MonthCalendar
 import com.haps.app.domain.RankPeriod
 import com.haps.app.domain.RankRange
@@ -151,14 +158,12 @@ private fun SignedOut(onOpenSignIn: () -> Unit, hasInvite: Boolean) {
     }
 }
 
-private val ArenaGold = Color(0xFFFFD583)
-
 @Composable
 private fun RankingHeader() {
     val c = Clay.c
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF103D35)), contentAlignment = Alignment.Center) {
-            HapsIcon(HapsIconKind.RANK, ArenaGold)
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(c.tint2), contentAlignment = Alignment.Center) {
+            HapsIcon(HapsIconKind.RANK, c.ac)
         }
         Text("رتبه‌بندی", style = MaterialTheme.typography.headlineMedium, color = c.tx)
     }
@@ -166,17 +171,34 @@ private fun RankingHeader() {
 
 @Composable
 internal fun FilterBar(f: RankFilters, onChange: (RankFilters) -> Unit) {
-    val today = LocalDate.now()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        RankDropdown(f.period.label, "بازهٔ رتبه‌بندی", Modifier.weight(0.8f),
-            RankPeriod.entries.map { item -> item.label to { onChange(f.copy(period = item)) } })
-        RankDropdown(f.metric.label, "معیار رتبه‌بندی", Modifier.weight(1.05f),
-            Metric.entries.map { item -> item.label to { onChange(f.copy(metric = item)) } })
-        RankDropdown(periodTitle(f.period, f.anchor), "تاریخ رتبه‌بندی", Modifier.weight(1.4f), listOf(
-            "بازهٔ قبل" to { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, -1, MONTHS))) },
-            "بازهٔ امروز" to { onChange(f.copy(anchor = today)) },
-            "بازهٔ بعد" to { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, 1, MONTHS))) },
-        ), showFullLabel = true)
+    val c = Clay.c
+    val shape = RoundedCornerShape(15.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(shape).background(c.tint).selectableGroup().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            RankPeriod.entries.forEach { period ->
+                val selected = period == f.period
+                Box(
+                    Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(11.dp))
+                        .then(if (selected) Modifier.background(c.tint2) else Modifier)
+                        .selectable(selected = selected, role = Role.Tab) { onChange(f.copy(period = period)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(period.label, style = MaterialTheme.typography.labelLarge, color = if (selected) c.tx else c.sub)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RankDropdown(f.metric.label, "معیار رتبه‌بندی", Modifier.weight(1f),
+                Metric.entries.map { item -> item.label to { onChange(f.copy(metric = item)) } })
+            RankDropdown(periodTitle(f.period, f.anchor), "تاریخ رتبه‌بندی", Modifier.weight(1.6f), listOf(
+                "بازهٔ قبل" to { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, -1, MONTHS))) },
+                "بازهٔ امروز" to { onChange(f.copy(anchor = LocalDate.now())) },
+                "بازهٔ بعد" to { onChange(f.copy(anchor = RankRange.shift(f.period, f.anchor, 1, MONTHS))) },
+            ), showFullLabel = true)
+        }
     }
 }
 
@@ -211,7 +233,33 @@ private fun RankDropdown(
     }
 }
 
-/** Individual ranking: top 50 plus the user's own place. */
+@Composable
+internal fun RankingFocus() {
+    val timer by TimerController.session.collectAsStateWithLifecycle()
+    val study = timer?.takeIf { it.category == ActivityCategory.STUDY } ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val elapsed by produceState(0L, study.startMillis, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = ((System.currentTimeMillis() - study.startMillis) / 1_000L).coerceAtLeast(0L)
+                delay(1_000L)
+            }
+        }
+    }
+    val c = Clay.c
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(c.tint2).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("زمان مطالعهٔ جاری", style = MaterialTheme.typography.labelLarge, color = c.sub)
+            Text(TimerMath.formatClock(elapsed), style = MaterialTheme.typography.headlineMedium, color = c.tx)
+        }
+        HapsIcon(HapsIconKind.TIMER, c.ac, iconSize = 34.dp)
+    }
+}
+/** Individual ranking and the user's own place. */
 @Composable
 private fun Board(f: RankFilters) {
     val c = Clay.c
@@ -245,15 +293,14 @@ private fun Board(f: RankFilters) {
         }
         is LeaderResult.Ok -> {
             val ranked = r.data.entries.sortedBy { it.rank }
+            RankingFocus()
             MyCard(r.data, m)
             if (ranked.isEmpty()) Hint("برای این بازه هنوز رکوردی ثبت نشده.")
             else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("جدول رقابت", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.tx)
-                    Text(ranked.count { it.activity == "study" }.fa() + " نفر در حال مطالعه",
-                        style = MaterialTheme.typography.labelMedium, color = c.ac)
-                }
-                RankTiles(ranked.map { RankTile(it.rank, it.name, it.value, it.activity, it.todayMinutes, mine = it.me) }, m)
+                RankTiles(
+                    ranked.map { RankTile(it.rank, it.name, it.value, it.activity, it.todayMinutes, mine = it.me) },
+                    m, "رقابت فردی", ranked.count { it.activity == "study" }.fa() + " نفر در حال مطالعه",
+                )
             }
             if (r.data.total > ranked.size) Text(
                 "نمایش " + ranked.size.fa() + " نفر برتر از " + r.data.total.fa() + " نفر",
