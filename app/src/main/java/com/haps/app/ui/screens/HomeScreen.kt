@@ -69,7 +69,7 @@ import com.haps.app.ui.components.clay
 import com.haps.app.ui.components.clayAccent
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.LocalSettings
-import com.haps.app.domain.CurriculumBank
+import com.haps.app.ui.components.rememberCurriculumBank
 import com.haps.app.ui.components.curriculumSubjects
 import com.haps.app.util.PersianDate
 import com.haps.app.util.fa
@@ -254,8 +254,7 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
     }
 
     if (pickSubject) {
-        val context = LocalContext.current
-        val bank = remember(context) { CurriculumBank.load(context) }
+        val bank = rememberCurriculumBank()
         val scope by LocalSettings.curriculum.collectAsStateWithLifecycle()
         val available = remember(bank, scope, subjects) { curriculumSubjects(bank, scope, subjects) }
         AlertDialog(

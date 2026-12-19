@@ -35,18 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haps.app.domain.SubjectDef
-import com.haps.app.domain.CurriculumBank
+import com.haps.app.ui.components.rememberCurriculumBank
 import com.haps.app.domain.CurriculumScope
 import com.haps.app.util.LocalSettings
 import com.haps.app.domain.Subjects
-import com.haps.app.domain.Track
 import com.haps.app.ui.MainViewModel
 import com.haps.app.ui.components.HapsButton
 import com.haps.app.ui.components.HapsInput
@@ -63,27 +61,19 @@ import com.haps.app.ui.theme.Clay
 @Composable
 fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
     val c = Clay.c
-    val context = LocalContext.current
-    val bank = remember(context) { CurriculumBank.load(context) }
+    val bank = rememberCurriculumBank()
     var grade by rememberSaveable { mutableStateOf(0) }
-    var trackName by rememberSaveable { mutableStateOf<String?>(null) }
-    val track = Track.entries.firstOrNull { it.name == trackName }
-    val scope = when {
-        grade == 9 -> CurriculumScope(9, null)
-        grade in 10..12 && track != null -> CurriculumScope(grade, track)
-        else -> null
-    }
-    val chosen = remember(scope) {
-        mutableStateListOf<SubjectDef>().also { list ->
-            val books = bank.books(scope)
-            if (books.isNotEmpty()) list.addAll(books.mapIndexed { i, book -> book.subject(i) })
-            else if (scope != null && track != null) list.addAll(Subjects.defaults(track))
-        }
-    }
+    var scopeKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = CurriculumScope.fromKey(scopeKey)
+    val available = remember(bank, scope) { bank.books(scope).mapIndexed { i, book -> book.subject(i) } }
+    val removed = remember(scope) { mutableStateListOf<String>() }
+    val custom = remember(scope) { mutableStateListOf<SubjectDef>() }
+    val chosen = available.filter { it.id !in removed } + custom
     var draft by remember { mutableStateOf("") }
 
     fun back() {
-        if (grade == 9 || track == null) grade = 0 else trackName = null
+        if (scope != null && bank.tracks(grade).size > 1) scopeKey = null
+        else { grade = 0; scopeKey = null }
     }
     BackHandler(enabled = grade != 0) { back() }
     Column(
@@ -105,26 +95,33 @@ fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium, color = c.sub, textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(20.dp))
-                if (grade == 0) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CurriculumScope.grades.forEach { (number, label) ->
-                        FilterChip(selected = false, onClick = { grade = number }, label = { Text(label) })
+                if (grade == 0) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        bank.grades.forEach { (number, label) ->
+                            val tracks = bank.tracks(number)
+                            FilterChip(selected = false, enabled = tracks.isNotEmpty(), onClick = {
+                                grade = number
+                                tracks.singleOrNull()?.let { scopeKey = CurriculumScope(number, it.id).key }
+                            }, label = { Text(label) })
+                        }
                     }
-                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Track.entries.forEach { t ->
-                        Column(
-                            Modifier.fillMaxWidth().clay(20.dp, 4.dp).clip(RoundedCornerShape(20.dp))
-                                .clickable { trackName = t.name }.padding(horizontal = 18.dp, vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(t.label, style = MaterialTheme.typography.titleMedium, color = c.tx)
-                            Text(t.hint, style = MaterialTheme.typography.labelMedium, color = c.sub)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        bank.tracks(grade).forEach { track ->
+                            Column(
+                                Modifier.fillMaxWidth().clay(20.dp, 4.dp).clip(RoundedCornerShape(20.dp))
+                                    .clickable { scopeKey = CurriculumScope(grade, track.id).key }
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                            ) {
+                                Text(track.name, style = MaterialTheme.typography.titleMedium, color = c.tx)
+                            }
                         }
                     }
                 }
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 28.dp)) {
-                Text(listOfNotNull(scope.gradeLabel, scope.track?.label).joinToString(" · "), style = MaterialTheme.typography.headlineSmall, color = c.tx)
+                Text(bank.scopeName(scope), style = MaterialTheme.typography.headlineSmall, color = c.tx)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "روی درسی که نمی‌خوای بزن تا برداشته بشه. درس دیگه‌ای داری؟ پایین اضافه‌اش کن.",
@@ -132,13 +129,13 @@ fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
                 )
                 Spacer(Modifier.height(18.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    chosen.toList().forEach { d -> SubjectChip(d) { chosen.remove(d) } }
+                    chosen.forEach { d -> SubjectChip(d) { if (!custom.remove(d)) removed.add(d.id) } }
                 }
                 Spacer(Modifier.height(18.dp))
                 fun addDraft() {
                     val name = draft.trim()
                     if (name.isNotEmpty() && chosen.none { it.name == name }) {
-                        chosen.add(
+                        custom.add(
                             SubjectDef(
                                 Subjects.newId(System.currentTimeMillis(), chosen.map { it.id }.toSet()),
                                 name, Subjects.nextColor(chosen.map { it.color }),
@@ -151,7 +148,7 @@ fun SubjectSetupScreen(vm: MainViewModel, onDone: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "تغییر پایه یا رشته", style = MaterialTheme.typography.labelLarge, color = c.ac,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { grade = 0; trackName = null }.padding(8.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { grade = 0; scopeKey = null }.padding(8.dp),
                 )
             }
             HapsButton("شروع", Modifier.padding(vertical = 16.dp), enabled = chosen.isNotEmpty()) {

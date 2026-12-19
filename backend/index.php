@@ -18,8 +18,10 @@ require __DIR__ . '/src/rules.php';
 require __DIR__ . '/src/routes.php';
 require __DIR__ . '/src/groups.php';
 require __DIR__ . '/src/pull.php';
+require __DIR__ . '/src/curriculum.php';
+require __DIR__ . '/src/curriculum-admin.php';
 
-$base = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
+$base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
 $path = '/' . trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen($base)), '/');
 $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'OPTIONS') { http_response_code(204); exit; }
@@ -27,6 +29,8 @@ if ($method === 'OPTIONS') { http_response_code(204); exit; }
 try {
     if ($method === 'GET' && $path === '/logs') serve_logs();
     if ($method === 'GET' && $path === '/health') serve_health();
+    if ($method === 'GET' && $path === '/curriculum') out(curriculum_read());
+    if ($path === '/admin/curriculum') curriculum_admin($method, $base . '/admin/curriculum');
     route($method, $path);
 } catch (Throwable $e) {
     log_exception($e, "$method $path");

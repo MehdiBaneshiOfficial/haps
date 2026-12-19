@@ -17,60 +17,70 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.data.SubjectEntity
 import com.haps.app.domain.CurriculumBank
 import com.haps.app.domain.CurriculumBook
 import com.haps.app.domain.CurriculumScope
 import com.haps.app.domain.CurriculumSelection
-import com.haps.app.domain.Track
 import com.haps.app.domain.Subjects
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.LocalSettings
 
 internal fun curriculumSubjects(bank: CurriculumBank, scope: CurriculumScope?, personal: List<SubjectEntity>): List<SubjectEntity> {
     val books = bank.books(scope)
-    if (books.isEmpty()) return personal
+    if (!bank.isPublished && books.isEmpty()) return personal
     val known = books.mapIndexed { index, book ->
         val def = book.subject(index)
         val saved = personal.firstOrNull { it.id == def.id }
         SubjectEntity(def.id, def.name, saved?.color ?: def.color, index)
     }
-    return known + personal.filter { it.id !in bank.subjectIds }
+    val custom = personal.filter {
+        it.id !in bank.subjectIds && !it.id.startsWith("book_") &&
+            (!bank.isPublished || Subjects.legacyName(it.id) == null)
+    }
+    return if (scope == null) personal.filter { it in custom || it.id in bank.subjectIds } else known + custom
+}
+
+@Composable
+internal fun rememberCurriculumBank(): CurriculumBank {
+    val context = LocalContext.current.applicationContext
+    val fallback = remember(context) { CurriculumBank.load(context) }
+    val published by CurriculumBank.updates.collectAsStateWithLifecycle()
+    LaunchedEffect(context) { CurriculumBank.refresh(context) }
+    return published ?: fallback
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CurriculumScopePicker(scope: CurriculumScope?, onPick: (CurriculumScope) -> Unit) {
+internal fun CurriculumScopePicker(bank: CurriculumBank, scope: CurriculumScope?, onPick: (CurriculumScope) -> Unit) {
     val c = Clay.c
     var expanded by rememberSaveable { mutableStateOf(false) }
     var grade by rememberSaveable(scope?.key) { mutableIntStateOf(scope?.grade ?: 0) }
     Column {
         TextButton(onClick = { expanded = !expanded }) {
-            Text(scope?.let { listOfNotNull(it.gradeLabel, it.track?.label).joinToString(" · ") + " · تغییر پایه و رشته" }
-                ?: "انتخاب پایه و رشته", color = c.ac)
+            Text(scope?.let { bank.scopeName(it) + " · تغییر پایه و رشته" } ?: "انتخاب پایه و رشته", color = c.ac)
         }
         if (expanded) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CurriculumScope.grades.forEach { (number, label) ->
-                    FilterChip(selected = grade == number, onClick = {
+                bank.grades.forEach { (number, label) ->
+                    val tracks = bank.tracks(number)
+                    FilterChip(selected = grade == number, enabled = tracks.isNotEmpty(), onClick = {
                         grade = number
-                        if (number == 9) {
-                            onPick(CurriculumScope(9, null))
+                        val single = tracks.singleOrNull()
+                        if (single != null) {
+                            onPick(CurriculumScope(number, single.id))
                             expanded = false
-                        } else if (scope?.track != null) {
-                            onPick(CurriculumScope(number, scope.track))
                         }
                     }, label = { Text(label) })
                 }
             }
-            if (grade in 10..12) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Track.entries.forEach { track ->
-                        FilterChip(selected = scope?.let { it.grade == grade && it.track == track } == true, onClick = {
-                            onPick(CurriculumScope(grade, track))
-                            expanded = false
-                        }, label = { Text(track.label) })
-                    }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                bank.tracks(grade).forEach { track ->
+                    FilterChip(selected = scope?.let { it.grade == grade && it.trackId == track.id } == true, onClick = {
+                        onPick(CurriculumScope(grade, track.id))
+                        expanded = false
+                    }, label = { Text(track.name) })
                 }
             }
             if (scope != null && LocalSettings.curriculum.value != scope) {
@@ -94,7 +104,7 @@ internal fun CurriculumTopics(
     val context = LocalContext.current
     val c = Clay.c
     val chapters = book?.chapters.orEmpty()
-    val legacyPrefix = selection.scope?.gradeLabel.orEmpty() + "|"
+    val legacyPrefix = selection.scope?.let { CurriculumScope.defaultGrades[it.grade] }.orEmpty() + "|"
     val key = selection.scope?.let { "curriculum:" + it.key + "|" + (book?.id ?: subjectName) }
         ?: (legacyPrefix + subjectName)
     val prefs = remember(context) { context.getSharedPreferences("study_chapters", Context.MODE_PRIVATE) }

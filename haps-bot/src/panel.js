@@ -14,6 +14,7 @@ export const adminAwaiting = (env, id) => env.STATE.get(AWAIT(id));
 async function vHome(env) {
   const S = await getSettings(env), g = await getGroups(env);
   const unbound = GROUP_KEYS.filter(k => !g[k]).length;
+  const catalogUrl = (env.HOST_URL || "https://mehdibaneshi.ir/haps").replace(/\/+$/, "") + "/admin/curriculum";
   return {
     text: `🛠 پنل مدیریت کمپ هاپس${unbound ? `\n\n⚠️ ${fa(unbound)} گروه هنوز ثبت نشده` : ''}\n\nسقف پیام روزانه: ${S.perDay ? fa(S.perDay) : 'نامحدود'} · ضدفلود: ${fa(S.perMinute)}/دقیقه · هفته‌ی آزمایشی: ${fa(S.trialDays)} روز`,
     kb: [
@@ -21,6 +22,7 @@ async function vHome(env) {
       [b('⚙️ محدودیت‌ها', 'a:lim'), b('🛡 فیلترها', 'a:flt')],
       [b('🏅 تیم‌ها', 'a:tr'), b('🗂 گروه‌ها', 'a:gr')],
       [b('📜 پیش‌نمایش قوانین', 'a:ru')],
+      [{ text: 'بانک درس‌ها و سرفصل‌ها', url: catalogUrl }],
     ],
   };
 }

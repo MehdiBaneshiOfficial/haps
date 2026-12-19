@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.haps.app.ui.components.HapsInput
 import com.haps.app.ui.theme.Clay
-import com.haps.app.domain.CurriculumBank
+import com.haps.app.ui.components.rememberCurriculumBank
 import com.haps.app.domain.CurriculumSelection
 import com.haps.app.domain.Subjects
 import com.haps.app.ui.components.CurriculumScopePicker
@@ -37,7 +37,6 @@ import com.haps.app.util.fa
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.RecallGrade
@@ -100,10 +99,9 @@ internal fun StudySessionForm(vm: MainViewModel) {
     val session by vm.finishedStudy.collectAsStateWithLifecycle()
     val part = session ?: return
     val subjects by vm.subjects.collectAsStateWithLifecycle()
-    val ctx = LocalContext.current
     val c = Clay.c
     key(part.startMillis) {
-        val bank = remember(ctx) { CurriculumBank.load(ctx) }
+        val bank = rememberCurriculumBank()
         var encoded by rememberSaveable { mutableStateOf(CurriculumSelection(LocalSettings.curriculum.value).encode()) }
         var subjectId by rememberSaveable { mutableStateOf(part.subject) }
         var typedSubject by rememberSaveable { mutableStateOf("") }
@@ -124,7 +122,7 @@ internal fun StudySessionForm(vm: MainViewModel) {
         val subject = book?.name ?: subjects.firstOrNull { it.id == subjectId }?.name
             ?: subjectId?.let(Subjects::legacyName) ?: typedSubject
         val chapter = selection.chapter
-        val grade = selection.scope?.gradeLabel.orEmpty()
+        val grade = selection.scope?.let { bank.gradeName(it.grade) }.orEmpty()
         var count by rememberSaveable { mutableIntStateOf(0) }
         var kind by rememberSaveable { mutableStateOf("test") }
         var recall by rememberSaveable { mutableStateOf<String?>(null) }
@@ -154,7 +152,7 @@ internal fun StudySessionForm(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("جزئیات مطالعه", style = MaterialTheme.typography.titleMedium, color = c.tx)
-                CurriculumScopePicker(selection.scope) { scope ->
+                CurriculumScopePicker(bank, selection.scope) { scope ->
                     if (scope != selection.scope) {
                         if (subjectId?.let { it in bank.subjectIds } == true && bank.book(scope, subjectId) == null) subjectId = null
                         select(CurriculumSelection(scope))
@@ -241,7 +239,7 @@ internal fun StudySessionForm(vm: MainViewModel) {
                         onClick = {
                             val result = JSONObject().put("grade", grade).put("subject", subject.trim())
                                 .put("chapter", chapter.trim()).put("topic", selection.topic.trim())
-                                .putOpt("track", selection.scope?.track?.name)
+                                .putOpt("track", selection.scope?.trackId)
                                 .put("tests", if (count > 0 && kind == "test") count else null)
                                 .put("written", if (count > 0 && kind == "written") count else null)
                                 .put("start", part.startMillis).put("end", vm.finishedAt)

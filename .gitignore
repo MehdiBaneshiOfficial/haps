@@ -17,3 +17,6 @@ app/release/
 
 # server secrets
 backend/config.php
+
+backend/src/curriculum-password.local.php
+backend/src/curriculum-published.local.json*

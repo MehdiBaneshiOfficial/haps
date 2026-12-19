@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -61,7 +60,7 @@ import com.haps.app.data.ActivityStatus
 import com.haps.app.data.RecurrenceRuleEntity
 import com.haps.app.data.SubjectEntity
 import com.haps.app.domain.Subjects
-import com.haps.app.domain.CurriculumBank
+import com.haps.app.ui.components.rememberCurriculumBank
 import com.haps.app.domain.CurriculumSelection
 import com.haps.app.ui.components.CurriculumScopePicker
 import com.haps.app.ui.components.CurriculumTopics
@@ -102,8 +101,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
     val now by vm.now.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
     val subjects by vm.subjects.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val bank = remember(context) { CurriculumBank.load(context) }
+    val bank = rememberCurriculumBank()
     var curriculum by remember(req.id) { mutableStateOf(CurriculumSelection(LocalSettings.curriculum.value)) }
     val available = remember(bank, curriculum.scope, subjects) { curriculumSubjects(bank, curriculum.scope, subjects) }
     val isNew = req.id == 0L
@@ -282,7 +280,7 @@ fun QuickEditorSheet(vm: MainViewModel, req: EditorRequest, onClose: () -> Unit)
 
             if (!nonStudy) {
                 // Step 1 — subject: wrapping colour chips, all visible at once.
-                CurriculumScopePicker(curriculum.scope) { scope ->
+                CurriculumScopePicker(bank, curriculum.scope) { scope ->
                     if (curriculum.scope != scope) {
                         curriculum = CurriculumSelection(scope)
                         if (subject?.let { it in bank.subjectIds } == true && bank.book(scope, subject) == null) subject = null
