@@ -28,6 +28,7 @@ import com.haps.app.ui.theme.Clay
 import com.haps.app.ui.theme.HapsTheme
 import com.haps.app.ui.theme.isDark
 import com.haps.app.util.fa
+import com.haps.app.util.toPersianDigits
 import com.haps.app.util.formatDuration
 import com.haps.app.util.persianDayInitial
 import kotlinx.coroutines.Dispatchers
@@ -236,7 +237,7 @@ class PhoneControlActivity : ComponentActivity() {
                                 }
                                 if (deadline != null) {
                                     val time = android.text.format.DateFormat.getTimeFormat(this@PhoneControlActivity).format(deadline)
-                                    Text(("تا " + time + " محدود است").fa(), color = c.sub, style = MaterialTheme.typography.labelSmall)
+                                    Text(("تا " + time + " محدود است").toPersianDigits(), color = c.sub, style = MaterialTheme.typography.labelSmall)
                                 }
                                 if (limited) {
                                     val enabled = remember(app.pkg, revision) { PhoneControl.educationAllowed(this@PhoneControlActivity, app.pkg) }

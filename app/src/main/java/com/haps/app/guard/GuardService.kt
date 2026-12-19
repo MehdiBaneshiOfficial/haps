@@ -17,6 +17,7 @@ import android.widget.*
 import androidx.core.app.NotificationCompat
 import com.haps.app.domain.PhoneBudget
 import com.haps.app.util.fa
+import com.haps.app.util.toPersianDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -227,7 +228,7 @@ class GuardService : Service() {
                     timeUp(current.app.pkg)
                 } else {
                     val seconds = (left + 999) / 1000
-                    val clock = "%d:%02d".format(seconds / 60, seconds % 60).fa()
+                    val clock = "%d:%02d".format(seconds / 60, seconds % 60).toPersianDigits()
                     chip?.text = if (current.education) "درس · " + clock else "⏳ " + clock
                 }
                 return
@@ -364,7 +365,7 @@ class GuardService : Service() {
     private fun reflect(pending: Feedback, foreground: String) {
         gatePackage = foreground
         val minutes = pending.millis / 60_000L
-        val duration = if (minutes > 0) minutes.toString().fa() + " دقیقه" else "کمتر از یک دقیقه"
+        val duration = if (minutes > 0) minutes.toString().toPersianDigits() + " دقیقه" else "کمتر از یک دقیقه"
         val input = styledInput("اگه خواستی، دلیلش را بنویس.")
         fun save(worthIt: Boolean) {
             val prefs = getSharedPreferences("guard", MODE_PRIVATE)
