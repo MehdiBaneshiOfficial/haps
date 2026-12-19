@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +42,6 @@ import com.haps.app.online.GroupBoard
 import com.haps.app.online.GroupDetail
 import com.haps.app.online.GroupMemberEntry
 import com.haps.app.online.GroupPreview
-import com.haps.app.online.GroupRankEntry
 import com.haps.app.online.MyGroup
 import com.haps.app.online.OnlineManager
 import com.haps.app.online.Res
@@ -52,6 +50,10 @@ import com.haps.app.ui.components.HapsInput
 import com.haps.app.ui.components.clay
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.fa
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // ------------------------------------------------------------------------------------------------ group ranking page
@@ -83,10 +85,7 @@ internal fun GroupBoardPage(f: RankFilters, onOpen: (Int) -> Unit) {
         }
         is Res.Ok<GroupBoard> -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val ranked = r.data.entries.sortedBy { it.rank }
-            val podium = ranked.take(3).map { group ->
-                PodiumEntry(group.rank, group.name, group.value, if (group.mine) "گروه تو" else null) { onOpen(group.id) }
-            }
-            if (podium.isNotEmpty()) CompetitionPodium(podium, m, "سکوی گروه‌ها", "میانگین هر عضو")
+
             SectionTitle("گروه‌های من")
             if (r.data.mine.isEmpty()) {
                 Text("هنوز عضو هیچ گروهی نیستی. یکی بساز یا با کد دعوت دوستت وارد شو.", style = MaterialTheme.typography.bodySmall, color = c.sub)
@@ -94,11 +93,11 @@ internal fun GroupBoardPage(f: RankFilters, onOpen: (Int) -> Unit) {
                 r.data.mine.forEach { MyGroupCard(it, m) { onOpen(it.id) } }
             }
             if (ranked.isEmpty()) Hint("برای این بازه هنوز گروهی امتیاز نگرفته.")
-            if (ranked.size > 3) {
-                SectionTitle("جدول گروه‌ها")
-                Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ranked.drop(3).forEach { GroupRow(it, m) { onOpen(it.id) } }
-                }
+            if (ranked.isNotEmpty()) {
+                SectionTitle("رتبه‌بندی گروه‌ها")
+                RankTiles(ranked.map { group ->
+                    RankTile(group.rank, group.name, group.value, activity = "group", mine = group.mine) { onOpen(group.id) }
+                }, m)
             }
             Text(
                 "امتیاز هر گروه میانگین اعضای آن است تا گروه‌های شلوغ‌تر برنده‌ی خودکار نباشند. فقط گروه‌های عمومی با دست‌کم ۲ عضو در جدول می‌آیند.",
@@ -144,27 +143,6 @@ private fun MyGroupCard(g: MyGroup, m: Metric, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun GroupRow(e: GroupRankEntry, m: Metric, onClick: () -> Unit) {
-    val c = Clay.c
-    val medal = when (e.rank) { 1 -> c.gold; 2 -> Color(0xFFC3CAD2); 3 -> Color(0xFFD99A5B); else -> null }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (e.mine) Modifier.background(c.tint2) else Modifier)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(medal ?: c.tint), contentAlignment = Alignment.Center) {
-            Text(e.rank.fa(), style = MaterialTheme.typography.labelLarge, color = if (medal != null) Color(0xFF10231A) else c.sub)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(e.name + if (e.mine) " (گروه تو)" else "", style = MaterialTheme.typography.bodyLarge, color = c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${e.members.fa()} عضو", style = MaterialTheme.typography.labelSmall, color = c.sub)
-        }
-        Text(valueText(e.value, m), style = MaterialTheme.typography.labelLarge, color = if (e.mine) c.ac else c.sub, maxLines = 1)
-    }
-}
-
-// ------------------------------------------------------------------------------------------------ create / join dialogs
 
 @Composable
 private fun CreateGroupDialog(onDismiss: () -> Unit, onCreated: (Int) -> Unit) {
@@ -317,10 +295,18 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
     val m = f.metric
     val (from, to) = f.bounds()
 
-    LaunchedEffect(id, f, reload) {
-        loading = true
-        result = OnlineManager.groupDetail(id, from, to, m.key)
-        loading = false
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(id, f, reload, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            loading = true
+            result = OnlineManager.groupDetail(id, from, to, m.key)
+            loading = false
+            while (true) {
+                delay(30_000)
+                val response = OnlineManager.groupDetail(id, from, to, m.key)
+                if (response is Res.Ok || result !is Res.Ok) result = response
+            }
+        }
     }
 
     /** Runs a change, then reloads; [after] runs on success (e.g. leaving the page). */
@@ -359,19 +345,11 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
                 if (d.member) {
                     val prefs = com.haps.app.ui.sharingPreferences(ctx)
                     var sharing by remember(id) { mutableStateOf(prefs.getBoolean("presence_$id", false)) }
-                    var present by remember(id) { mutableStateOf<List<String>?>(null) }
-                    LaunchedEffect(id) {
-                        while (true) {
-                            present = (OnlineManager.groupPresence(id) as? Res.Ok)?.data
-                            kotlinx.coroutines.delay(30000)
-                        }
-                    }
-                    Text(present?.let { if (it.isEmpty()) "فعلاً کسی وضعیت مطالعه‌ش رو به اشتراک نذاشته" else "در حال مطالعه · " + it.joinToString("، ") }
-                        ?: "وضعیت مطالعه در دسترس نیست", color = c.sub)
-                    NavText(if (sharing) "خاموش کردن نمایش مطالعهٔ من" else "نمایش مطالعهٔ من برای این گروه") {
+                    val studying = d.entries.count { it.activity == "study" }
+                    Text(studying.fa() + " نفر در حال مطالعه", style = MaterialTheme.typography.labelLarge, color = c.ac)
+                    NavText(if (sharing) "خاموش کردن نمایش وضعیت من" else "نمایش وضعیت من برای این گروه") {
                         sharing = !sharing
                         prefs.edit().putBoolean("presence_$id", sharing).apply()
-                        if (!sharing) scope.launch { OnlineManager.sendPresence(id, false) }
                     }
                 }
                 if (!d.member) {
@@ -391,9 +369,10 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
                     }
                 }
 
-                Column(Modifier.fillMaxWidth().clay(20.dp, 4.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    d.entries.forEach { e -> MemberRow(e, m, canRemove = d.owner && !e.me) { confirm = Confirm.Kick(e) } }
-                }
+                RankTiles(d.entries.map { e ->
+                    RankTile(e.rank, e.name, e.value, e.activity, e.todayMinutes, e.me, e.owner,
+                        onClick = if (d.owner && !e.me) { { confirm = Confirm.Kick(e) } } else null)
+                }, m)
 
                 if (d.member && d.code != null) InviteCard(d, ctx)
 
@@ -436,27 +415,6 @@ internal fun GroupDetailPage(id: Int, f: RankFilters, onFilters: (RankFilters) -
     }
 }
 
-@Composable
-private fun MemberRow(e: GroupMemberEntry, m: Metric, canRemove: Boolean, onRemove: () -> Unit) {
-    val c = Clay.c
-    val medal = when (e.rank) { 1 -> c.gold; 2 -> Color(0xFFC3CAD2); 3 -> Color(0xFFD99A5B); else -> null }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (e.me) Modifier.background(c.tint2) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(medal ?: c.tint), contentAlignment = Alignment.Center) {
-            Text(e.rank.fa(), style = MaterialTheme.typography.labelLarge, color = if (medal != null) Color(0xFF10231A) else c.sub)
-        }
-        Text(
-            e.name + (if (e.me) " (تو)" else "") + (if (e.owner) " · مدیر" else ""), style = MaterialTheme.typography.bodyLarge, color = c.tx,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        Text(valueText(e.value, m), style = MaterialTheme.typography.labelLarge, color = if (e.me) c.ac else c.sub, maxLines = 1)
-        if (canRemove) Text("حذف", style = MaterialTheme.typography.labelMedium, color = c.danger,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onRemove).padding(horizontal = 6.dp, vertical = 4.dp))
-    }
-}
 
 /** The whole invite flow: send the link, or read out the code. */
 @Composable

@@ -260,12 +260,11 @@ object OnlineManager {
     suspend fun groupDetail(id: Int, from: Long, to: Long, metric: String): Res<GroupDetail> =
         authed("GET", "/groups/$id?${range(from, to, metric)}") { GroupDetail.parse(it) }
 
-    suspend fun groupPresence(id: Int): Res<List<String>> = authed("GET", "/groups/$id/presence") {
-        val names = JSONObject(it).getJSONArray("names")
-        List(names.length()) { i -> names.getString(i) }
+    internal suspend fun sendPresence(id: Int?, activity: String, startedAt: Long = 0): Res<Unit> {
+        val path = if (id == null) "/leaderboard/presence" else "/groups/$id/presence"
+        return authed("POST", path, JSONObject().put("activity", activity)
+            .put("active", activity == "study").put("started_at", startedAt)) { }
     }
-    suspend fun sendPresence(id: Int, active: Boolean): Res<Unit> =
-        authed("POST", "/groups/$id/presence", JSONObject().put("active", active)) { }
 
     suspend fun groupPreview(code: String): Res<GroupPreview> = authed("GET", "/groups/code/$code") { GroupPreview.parse(it) }
 

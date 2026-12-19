@@ -47,6 +47,19 @@ function route($m, $p) {
     }
     if ($m === 'POST' && $p === '/sync') return sync($u);
     if ($m === 'GET' && $p === '/leaderboard') return leaderboard($u);
+    if ($m === 'POST' && $p === '/leaderboard/presence') {
+        $b = body();
+        $state = $b['activity'] ?? 'off';
+        $started = $state === 'study' ? ranking_started_at($b) : 0;
+        if (in_array($state, ['study', 'rest'], true)) {
+            db()->prepare('INSERT INTO ranking_presence (user_id, activity, seen_at, started_at) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE activity=VALUES(activity), seen_at=VALUES(seen_at), started_at=VALUES(started_at)')
+                ->execute([$u['id'], $state, time(), $started]);
+        } else {
+            db()->prepare('DELETE FROM ranking_presence WHERE user_id = ?')->execute([$u['id']]);
+        }
+        out(['ok' => true]);
+    }
     if (strpos($p, '/groups') === 0) return groups_route($m, $p, $u);
     if ($p === '/backup' || $p === '/backup/meta') header('Cache-Control: private, no-store');
     if ($p === '/backup/meta' && $m === 'GET') out(backup_meta($u['id']));
@@ -136,20 +149,43 @@ function public_name($row) {
  * The app decides the window (day / week / Jalali month) and sends its first and last epoch day (max 40 days).
  * Returns the top 50 plus the caller's own rank, even when outside the top 50. Equal values share a rank.
  */
+function ranking_today() {
+    return new DateTimeImmutable('today', new DateTimeZone('Asia/Tehran'));
+}
+
+function ranking_epoch_day(DateTimeImmutable $day) {
+    return intdiv((new DateTimeImmutable($day->format('Y-m-d'), new DateTimeZone('UTC')))->getTimestamp(), 86400);
+}
+
+function ranking_started_at($body) {
+    $started = filter_var($body['started_at'] ?? 0, FILTER_VALIDATE_INT);
+    return $started > 0 && $started <= time() ? $started : 0;
+}
+
+function ranking_study_minutes($recorded, $started, DateTimeImmutable $today) {
+    $running = $started > 0 ? intdiv(max(0, time() - max($started, $today->getTimestamp())), 60) : 0;
+    return (int)$recorded + $running;
+}
+
 function leaderboard($u) {
     $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? 0);
     if ($from <= 0 || $to < $from || $to - $from > 40) fail(422, 'bad_range');
     $metric = in_array($_GET['metric'] ?? '', ['tests', 'goal_days'], true) ? $_GET['metric'] : 'minutes';   // whitelisted: used as a column name
-    $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, SUM(s.$metric) AS v
+    $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, SUM(s.$metric) AS v,
+            MAX(p.activity) AS activity, MAX(p.started_at) AS started, MAX(t.minutes) AS today_minutes
         FROM study_days s JOIN users u ON u.id = s.user_id
+        LEFT JOIN ranking_presence p ON p.user_id = u.id AND p.seen_at > ?
+        LEFT JOIN study_days t ON t.user_id = u.id AND t.day = ?
         WHERE s.day BETWEEN ? AND ? GROUP BY u.id HAVING v > 0 ORDER BY v DESC, u.id ASC LIMIT 500");
-    $st->execute([$from, $to]);
+    $today = ranking_today();
+    $st->execute([time() - 90, ranking_epoch_day($today), $from, $to]);
     $entries = []; $prev = null; $prevRank = 0; $i = 0;
     foreach ($st->fetchAll() as $r) {
         $i++; $v = (int)$r['v'];
         $rank = ($v === $prev) ? $prevRank : $i;
         $prev = $v; $prevRank = $rank;
-        $entries[] = ['rank' => $rank, 'name' => public_name($r), 'value' => $v, 'me' => (int)$r['id'] === (int)$u['id']];
+        $entries[] = ['rank' => $rank, 'name' => public_name($r), 'value' => $v, 'me' => (int)$r['id'] === (int)$u['id'],
+            'activity' => $r['activity'] ?? 'off', 'today_minutes' => $r['activity'] === 'study' ? ranking_study_minutes($r['today_minutes'], (int)$r['started'], $today) : 0];
     }
     $q = db()->prepare("SELECT COALESCE(SUM($metric), 0) FROM study_days WHERE user_id = ? AND day BETWEEN ? AND ?");
     $q->execute([$u['id'], $from, $to]);

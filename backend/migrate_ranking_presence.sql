@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS ranking_presence (
+  user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  activity VARCHAR(8) NOT NULL,
+  seen_at BIGINT NOT NULL,
+  started_at BIGINT NOT NULL DEFAULT 0,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+ALTER TABLE study_group_members ADD COLUMN presence_started_at BIGINT NOT NULL DEFAULT 0;

@@ -153,7 +153,10 @@ object TimerController {
             .putString("pending_logs", JSONArray(pendingLogs() + rec).toString()).commit()
         if (!written) return null
         _session.value = null
-        (app as HapsApp).appScope.launch { flushPending(app) }
+        (app as HapsApp).appScope.launch {
+            flushPending(app)
+            if (s.category == ActivityCategory.STUDY) com.haps.app.online.OnlineManager.sync()
+        }
         runCatching { FocusLock.releaseTimerLock(app) }
         app.stopService(Intent(app, TimerService::class.java))
         return s

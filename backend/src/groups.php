@@ -20,9 +20,13 @@ function groups_route($m, $p, $u) {
         $gid = (int)$r[1];
         if (!group_is_member($gid, $u['id'])) fail(403, 'members_only');
         if ($m === 'POST') {
-            $active = (body()['active'] ?? false) === true;
-            db()->prepare('UPDATE study_group_members SET seen_studying=? WHERE group_id=? AND user_id=?')
-                ->execute([$active ? time() : 0, $gid, $u['id']]);
+            $b = body();
+            $state = $b['activity'] ?? (($b['active'] ?? false) === true ? 'study' : 'off');
+            // Positive timestamps remain compatible with older clients' studying-only presence list.
+            $seen = $state === 'study' ? time() : ($state === 'rest' ? -time() : 0);
+            $started = $state === 'study' ? ranking_started_at($b) : 0;
+            db()->prepare('UPDATE study_group_members SET seen_studying=?, presence_started_at=? WHERE group_id=? AND user_id=?')
+                ->execute([$seen, $started, $gid, $u['id']]);
             out(['ok' => true]);
         }
         if ($m === 'GET') {
@@ -204,16 +208,24 @@ function group_detail($u, $id) {
     $g = group_row($id);
     $member = group_is_member($id, $u['id']);
     if (!$member && (int)$g['is_public'] !== 1) fail(403, 'group_is_private');
-    $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, COALESCE(SUM(s.$metric), 0) AS v
+    $st = db()->prepare("SELECT u.id, u.full_name, u.display_name, COALESCE(SUM(s.$metric), 0) AS v,
+            MAX(m.seen_studying) AS seen, MAX(m.presence_started_at) AS started, MAX(t.minutes) AS today_minutes
         FROM study_group_members m JOIN users u ON u.id = m.user_id
         LEFT JOIN study_days s ON s.user_id = u.id AND s.day BETWEEN ? AND ?
+        LEFT JOIN study_days t ON t.user_id = u.id AND t.day = ?
         WHERE m.group_id = ? GROUP BY u.id, u.full_name, u.display_name ORDER BY v DESC, u.id ASC");
-    $st->execute([$from, $to, $id]);
+    $today = ranking_today();
+    $st->execute([$from, $to, ranking_epoch_day($today), $id]);
+    $cutoff = time() - 90;
     $rows = [];
     $total = 0;
     foreach ($st->fetchAll() as $r) {
         $total += (int)$r['v'];
-        $rows[] = ['id' => (int)$r['id'], 'name' => public_name($r), 'value' => (int)$r['v'], 'me' => (int)$r['id'] === (int)$u['id'], 'owner' => (int)$r['id'] === (int)$g['owner_id']];
+        $seen = (int)$r['seen'];
+        $activity = !$member || abs($seen) <= $cutoff ? 'off' : ($seen > 0 ? 'study' : 'rest');
+        $rows[] = ['id' => (int)$r['id'], 'name' => public_name($r), 'value' => (int)$r['v'], 'me' => (int)$r['id'] === (int)$u['id'],
+            'owner' => (int)$r['id'] === (int)$g['owner_id'], 'activity' => $activity,
+            'today_minutes' => $activity === 'study' ? ranking_study_minutes($r['today_minutes'], (int)$r['started'], $today) : 0];
     }
     $rows = group_assign_ranks($rows);
     $n = max(1, count($rows));

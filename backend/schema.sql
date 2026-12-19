@@ -12,6 +12,14 @@ CREATE TABLE IF NOT EXISTS users (
   last_seen_at DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS ranking_presence (
+  user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  activity VARCHAR(8) NOT NULL,
+  seen_at BIGINT NOT NULL,
+  started_at BIGINT NOT NULL DEFAULT 0,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS login_attempts (
   phone CHAR(11) NOT NULL, ip VARCHAR(45) NOT NULL, at DATETIME NOT NULL,
   KEY (phone), KEY (ip), KEY (at)
@@ -111,6 +119,7 @@ CREATE TABLE IF NOT EXISTS study_group_members (
   group_id INT UNSIGNED NOT NULL,
   user_id INT UNSIGNED NOT NULL,
   seen_studying BIGINT NOT NULL DEFAULT 0,
+  presence_started_at BIGINT NOT NULL DEFAULT 0,
   joined_at DATETIME NOT NULL,
   PRIMARY KEY (group_id, user_id),
   KEY (user_id),

@@ -1,7 +1,6 @@
 package com.haps.app.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,12 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,20 +31,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import com.haps.app.online.publicRankPresenceKey
+import com.haps.app.ui.sharingPreferences
 import com.haps.app.AppIntents
 import com.haps.app.domain.MonthCalendar
 import com.haps.app.domain.RankPeriod
 import com.haps.app.domain.RankRange
-import com.haps.app.online.LeaderEntry
 import com.haps.app.online.LeaderResult
 import com.haps.app.online.Leaderboard
 import com.haps.app.online.OnlineManager
@@ -152,8 +152,6 @@ private fun SignedOut(onOpenSignIn: () -> Unit, hasInvite: Boolean) {
 }
 
 private val ArenaGold = Color(0xFFFFD583)
-private val ArenaSilver = Color(0xFFD8E4EF)
-private val ArenaBronze = Color(0xFFE8AC7E)
 
 @Composable
 private fun RankingHeader() {
@@ -221,7 +219,23 @@ private fun Board(f: RankFilters) {
     var result by remember(f, reload) { mutableStateOf<LeaderResult?>(null) }
     val m = f.metric
     val (from, to) = f.bounds()
-    LaunchedEffect(f, reload) { result = OnlineManager.leaderboard(from, to, m.key) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(f, reload, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val response = OnlineManager.leaderboard(from, to, m.key)
+                if (response is LeaderResult.Ok || result !is LeaderResult.Ok) result = response
+                delay(30_000)
+            }
+        }
+    }
+    val prefs = sharingPreferences(androidx.compose.ui.platform.LocalContext.current)
+    val sharingKey = publicRankPresenceKey()
+    var sharing by remember(sharingKey) { mutableStateOf(prefs.getBoolean(sharingKey, false)) }
+    NavText(if (sharing) "خاموش کردن نمایش عمومی وضعیت من" else "نمایش عمومی وضعیت من") {
+        sharing = !sharing
+        prefs.edit().putBoolean(sharingKey, sharing).apply()
+    }
 
     when (val r = result) {
         null -> Hint("در حال دریافت رتبه‌ها…")
@@ -231,99 +245,20 @@ private fun Board(f: RankFilters) {
         }
         is LeaderResult.Ok -> {
             val ranked = r.data.entries.sortedBy { it.rank }
-            val podium = ranked.take(3).map { PodiumEntry(it.rank, it.name, it.value, if (it.me) "تو" else null) }
-            if (podium.isNotEmpty()) CompetitionPodium(podium, m, "سکوی برترین‌ها", r.data.total.fa() + " شرکت‌کننده")
             MyCard(r.data, m)
             if (ranked.isEmpty()) Hint("برای این بازه هنوز رکوردی ثبت نشده.")
-            val rest = ranked.drop(3)
-            if (rest.isNotEmpty()) {
-                Text("جدول رقابت", style = MaterialTheme.typography.titleMedium, color = c.tx)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.tint).padding(5.dp)) {
-                    rest.forEachIndexed { index, entry ->
-                        if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = c.line)
-                        LeaderRow(entry, m)
-                    }
+            else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("جدول رقابت", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.tx)
+                    Text(ranked.count { it.activity == "study" }.fa() + " نفر در حال مطالعه",
+                        style = MaterialTheme.typography.labelMedium, color = c.ac)
                 }
+                RankTiles(ranked.map { RankTile(it.rank, it.name, it.value, it.activity, it.todayMinutes, mine = it.me) }, m)
             }
             if (r.data.total > ranked.size) Text(
                 "نمایش " + ranked.size.fa() + " نفر برتر از " + r.data.total.fa() + " نفر",
                 style = MaterialTheme.typography.labelSmall, color = c.sub, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
             )
-        }
-    }
-}
-
-internal data class PodiumEntry(
-    val rank: Int, val name: String, val value: Int, val badge: String? = null, val onOpen: (() -> Unit)? = null,
-)
-
-@Composable
-internal fun CompetitionPodium(entries: List<PodiumEntry>, metric: Metric, title: String, subtitle: String) {
-    val podiumShape = RoundedCornerShape(25.dp)
-    val displayOrder = when (entries.size) {
-        1 -> entries
-        2 -> listOf(entries[1], entries[0])
-        else -> listOf(entries[1], entries[0], entries[2])
-    }
-    Box(Modifier.fillMaxWidth().clip(podiumShape)
-        .background(Brush.linearGradient(listOf(Color(0xFF194C3E), Color(0xFF0A2628), Color(0xFF0A191B))))
-        .border(1.dp, Color(0xFF35635A), podiumShape)) {
-        Canvas(Modifier.matchParentSize()) {
-            val center = Offset(size.width * 0.5f, size.height * 0.54f)
-            drawCircle(Brush.radialGradient(listOf(ArenaGold.copy(alpha = 0.24f), Color.Transparent),
-                center = center, radius = (size.width * 0.48f).coerceAtLeast(1f)), center = center)
-            repeat(8) { i ->
-                val x = size.width * (0.03f + i * 0.11f)
-                drawLine(ArenaGold.copy(alpha = 0.08f), Offset(x, size.height), Offset(x + size.width * 0.27f, 0f))
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Text(subtitle, color = Color(0xFFC6DDD3), style = MaterialTheme.typography.labelMedium)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-                displayOrder.forEach { entry ->
-                    PodiumPlace(entry, metric, Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PodiumPlace(entry: PodiumEntry, metric: Metric, modifier: Modifier) {
-    val medal = when (entry.rank) {
-        1 -> ArenaGold
-        2 -> ArenaSilver
-        else -> ArenaBronze
-    }
-    val height = when (entry.rank) {
-        1 -> 64.dp
-        2 -> 46.dp
-        else -> 36.dp
-    }
-    val name = entry.name.ifBlank { "عضو هاپس" }
-    val touch = entry.onOpen?.let { Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = it) } ?: Modifier
-    Column(modifier.then(touch), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.size(if (entry.rank == 1) 54.dp else 42.dp).clip(CircleShape)
-            .background(medal.copy(alpha = 0.15f)).border(1.5.dp, medal, CircleShape), contentAlignment = Alignment.Center) {
-            Text(name.take(1), style = MaterialTheme.typography.titleLarge, color = medal)
-        }
-        Text(name + (entry.badge?.let { " (" + it + ")" } ?: ""), style = MaterialTheme.typography.labelLarge,
-            color = Color.White, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val fullValue = valueText(entry.value, metric)
-        val compact = if (metric == Metric.MINUTES && entry.value >= 60 && entry.value % 60 != 0) {
-            (entry.value / 60).fa() + "س " + (entry.value % 60).fa() + "د"
-        } else fullValue
-        Text(compact, Modifier.semantics { contentDescription = fullValue }, style = MaterialTheme.typography.labelMedium,
-            color = medal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-        Box(Modifier.fillMaxWidth().height(height).clip(shape).background(
-            Brush.verticalGradient(listOf(medal.copy(alpha = 0.92f), medal.copy(alpha = 0.38f)))),
-            contentAlignment = Alignment.Center) {
-            Text(entry.rank.fa(), style = MaterialTheme.typography.headlineSmall, color = Color(0xFF102721))
         }
     }
 }
@@ -396,24 +331,5 @@ private fun MyCard(d: Leaderboard, m: Metric) {
             if (gap != null && next != null) Text(valueText(gap, m) + " تا برابری با رتبهٔ " + next.rank.fa(),
                 color = c.ac, style = MaterialTheme.typography.labelMedium)
         }
-    }
-}
-
-@Composable
-private fun LeaderRow(e: LeaderEntry, m: Metric) {
-    val c = Clay.c
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).then(if (e.me) Modifier.background(c.tint2) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (e.me) c.ac else c.bg),
-            contentAlignment = Alignment.Center) {
-            Text(e.rank.fa(), style = MaterialTheme.typography.labelLarge, color = if (e.me) Color.White else c.sub)
-        }
-        Text(e.name + if (e.me) " (تو)" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-            color = c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(valueText(e.value, m), style = MaterialTheme.typography.labelLarge,
-            color = if (e.me) c.ac else c.tx, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -37,7 +37,8 @@ data class GroupBoard(val entries: List<GroupRankEntry>, val mine: List<MyGroup>
     }
 }
 
-data class GroupMemberEntry(val id: Int, val rank: Int, val name: String, val value: Int, val me: Boolean, val owner: Boolean)
+data class GroupMemberEntry(val id: Int, val rank: Int, val name: String, val value: Int, val me: Boolean, val owner: Boolean,
+    val activity: String = "off", val todayMinutes: Int = 0)
 
 data class GroupDetail(
     val id: Int, val name: String, val isPublic: Boolean, val member: Boolean, val owner: Boolean,
@@ -52,7 +53,8 @@ data class GroupDetail(
                 o.getInt("id"), o.optString("name"), o.optBoolean("public", true), o.optBoolean("member"), o.optBoolean("owner"),
                 o.optInt("members"), o.optInt("max_members", 50), o.optInt("total"), o.optInt("average"),
                 (0 until a.length()).map { i ->
-                    a.getJSONObject(i).let { GroupMemberEntry(it.getInt("id"), it.getInt("rank"), it.optString("name"), it.getInt("value"), it.optBoolean("me"), it.optBoolean("owner")) }
+                    a.getJSONObject(i).let { GroupMemberEntry(it.getInt("id"), it.getInt("rank"), it.optString("name"), it.getInt("value"), it.optBoolean("me"), it.optBoolean("owner"),
+                        it.optString("activity", "off"), it.optInt("today_minutes")) }
                 },
                 o.optString("code").ifEmpty { null }, o.optString("invite_url").ifEmpty { null },
             )

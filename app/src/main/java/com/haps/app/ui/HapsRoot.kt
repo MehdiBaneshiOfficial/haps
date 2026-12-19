@@ -38,18 +38,6 @@ import com.haps.app.ui.theme.Clay
 fun HapsRoot(vm: MainViewModel) {
     val timer by vm.timer.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val online by com.haps.app.online.OnlineManager.loggedIn.collectAsStateWithLifecycle()
-    LaunchedEffect(timer, online) {
-        if (online && timer?.category == com.haps.app.data.ActivityCategory.STUDY) {
-            while (true) {
-                val prefs = sharingPreferences(context)
-                prefs.all.filter { (key, value) -> key.startsWith("presence_") && value == true }
-                    .keys.mapNotNull { it.substringAfter("presence_").toIntOrNull() }
-                    .forEach { com.haps.app.online.OnlineManager.sendPresence(it, true) }
-                kotlinx.coroutines.delay(30000)
-            }
-        }
-    }
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var focus by rememberSaveable { mutableStateOf(false) }

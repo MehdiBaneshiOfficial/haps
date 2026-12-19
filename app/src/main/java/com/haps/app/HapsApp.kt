@@ -38,6 +38,7 @@ class HapsApp : Application() {
         OnlineManager.init(this)
         com.haps.app.online.CloudSync.init(this)
         TimerController.init(this)
+        com.haps.app.online.startRankingPresence(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(awayActivityLog)
         Notifications.createChannels(this)
         Reminders.reschedule(this)
