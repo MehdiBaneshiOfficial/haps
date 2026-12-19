@@ -17,6 +17,7 @@ class BootReceiver : BroadcastReceiver() {
         // goAsync keeps the process alive until the database read and the alarm are done.
         val pending = goAsync()
         CoachNotices.arm(context)
+        com.haps.app.guard.BedtimeReminder.arm(context)
         app.appScope.launch {
             try {
                 Reminders.scheduleNext(app)
@@ -28,9 +29,8 @@ class BootReceiver : BroadcastReceiver() {
         }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             runCatching { TimerController.resume(context) }
-            if (context.getSharedPreferences("guard", Context.MODE_PRIVATE).getBoolean("on", false)) runCatching {
-                context.startForegroundService(Intent(context, com.haps.app.guard.GuardService::class.java))
-            }
+            com.haps.app.guard.GuardStatus.sync(context)
         }
+        com.haps.app.guard.SiteDnsVpn.restore(context)
     }
 }

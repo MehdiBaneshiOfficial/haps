@@ -25,14 +25,14 @@ import androidx.compose.ui.unit.dp
 import com.haps.app.ui.theme.Clay
 import kotlinx.coroutines.launch
 
-private class StackInfo { var count = 0; var frontH = 0 }
+private class StackInfo { var count = 0; var frontBottom = 0 }
 
 /**
  * پشته‌ی کارت: هر اسلات یا کارتی نشان می‌دهد یا چیزی نمی‌کشد (ارتفاع صفر).
  * فقط کارت رو نمایش داده می‌شود و بقیه پشت آن دیده می‌شوند؛ با لمس، ورق می‌خورد.
  */
 @Composable
-fun CardStack(modifier: Modifier = Modifier, slots: List<@Composable () -> Unit>) {
+fun CardStack(modifier: Modifier = Modifier, slots: List<@Composable () -> Unit>, header: @Composable () -> Unit) {
     val c = Clay.c
     val info = remember { StackInfo() }
     var front by rememberSaveable { mutableIntStateOf(0) }
@@ -42,7 +42,10 @@ fun CardStack(modifier: Modifier = Modifier, slots: List<@Composable () -> Unit>
     val corner = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
 
     Layout(
-        content = { slots.forEach { slot -> Box(Modifier.fillMaxWidth()) { slot() } } },
+        content = {
+            Box(Modifier.fillMaxWidth()) { header() }
+            slots.forEach { slot -> Box(Modifier.fillMaxWidth()) { slot() } }
+        },
         modifier = modifier
             .pointerInput(Unit) {
                 detectTapGestures {
@@ -56,7 +59,7 @@ fun CardStack(modifier: Modifier = Modifier, slots: List<@Composable () -> Unit>
                 val behind = (info.count - 1).coerceIn(0, 2)
                 for (k in behind downTo 1) {
                     val inset = k * 12.dp.toPx()
-                    val top = info.frontH - corner
+                    val top = info.frontBottom - corner
                     drawRoundRect(
                         color = c.tint2.copy(alpha = 1f - 0.25f * (k - 1)),
                         topLeft = Offset(inset, top),
@@ -75,19 +78,22 @@ fun CardStack(modifier: Modifier = Modifier, slots: List<@Composable () -> Unit>
             },
     ) { measurables, constraints ->
         val loose = Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth)
-        val placeables = measurables.map { it.measure(loose) }
+        val placeables = measurables.drop(1).map { it.measure(loose) }
         val live = placeables.filter { it.height > 0 }
         info.count = live.size
         if (live.isEmpty()) {
-            info.frontH = 0
+            info.frontBottom = 0
             return@Layout layout(constraints.maxWidth, 0) {}
         }
         val shown = live[front.mod(live.size)]
-        info.frontH = shown.height
+        val heading = measurables.first().measure(loose)
+        val cardTop = heading.height + 10.dp.roundToPx()
+        info.frontBottom = cardTop + shown.height
         val behind = (live.size - 1).coerceIn(0, 2)
-        layout(constraints.maxWidth, shown.height + (behind * peekPx).toInt()) {
+        layout(constraints.maxWidth, info.frontBottom + (behind * peekPx).toInt()) {
             // کارت‌های غایب جای‌گذاری نمی‌شوند: نه دیده می‌شوند و نه لمس می‌گیرند
-            shown.placeWithLayer(0, 0) {
+            heading.place(0, 0)
+            shown.placeWithLayer(0, cardTop) {
                 val t = flip.value
                 alpha = 0.35f + 0.65f * t
                 translationY = (1f - t) * 18.dp.toPx()

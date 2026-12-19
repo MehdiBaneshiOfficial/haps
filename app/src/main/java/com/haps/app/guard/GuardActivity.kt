@@ -1,5 +1,9 @@
 package com.haps.app.guard
 
+import android.Manifest
+import android.net.VpnService
+import android.os.Build
+import android.app.NotificationManager
 import android.app.AppOpsManager
 import android.app.TimePickerDialog
 import android.content.Context
@@ -11,6 +15,8 @@ import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -102,9 +108,6 @@ private fun usageOk(c: Context): Boolean {
     return mode == AppOpsManager.MODE_ALLOWED
 }
 
-private fun a11yOk(c: Context): Boolean =
-    Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains(c.packageName)
-
 private fun batteryOk(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -124,12 +127,19 @@ private fun GuardScreen(ctx: Context, section: String?) {
     }
     val usage = remember(tick) { usageOk(ctx) }
     val overlay = remember(tick) { Settings.canDrawOverlays(ctx) }
-    val a11y = remember(tick) { a11yOk(ctx) }
     val battery = remember(tick) { batteryOk(ctx) }
     var on by remember(tick) { mutableStateOf(prefs.getBoolean("on", false)) }
-    var sleepText by remember(tick) { mutableStateOf(Sleep.tonight(ctx)?.let { "خاموشی امشب: ${Sleep.text(it)}" } ?: "برنامه‌ی خواب خاموش است") }
+    var sleepBed by remember(tick) { mutableStateOf(Sleep.tonight(ctx)) }
+    var sleepActive by remember(tick) { mutableStateOf(Sleep.active(ctx)) }
+    LaunchedEffect(tick, sleepBed) {
+        while (sleepBed != null) {
+            sleepBed = Sleep.tonight(ctx)
+            sleepActive = Sleep.active(ctx)
+            delay(1_000)
+        }
+    }
     var routines by remember(tick) { mutableStateOf(Routines.all(ctx)) }
-    var sites by remember(tick) { mutableStateOf(SiteBlockService.custom(ctx).toList().sorted()) }
+    var sites by remember(tick) { mutableStateOf(BlockedSites.custom(ctx).toList().sorted()) }
     var goal by remember(tick) { mutableStateOf(Brain.goal(ctx)) }
 
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -143,10 +153,29 @@ private fun GuardScreen(ctx: Context, section: String?) {
 
     val scroll = rememberScrollState()
     val offsets = remember { mutableStateMapOf<String, Int>() }
+    var permissionJump by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(permissionJump) {
+        permissionJump?.let {
+            scroll.animateScrollTo((it - 24).coerceAtLeast(0))
+            permissionJump = null
+        }
+    }
     LaunchedEffect(section, offsets[section]) {
         if (section != null) offsets[section]?.let { scroll.animateScrollTo((it - 24).coerceAtLeast(0)) }
     }
     val allOk = usage && overlay
+    LaunchedEffect(tick) { GuardStatus.sync(ctx) }
+    val notifications = remember(tick) { ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val filter by SiteDnsVpn.state.collectAsStateWithLifecycle()
+    val filterShutdownAt by SiteDnsVpn.shutdownAt.collectAsStateWithLifecycle()
+    fun startFilter() {
+        runCatching { ctx.startForegroundService(Intent(ctx, SiteDnsVpn::class.java)) }
+            .onFailure { toast("فیلتر سایت‌ها شروع نشد.") }
+    }
+    val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == android.app.Activity.RESULT_OK) startFilter()
+    }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(
@@ -188,26 +217,24 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 )
                 if (!on) PrimaryButton("روشن کردن نگهبان") {
                     if (usageOk(ctx) && Settings.canDrawOverlays(ctx)) {
-                        ctx.startForegroundService(Intent(ctx, GuardService::class.java))
-                        prefs.edit().putBoolean("on", true).apply()
+                        GuardStatus.turnOn(ctx)
                         on = true; toast("نگهبان روشن شد")
                     } else toast("اول هر دو مجوز را بده")
                 } else SoftButton("خاموش کردن") {
                     confirm = "واقعاً می‌خواهی نگهبانت را خاموش کنی؟" to {
-                        ctx.stopService(Intent(ctx, GuardService::class.java))
                         prefs.edit().putBoolean("on", false).apply(); on = false
+                        GuardStatus.sync(ctx)
                     }
                 }
             }
 
-            Card("permissions", "🔑", "مجوزها", "${listOf(usage, overlay, a11y, battery).count { it }.toString().toPersianDigits()} از ۴", usage && overlay) {
-                Text("دو مجوز اول برای کار نگهبان لازم‌اند؛ دو تای بعدی اختیاری ولی مفیدند.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
+            Card("permissions", "🔑", "مجوزها", "${listOf(usage, overlay, battery).count { it }.toString().toPersianDigits()} از ۳", usage && overlay) {
+                Text("دو مجوز اول برای کار نگهبان لازم‌اند؛ مجوز باتری اختیاری است.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
                 PermRow("۱", "آمار مصرف اپ‌ها", "تا بفهمد کدام اپ باز است", usage) { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                 PermRow("۲", "نمایش روی اپ‌ها", "برای پنجره‌ی دروازه و تایمر", overlay) {
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                 }
-                PermRow("۳", "مسدودکننده‌ی سایت‌ها", "در دسترس‌پذیری روشنش کن", a11y) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                PermRow("۴", "بدون محدودیت باتری", "تا سیستم نگهبان را نبندد", battery) { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                PermRow("۳", "بدون محدودیت باتری", "تا سیستم نگهبان را نبندد", battery) { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             }
 
             Card("mentor", "🔥", "استاد هاپس", null, null) {
@@ -237,31 +264,89 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 }
             }
 
-            Card("sleep", "🌙", "خواب", if (sleepText.startsWith("خاموشی")) "فعال" else "خاموش", sleepText.startsWith("خاموشی")) {
-                Text(sleepText.toPersianDigits(), style = MaterialTheme.typography.bodyLarge, color = c.tx)
-                Text(
-                    if (Sleep.tonight(ctx) != null) "هدف: ${Sleep.text(Sleep.goal(ctx))}. ${Sleep.why(ctx)}".toPersianDigits()
-                    else "بعد از ۴ شب خوابِ ثبت‌شده، خودم تنظیمش می‌کنم (مگر اینکه خاموشش کرده باشی).",
-                    style = MaterialTheme.typography.labelMedium, color = c.sub,
-                )
+            val bed = sleepBed
+            val sleepStatus = when {
+                bed == null -> "خاموش"
+                !allOk -> "فقط یادآوری"
+                sleepActive -> "در حال خاموشی"
+                else -> "زمان‌بندی شده"
+            }
+            Card("sleep", "🌙", "خواب", sleepStatus, bed != null && allOk) {
+                if (bed != null) {
+                    val bedtime = Sleep.text(bed)
+                    val wake = Sleep.text(Sleep.wake(ctx))
+                    val goalTime = Sleep.text(Sleep.goal(ctx))
+                    Text("خاموشی $bedtime تا $wake · هدف $goalTime".toPersianDigits(), color = c.tx)
+                    if (Sleep.why(ctx).isNotBlank()) Text(Sleep.why(ctx), color = c.sub)
+                }
+                Text("نیم ساعت قبل یادآوری می‌گیری. از خاموشی تا بیداری، مرورگرها و برنامه‌های حواس‌پرت‌کن بسته می‌شوند.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                if (!allOk) Text("برای بستن برنامه‌ها، آمار مصرف و نمایش روی اپ‌ها را در بخش مجوزها فعال کن.",
+                    style = MaterialTheme.typography.labelMedium, color = c.sub)
+                if (bed != null && !notifications) SoftButton("فعال کردن اعلان خواب") {
+                    if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) {
-                        PrimaryButton("تنظیم خواب") {
-                            pick("الان چه ساعتی می‌خوابی؟", 2, 30) { now ->
-                                pick("هدفت چه ساعتی است؟", 22, 0) { goalMin ->
-                                    Sleep.set(ctx, now, goalMin)
-                                    sleepText = Sleep.tonight(ctx)?.let { "خاموشی امشب: ${Sleep.text(it)}" } ?: "برنامه‌ی خواب خاموش است"
-                                    toast("یادت نرود نگهبان روشن باشد")
+                        PrimaryButton(if (bed == null) "تنظیم و روشن کردن" else "ویرایش برنامه") {
+                            val start = bed ?: 23 * 60
+                            val goalTime = Sleep.goal(ctx)
+                            val wakeTime = Sleep.wake(ctx)
+                            pick("خاموشی از چه ساعتی شروع شود؟", start / 60, start % 60) { current ->
+                                pick("هدفت برای ساعت خواب چیست؟", goalTime / 60, goalTime % 60) { target ->
+                                    pick("خاموشی چه ساعتی تمام شود؟", wakeTime / 60, wakeTime % 60) { wake ->
+                                        if ((wake - current + 1440) % 1440 !in 60..960 ||
+                                            (wake - target + 1440) % 1440 !in 60..960) {
+                                            toast("ساعت بیداری باید دست‌کم یک ساعت بعد از خاموشی باشد.")
+                                        } else {
+                                            Sleep.set(ctx, current, target, wake)
+                                            sleepBed = current
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    Box(Modifier.weight(1f)) { SoftButton("خاموش کردن") { Sleep.off(ctx); sleepText = "برنامه‌ی خواب خاموش است" } }
+                    if (bed != null) Box(Modifier.weight(1f)) {
+                        SoftButton("خاموش کردن") {
+                            confirm = "برنامهٔ خواب خاموش شود؟" to { Sleep.off(ctx); sleepBed = null }
+                        }
+                    }
                 }
             }
 
-            Card("sites", "🚫", "سایت‌های ممنوعه", if (sites.isEmpty()) null else sites.size.toString().toPersianDigits(), true) {
-                Text("سایت‌های مستهجن همیشه بسته‌اند. فهرست شخصی خودت هم اینجاست.", style = MaterialTheme.typography.bodyMedium, color = c.sub)
+            val filterOn = filter == SiteDnsVpn.State.ON
+            Card("sites", "🚫", "سایت‌های ممنوعه", if (filterOn) "فعال" else "خاموش", filterOn) {
+                Text("پس از تأیید VPN اندروید، فهرست شخصی و فیلتر خانوادگی کلادفلر روی DNS سیستم اعمال می‌شوند. مرورگرهایی که DNS جدا دارند ممکن است از این فیلتر عبور کنند.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.sub)
+                if (!filterOn) Text("روشن کردن فیلتر اختیاری است. بعد از روشن کردن، خاموشی با یک ساعت تأخیر انجام می‌شود.",
+                    style = MaterialTheme.typography.labelMedium, color = c.sub)
+                if (filter == SiteDnsVpn.State.ERROR) Text("اتصال فیلتر برقرار نشد. دوباره امتحان کن.", color = c.danger)
+                if (filterOn) {
+                    if (filterShutdownAt > 0L) {
+                        val time = android.text.format.DateFormat.getTimeFormat(ctx).format(filterShutdownAt)
+                        Text("درخواست ثبت شد. فیلتر ساعت $time خودکار خاموش می‌شود و تا آن زمان فعال می‌ماند."
+                            .toPersianDigits(), color = c.tx)
+                        if (allOk) {
+                            Text("اگر مرورگر دامنه‌ای از فهرست مسدود را باز کند، ققنوس روی صفحه هشدار می‌دهد.",
+                                style = MaterialTheme.typography.labelMedium, color = c.sub)
+                        } else {
+                            SoftButton("مجوزهای هشدار ققنوس") {
+                                offsets["permissions"]?.let { permissionOffset ->
+                                    permissionJump = permissionOffset
+                                }
+                            }
+                        }
+                    } else SoftButton("درخواست خاموش کردن فیلتر") {
+                        if (SiteDnsVpn.requestShutdown(ctx)) toast("درخواست ثبت شد. فیلتر یک ساعت دیگر خاموش می‌شود.")
+                    }
+                } else PrimaryButton("روشن کردن فیلتر سایت‌ها") {
+                    runCatching {
+                        val permission = VpnService.prepare(ctx)
+                        if (permission == null) startFilter() else vpnPermission.launch(permission)
+                    }.onFailure { toast("اندروید نتوانست تأیید VPN را باز کند.") }
+                }
                 if (sites.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sites.forEach { Pill(it, null) }
                 }
@@ -269,7 +354,7 @@ private fun GuardScreen(ctx: Context, section: String?) {
                     Box(Modifier.weight(1f)) { PrimaryButton("افزودن سایت") { siteDialog = true } }
                     if (sites.isNotEmpty()) Box(Modifier.weight(1f)) {
                         SoftButton("پاک کردن فهرست") {
-                            confirm = "فهرست شخصی پاک شود؟ (سایت‌های مستهجن همیشه بسته‌اند)" to {
+                            confirm = "فهرست شخصی پاک شود؟" to {
                                 prefs.edit().remove("sites").apply(); sites = emptyList()
                             }
                         }
@@ -281,7 +366,6 @@ private fun GuardScreen(ctx: Context, section: String?) {
                 Text("نکته‌های پیشرفته", style = MaterialTheme.typography.titleSmall, color = c.tx)
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("لایه‌ی محکم‌تر برای همه‌ی مرورگرها: تنظیمات ← Private DNS ← family.cloudflare-dns.com", style = MaterialTheme.typography.bodyMedium, color = c.sub)
                         Text("سیاه‌وسفید (اختیاری)، یک بار با کامپیوتر:\nadb shell pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS", style = MaterialTheme.typography.labelMedium, color = c.sub)
                     }
                 }
@@ -329,7 +413,10 @@ private fun GuardScreen(ctx: Context, section: String?) {
             text = { OutlinedTextField(t, { t = it }, placeholder = { Text("example.com") }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
-                    SiteBlockService.add(ctx, t); sites = SiteBlockService.custom(ctx).toList().sorted(); siteDialog = false
+                    if (BlockedSites.add(ctx, t)) {
+                        sites = BlockedSites.custom(ctx).toList().sorted()
+                        siteDialog = false
+                    } else toast("یک دامنهٔ معتبر مثل example.com وارد کن.")
                 }) { Text("ببند", color = c.ac) }
             },
             dismissButton = { TextButton(onClick = { siteDialog = false }) { Text("بی‌خیال", color = c.sub) } },

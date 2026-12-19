@@ -48,16 +48,23 @@ object GuardStatus {
         return mode == AppOpsManager.MODE_ALLOWED
     }
     fun overlay(c: Context) = Settings.canDrawOverlays(c)
-    fun accessibility(c: Context) =
-        Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains(c.packageName)
     fun battery(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
-    fun granted(c: Context) = listOf(usage(c), overlay(c), accessibility(c), battery(c)).count { it }
+    fun granted(c: Context) = listOf(usage(c), overlay(c), battery(c)).count { it }
     fun on(c: Context) = c.getSharedPreferences("guard", Context.MODE_PRIVATE).getBoolean("on", false)
+
+    fun sync(c: Context) {
+        val intent = Intent(c, GuardService::class.java)
+        if (FocusLock.ready(c) && (on(c) || Sleep.tonight(c) != null || FocusLock.active(c))) {
+            runCatching { c.startForegroundService(intent) }
+        } else {
+            c.stopService(intent)
+        }
+    }
 
     fun turnOn(c: Context): Boolean {
         if (!FocusLock.ready(c)) return false
-        c.startForegroundService(Intent(c, GuardService::class.java))
         c.getSharedPreferences("guard", Context.MODE_PRIVATE).edit().putBoolean("on", true).apply()
+        c.startForegroundService(Intent(c, GuardService::class.java))
         return true
     }
 }

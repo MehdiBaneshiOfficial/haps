@@ -25,12 +25,18 @@ class GuardService : Service() {
         "org.thunderdog.challegram" to "تلگرام", "org.telegram.plus" to "تلگرام", "ir.ilmili.telegraph" to "تلگرام",
         "com.instagram.android" to "اینستاگرام", "com.google.android.youtube" to "یوتیوب"
     )
-    private val nightExtra = setOf("com.android.chrome", "com.zhiliaoapp.musically", "com.twitter.android", "com.whatsapp")
+    private val nightExtra = setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
+        "com.twitter.android", "com.whatsapp", "com.whatsapp.w4b", "com.snapchat.android",
+        "com.reddit.frontpage", "tv.twitch.android.app", "com.discord", "com.facebook.katana")
+    private val browsers by lazy {
+        val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://haps-browser-check.invalid"))
+        packageManager.queryIntentActivities(web, PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }.toSet()
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val wm by lazy { getSystemService(WindowManager::class.java) }
     private var fg: String? = null
     private var raw: String? = null      // آخرین اپِ گزارش‌شده توسط سیستم
-    private var split: String? = null    // اپ محرک در نیمه‌ی دیگر صفحه
     private var lastQuery = 0L
     private var lastEvent = 0L
     private var lastInApp = 0L
@@ -57,19 +63,24 @@ class GuardService : Service() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("guard", "نگهبان تمرکز", NotificationManager.IMPORTANCE_MIN))
-        val notice = NotificationAppearance.apply(
-            NotificationCompat.Builder(this, "guard"), this, "نگهبان تمرکز فعاله",
-            "هاپس زمان استفاده از برنامه‌های انتخابی رو پیگیری می‌کنه.",
-            PhoenixMood.FOCUSED, compact = false,
-        ).setOngoing(true).setOnlyAlertOnce(true).build()
-        startForeground(77, notice)
         // اگر سرویس وسط حالت سیاه‌وسفید بسته شده باشد، رنگ را برمی‌گرداند
         if (getSharedPreferences("guard", MODE_PRIVATE).getBoolean("gray", false)) { grayOn = true; gray(false) }
-        lastQuery = System.currentTimeMillis() - 10_000
+        lastQuery = System.currentTimeMillis() - 12 * 60 * 60_000L
         handler.post(tick)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val sleepOnly = !GuardStatus.on(this) && Sleep.tonight(this) != null
+        val title = if (sleepOnly) "برنامهٔ خواب فعال است" else "نگهبان تمرکز فعال است"
+        val body = if (sleepOnly) "در ساعت خاموشی، برنامه‌های حواس‌پرت‌کن بسته می‌شوند."
+            else "هاپس استفاده از برنامه‌های انتخاب‌شده را پیگیری می‌کند."
+        val notice = NotificationAppearance.apply(
+            NotificationCompat.Builder(this, "guard"), this, title, body,
+            if (sleepOnly) PhoenixMood.SLEEPING else PhoenixMood.FOCUSED, compact = false,
+        ).setOngoing(true).setOnlyAlertOnce(true).build()
+        startForeground(77, notice)
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
@@ -79,7 +90,8 @@ class GuardService : Service() {
 
     private fun readForeground() {
         val now = System.currentTimeMillis()
-        val events = getSystemService(UsageStatsManager::class.java).queryEvents(lastQuery - 2000, now)
+        val events = getSystemService(UsageStatsManager::class.java).queryEvents(minOf(lastQuery, now) - 2000, now) ?: return
+        if (now < lastQuery) lastEvent = 0
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
@@ -91,34 +103,59 @@ class GuardService : Service() {
     }
 
     private fun step() {
-        if (!getSystemService(PowerManager::class.java).isInteractive) { raw = null; split = null }
-        else readForeground()
-        // وقتی صفحه‌ی خودمان روی اپ‌هاست، پنجره‌ها دیده نمی‌شوند؛ نتیجه‌ی قبلی می‌ماند
-        if (panel == null) {
-            val studying = getSharedPreferences("guard", MODE_PRIVATE).getLong("studyUntil", 0) > System.currentTimeMillis()
-            split = SiteBlockService.instance?.splitApps().orEmpty().firstOrNull {
-                if (studying) it in targets || it in nightExtra else it in targets
+        if (!FocusLock.ready(this)) {
+            stopSelf()
+            return
+        }
+        if (!getSystemService(PowerManager::class.java).isInteractive ||
+            getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            closePanel()
+            chip?.visibility = View.GONE
+            return
+        }
+        readForeground()
+        fg = raw
+        val pkg = fg
+        val dialer = getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage
+        if (pkg != null && (pkg == dialer || listOf("dialer", "incallui", "telecom").any { it in pkg })) {
+            chip?.visibility = View.GONE
+            closePanel()
+            return
+        }
+        if (Sleep.active(this) && pkg != null && pkg != packageName && (pkg in targets || pkg in nightExtra || pkg in browsers)) {
+            app = null
+            plan = null
+            closeChip()
+            gray(false)
+            if (panel?.tag != "sleep") {
+                val wake = Sleep.text(Sleep.wake(this))
+                show("sleep", "وقت خاموشی است 🌙\nبرنامه‌های حواس‌پرت‌کن تا ساعت $wake بسته‌اند.",
+                    "برگشت به صفحهٔ اصلی" to { closePanel(); home() })
             }
+            return
         }
-        fg = split ?: SiteBlockService.web?.takeIf { raw in SiteBlockService.browsers } ?: raw
-        // تماس هیچ‌وقت نباید زیر صفحه‌ی ما بماند
-        if (fg?.let { "dialer" in it || "incallui" in it || "telecom" in it } == true) {
-            chip?.visibility = View.GONE; closePanel(); return
-        }
+        if (panel?.tag == "sleep") closePanel()
+
         val until = getSharedPreferences("guard", MODE_PRIVATE).getLong("studyUntil", 0)
         if (until in 1..System.currentTimeMillis()) Study.end(this)
         if (until > System.currentTimeMillis()) {
             app = null; closeChip(); closePanel(); gray(false)
             val pkg = fg ?: return
-            val dialer = getSystemService(android.telecom.TelecomManager::class.java).defaultDialerPackage
             val allowed = pkg == packageName || pkg == dialer || pkg == "android" ||
                 listOf("dialer", "incallui", "telecom", "systemui", "duolingo").any { it in pkg }
             if (!allowed) {
-                if (split != null) SiteBlockService.instance?.performGlobalAction(
-                    android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
-                fg = null; raw = null; split = null
+                fg = null; raw = null
                 startActivity(Intent(this, StudyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
+            return
+        }
+        if (!GuardStatus.on(this)) {
+            app = null
+            plan = null
+            closeChip()
+            closePanel()
+            gray(false)
+            if (Sleep.tonight(this) == null) stopSelf()
             return
         }
         val routine = Routines.due(this)
@@ -129,11 +166,6 @@ class GuardService : Service() {
                 return
             }
             if (targets.containsKey(fg)) { home(); toast("اول ${routine.name}، بعد بقیه‌ی چیزها 🌱"); return }
-        }
-        if (Sleep.active(this) && (targets.containsKey(fg) || fg in nightExtra)) {
-            app = null; closeChip(); closePanel(); gray(false); home()
-            toast("گوشی تعطیله 🌙 کتاب، کشش یا فکر کردن؟")
-            return
         }
         val name = targets[fg]
         val current = app
@@ -248,6 +280,7 @@ class GuardService : Service() {
     }
 
     private fun mascot(tag: String) = when (tag) {
+        "sleep" -> com.haps.app.R.drawable.phoenix_sleeping
         "routine" -> com.haps.app.R.drawable.phoenix_focused
         "time" -> com.haps.app.R.drawable.phoenix_surprised
         "reflect" -> com.haps.app.R.drawable.phoenix_reading
@@ -329,7 +362,7 @@ class GuardService : Service() {
     }
 
     private fun home() {
-        fg = null; raw = null; split = null
+        fg = null; raw = null
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

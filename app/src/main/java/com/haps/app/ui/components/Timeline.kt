@@ -50,7 +50,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.haps.app.data.ActivityCategory
 import com.haps.app.data.ActivityEntity
 import com.haps.app.data.ActivityStatus
 import com.haps.app.data.TimeEntryEntity
@@ -77,7 +81,7 @@ private data class DragInfo(val id: Long, val start: Int, val end: Int)
  * - long-press + drag on a block moves it, dragging its bottom grip resizes it (both snap to [snap] minutes),
  * - two-finger pinch zooms the hour height,
  * - overlapping activities are laid out side by side,
- * - the thin bar next to the hour labels shows real time logged by the timer ([entries]).
+ * - recorded study appears as completed blocks at the actual times in [entries].
  */
 @Composable
 fun DayTimeline(
@@ -109,6 +113,21 @@ fun DayTimeline(
     var current by remember { mutableIntStateOf(-1) }
     var viewportPx by remember { mutableIntStateOf(0) }
     var drag by remember { mutableStateOf<DragInfo?>(null) }
+
+    val recordedStudy = remember(activities, entries) {
+        val completedPlans = activities.filter { it.status == ActivityStatus.COMPLETED }.associateBy { it.id }
+        entries.filter { entry ->
+            val plan = completedPlans[entry.activityId]
+            entry.category == ActivityCategory.STUDY && entry.endMinute > entry.startMinute &&
+                (plan == null || plan.startMinute != entry.startMinute || plan.endMinute != entry.endMinute)
+        }.mapIndexed { index, entry ->
+            ActivityEntity(
+                id = Long.MIN_VALUE + index, title = entry.title, dateEpochDay = entry.dateEpochDay,
+                startMinute = entry.startMinute, endMinute = entry.endMinute, category = ActivityCategory.STUDY,
+                status = ActivityStatus.COMPLETED, subject = entry.subject,
+            )
+        }
+    }
 
     fun minuteAt(y: Float): Int = (((y - topPx) / hourPx * 60f) / snap).toInt().times(snap).coerceIn(0, 1440 - snap)
     fun selStart() = minOf(anchor, current)
@@ -153,8 +172,8 @@ fun DayTimeline(
                 }
             }
 
-            // Real time (from the timer) as a thin bar on the inner edge of the hour labels.
-            entries.forEach { e ->
+            // Non-study logs are shown beside the hour labels.
+            entries.filter { it.category != ActivityCategory.STUDY }.forEach { e ->
                 Box(
                     Modifier.padding(start = LABEL_WIDTH - 9.dp)
                         .offset(y = TOP_PAD + hourH * (e.startMinute / 60f))
@@ -194,14 +213,19 @@ fun DayTimeline(
                         )
                     },
                 )
-                TimelineLayout.lanes(activities).forEach { p ->
+                TimelineLayout.lanes(activities + recordedStudy).forEach { p ->
                     val a = p.activity
                     val live = drag?.takeIf { it.id == a.id }
                     val s = live?.start ?: a.startMinute
                     val e = live?.end ?: a.endMinute
                     val laneW = laneAreaWidth / p.laneCount
                     val top = TOP_PAD + hourH * (s / 60f)
-                    val h = (hourH * ((e - s) / 60f)).coerceAtLeast(30.dp)
+                    val durationHeight = hourH * ((e - s) / 60f)
+                    if (a.id < Long.MIN_VALUE + recordedStudy.size) {
+                        RecordedStudyBlock(a, durationHeight, Modifier.offset(x = laneW * p.lane, y = top).width(laneW - 3.dp))
+                        return@forEach
+                    }
+                    val h = durationHeight.coerceAtLeast(30.dp)
                     ActivityBlock(
                         a = a, startMinute = s, endMinute = e, showTime = h >= 48.dp, dragging = live != null,
                         hourPx = hourPx, snap = snap,
@@ -244,6 +268,33 @@ fun DayTimeline(
                             style = MaterialTheme.typography.labelSmall, color = Color.White,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordedStudyBlock(activity: ActivityEntity, height: Dp, modifier: Modifier) {
+    val c = Clay.c
+    val time = "${formatMinutes(activity.startMinute)} – ${formatMinutes(activity.endMinute)}"
+    Row(
+        modifier.height(height.coerceAtLeast(16.dp))
+            .clip(RoundedCornerShape(12.dp)).background(c.tint2)
+            .semantics { contentDescription = "${activity.title}، $time، انجام شد" }
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(18.dp).background(c.ac, CircleShape), contentAlignment = Alignment.Center) {
+            Text("✓", color = Color.White, style = MaterialTheme.typography.labelSmall)
+        }
+        if (height >= 24.dp) {
+            Column {
+                Text(activity.title, color = c.tx, style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (height >= 40.dp) {
+                    Text(time, color = c.sub, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
         }

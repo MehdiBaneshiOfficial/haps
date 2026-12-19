@@ -146,13 +146,15 @@ fun HomeScreen(vm: MainViewModel, onOpenPlanner: (level: Int) -> Unit, onOpenTim
             }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column {
-                Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
-                Text("پیشنهادهای امروز برای مطالعه‌ات", style = MaterialTheme.typography.labelMedium, color = c.sub)
-            }
             var goalHandled by remember { mutableStateOf(0) }
             com.haps.app.ui.components.CardStack(
                 Modifier.fillMaxWidth(),
+                header = {
+                    Column {
+                        Text("استاد هاپس", style = MaterialTheme.typography.titleLarge, color = c.tx)
+                        Text("پیشنهادهای امروز برای مطالعه‌ات", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                    }
+                },
                 slots = listOf(
                     { CoachCard(vm, onOpenTimer = onOpenTimer, onOpenStats = onOpenStats) },
                     { com.haps.app.guard.MorningGoalCard { goalHandled++ } },

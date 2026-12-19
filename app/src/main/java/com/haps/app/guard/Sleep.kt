@@ -19,15 +19,26 @@ object Sleep {
         .putLong("bedSince", LocalDate.now().toEpochDay()).apply()
 
     /** تنظیم دستی؛ از این به بعد هم خودکار از همین‌جا ادامه می‌دهد */
-    fun set(c: Context, current: Int, goal: Int) {
-        prefs(c).edit().putInt("bedGoal", goal).remove("bedOptOut").remove("bedDay").apply()
+    @Synchronized
+    fun set(c: Context, current: Int, goal: Int, wake: Int) {
+        prefs(c).edit().putInt("bedGoal", goal).putInt("bedWake", wake).remove("bedOptOut").remove("bedDay").apply()
         save(c, current, "از ساعتی که خودت گفتی شروع می‌کنیم.")
+        GuardStatus.sync(c)
+        BedtimeReminder.arm(c)
     }
 
-    fun off(c: Context) = prefs(c).edit().remove("bedTarget").remove("bedDay").remove("bedWhy")
-        .putBoolean("bedOptOut", true).apply()
+    @Synchronized
+    fun off(c: Context) {
+        prefs(c).edit().remove("bedTarget").remove("bedDay").remove("bedWhy")
+            .putBoolean("bedOptOut", true).apply()
+        BedtimeReminder.cancel(c)
+        GuardStatus.sync(c)
+    }
+
+    fun wake(c: Context) = prefs(c).getInt("bedWake", 7 * 60)
 
     /** ساعت خاموشی امشب، یا null اگر برنامه خاموش است */
+    @Synchronized
     fun tonight(c: Context): Int? {
         val p = prefs(c)
         if (p.contains("bedTarget")) return p.getInt("bedTarget", 0)
@@ -47,24 +58,27 @@ object Sleep {
 
     /** با خواب‌های ثبت‌شده، برنامه را خودکار شروع یا تنظیم می‌کند */
     suspend fun refresh(c: Context) {
+        val current = tonight(c) ?: return
+        val since = prefs(c).getLong("bedSince", 0)
         val app = c.applicationContext as HapsApp
         val today = LocalDate.now()
         val data = app.repository.observeRange(today.minusDays(28), today).first()
         val nights = SleepPlanner.nights(UserProfile.nights(StatsEngine.spans(data.activities, data.entries)))
-        val current = tonight(c)
-        val step = when {
-            current != null -> SleepPlanner.adjust(current, goal(c), prefs(c).getLong("bedSince", 0), nights)
-            prefs(c).getBoolean("bedOptOut", false) -> null
-            else -> SleepPlanner.start(nights, goal(c))
-        } ?: return
-        save(c, step.target, step.why)
+        synchronized(this) {
+            if (tonight(c) != current || prefs(c).getLong("bedSince", 0) != since) return
+            val step = SleepPlanner.adjust(current, goal(c), since, nights) ?: return
+            if ((wake(c) - step.target + 1440) % 1440 !in 60..960) return
+            save(c, step.target, step.why)
+            BedtimeReminder.arm(c)
+        }
     }
 
     /** آیا الان وقت خاموشی است؟ (۷ ساعت از ساعت خاموشی) */
     fun active(c: Context): Boolean {
         val bed = tonight(c) ?: return false
         val t = LocalDateTime.now()
-        return (fromNoon(t.hour * 60 + t.minute) - fromNoon(bed) + 1440) % 1440 < 420
+        val elapsed = (t.hour * 60 + t.minute - bed + 1440) % 1440
+        return elapsed < (wake(c) - bed + 1440) % 1440
     }
 
     fun text(m: Int) = "%02d:%02d".format(m / 60, m % 60)

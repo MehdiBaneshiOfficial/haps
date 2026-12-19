@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -62,7 +64,8 @@ private enum class League(val title: String, val range: String, val min: Int, va
     FLAME("لیگ سرخ", "۴+ ساعت", 240, R.drawable.league_badge_flame, "عادت جان می‌گیرد و روزهایت پشت هم می‌آیند."),
     WING("شاهین", "۶+ ساعت", 360, R.drawable.league_badge_wing, "تمرکزت از جمع جدا شده و بالا می‌روی."),
     SUN("مهر", "۸+ ساعت", 480, R.drawable.league_badge_sun, "مطالعه‌ی جدی؛ کمتر کسی تا اینجا می‌رسد."),
-    PHOENIX("سیمرغ", "۱۰+ ساعت", 600, R.drawable.league_badge_phoenix, "اوج راه؛ از خاکستر خودت دوباره برمی‌خیزی.");
+    PHOENIX("سیمرغ", "۱۰+ ساعت", 600, R.drawable.league_badge_phoenix, "از خاکستر خودت دوباره برمی‌خیزی."),
+    EIGHTH("خان‌هشتم", "۱۲+ ساعت", 720, R.drawable.league_badge_eighth, "این مرحله با میانگین روزانهٔ دوازده ساعت باز می‌شود.");
 
     val heading get() = if (title.startsWith("لیگ ")) title else "لیگ " + title
 
@@ -85,7 +88,16 @@ private fun rememberWeek(days: Int = 7): List<Int>? {
     return flow.collectAsStateWithLifecycle(initialValue = null).value
 }
 
-private fun time(min: Int) = "%d:%02d".format(min / 60, min % 60)
+private fun studyDuration(minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return fa(when {
+        hours == 0 -> "$rest دقیقه"
+        rest == 0 -> "$hours ساعت"
+        else -> "$hours ساعت و $rest دقیقه"
+    })
+}
+
 private fun fa(t: String) = t.map { if (it in '0'..'9') '\u06F0' + (it - '0') else it }.joinToString("")
 
 @Composable
@@ -226,7 +238,8 @@ private fun RoadHeader(current: League, next: League?, average: Int, total: Int,
             Image(painterResource(current.icon), null, Modifier.size(46.dp))
             Column(Modifier.weight(1f)) {
                 Text(current.heading, style = MaterialTheme.typography.titleMedium, color = c.tx)
-                Text("میانگین روزانه: " + fa(time(average)) + " ساعت", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                Text("میانگین روزانه", style = MaterialTheme.typography.labelMedium, color = c.sub)
+                Text(studyDuration(average), style = MaterialTheme.typography.titleLarge, color = c.ac)
             }
             Text("▶", color = c.ac, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.size(40.dp).clay(14.dp, 3.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onReplay).wrapContentSize())
@@ -312,11 +325,20 @@ private fun RoadStage(league: League, current: League, total: Int, onPick: (Leag
                 val pTop = posList[k + 1]; val pBottom = posList[k]
                 Canvas(Modifier.fillMaxWidth().height(64.dp)) {
                     val span = (size.width - 112.dp.toPx()).coerceAtLeast(0f)
-                    for (step in 1..5) {
-                        val t = step / 6f
-                        val blend = t * t * (3f - 2f * t)
-                        val x = center.x + span * (pTop - .5f + (pBottom - pTop) * blend)
-                        drawCircle(if ((1f - t) <= fraction) c.ac else c.line, 4.5.dp.toPx(), Offset(x, t * size.height))
+                    val x0 = center.x + span * (pTop - .5f)
+                    val x1 = center.x + span * (pBottom - .5f)
+                    val path = Path().apply {
+                        moveTo(x0, 0f)
+                        cubicTo(x0, size.height / 3, x1, size.height * 2 / 3, x1, size.height)
+                    }
+                    val measure = PathMeasure().apply { setPath(path, false) }
+                    val spacing = 12.dp.toPx()
+                    val count = (measure.length / spacing).toInt().coerceAtLeast(1)
+                    val first = (measure.length - (count - 1) * spacing) / 2
+                    repeat(count) { i ->
+                        val distance = first + i * spacing
+                        val reached = 1f - distance / measure.length <= fraction
+                        drawCircle(if (reached) c.ac else c.line, 3.5.dp.toPx(), measure.getPosition(distance))
                     }
                 }
                 if (k > 0) {
@@ -393,6 +415,7 @@ private val League.light get() = when (this) {
     League.WING -> Color(0xFF79DEFF)
     League.SUN -> HallGold
     League.PHOENIX -> Color(0xFFE6ACFF)
+    League.EIGHTH -> Color(0xFFFFD477)
 }
 
 private fun goal(next: League?, total: Int): String {
@@ -424,8 +447,8 @@ private fun LeagueOpening(current: League, average: Int, next: League?, total: I
             Text(current.heading, Modifier.graphicsLayer {
                 alpha = phase(.32f); translationY = 18.dp.toPx() * (1f - alpha)
             }, color = Color.White, style = MaterialTheme.typography.headlineMedium)
-            Text("میانگین روزانه  " + fa(time(average)) + " ساعت",
-                Modifier.graphicsLayer { alpha = phase(.44f) }, color = HallMuted, style = MaterialTheme.typography.bodyLarge)
+            Text("میانگین روزانه  " + studyDuration(average),
+                Modifier.graphicsLayer { alpha = phase(.44f) }, color = Color.White, style = MaterialTheme.typography.titleLarge)
             if (next != null) {
                 Row(Modifier.fillMaxWidth().graphicsLayer { alpha = phase(.56f) }, verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {

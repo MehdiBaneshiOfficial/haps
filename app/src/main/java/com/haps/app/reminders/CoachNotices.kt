@@ -80,12 +80,6 @@ object CoachNotices {
             }
         }
         if (bed != null) {
-            if (CoachSchedule.within(minute, bed - 30, 45)) {
-                val night = if (minute < 720) day - 1 else day
-                once(app, "bedtime@$night") {
-                    post(app, 2002, "کم‌کم وقت خوابه 🌙", "خاموشی امشب ${Sleep.text(bed)}. گوشی رو بذار کنار و نور رو کم کن.", mentor = true, pose = PhoenixMood.SLEEPING)
-                }
-            }
             if (minute in 540 until 1320) once(app, "bedplan@$bed") {
                 post(app, 2003, "برنامه‌ی خوابت تنظیم شد 🌙", "خاموشی جدید: ${Sleep.text(bed)}. ${Sleep.why(app)}", mentor = true, pose = PhoenixMood.SLEEPING)
             }

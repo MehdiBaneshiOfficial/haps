@@ -41,20 +41,58 @@ object Subjects {
         SubjectDef("social", "جامعه‌شناسی", PALETTE[3]),
         SubjectDef("philosophy", "فلسفه و منطق", PALETTE[8]),
         SubjectDef("psychology", "روان‌شناسی", PALETTE[11]),
+        SubjectDef("calculus", "حسابان", PALETTE[0]),
+        SubjectDef("probability", "آمار و احتمال", PALETTE[1]),
+        SubjectDef("defense", "آمادگی دفاعی", PALETTE[2]),
+        SubjectDef("health", "سلامت و بهداشت", PALETTE[3]),
+        SubjectDef("social_identity", "هویت اجتماعی", PALETTE[4]),
+        SubjectDef("family", "مدیریت خانواده و سبک زندگی", PALETTE[5]),
+        SubjectDef("writing", "نگارش", PALETTE[6]),
+        SubjectDef("media", "تفکر و سواد رسانه‌ای", PALETTE[7]),
+        SubjectDef("environment", "انسان و محیط زیست", PALETTE[8]),
+        SubjectDef("entrepreneurship", "کارگاه کارآفرینی و تولید", PALETTE[9]),
+        SubjectDef("contemporary_history", "تاریخ معاصر ایران", PALETTE[10]),
+        SubjectDef("iran_provinces", "استان‌شناسی", PALETTE[11]),
+        SubjectDef("literary_sciences", "علوم و فنون ادبی", PALETTE[0]),
+        SubjectDef("logic", "منطق", PALETTE[1]),
+        SubjectDef("physical_education", "تربیت بدنی", PALETTE[2]),
+        SubjectDef("lab", "آزمایشگاه علوم تجربی", PALETTE[5]),
+        SubjectDef("art", "هنر", PALETTE[7]),
+        SubjectDef("english_workbook", "کتاب کار زبان انگلیسی", PALETTE[8]),
     )
 
     private val byId = BUILTIN.associateBy { it.id }
 
+    // Numbered volumes share a subject; the study form records the grade separately.
+    // The setup screen lets the student trim electives offered by their school.
+    private val common = listOf(
+        "literature", "writing", "arabic", "religion", "english", "defense", "health",
+        "family", "environment", "iran_provinces", "physical_education",
+        "media", "entrepreneurship", "art", "english_workbook",
+    )
+    private val generalScience = listOf("lab", "geography", "contemporary_history", "social_identity")
     private val ids = mapOf(
-        Track.MATH to listOf("math", "geometry", "discrete", "physics", "chemistry", "literature", "arabic", "religion", "english"),
-        Track.SCIENCE to listOf("biology", "chemistry", "physics", "math", "geology", "literature", "arabic", "religion", "english"),
-        Track.HUMANITIES to listOf("literature", "arabic", "religion", "english", "math", "economics", "history", "geography", "social", "philosophy", "psychology"),
+        Track.MATH to listOf("math", "geometry", "probability", "calculus", "discrete", "physics", "chemistry") + generalScience,
+        Track.SCIENCE to listOf("biology", "chemistry", "physics", "math", "geology") + generalScience,
+        Track.HUMANITIES to listOf(
+            "literary_sciences", "math", "economics", "history", "geography",
+            "social", "logic", "philosophy", "psychology",
+        ),
     )
 
-    fun defaults(track: Track): List<SubjectDef> = ids.getValue(track).map { id ->
-        val d = byId.getValue(id)
-        // In the humanities track the maths subject is "ریاضی و آمار".
-        if (track == Track.HUMANITIES && id == "math") d.copy(name = "ریاضی و آمار") else d
+    fun defaults(track: Track): List<SubjectDef> = (ids.getValue(track) + common).map { id ->
+        val book = byId.getValue(id)
+        when {
+            track == Track.HUMANITIES && id == "math" -> book.copy(name = "ریاضی و آمار")
+            track == Track.HUMANITIES && id == "philosophy" -> book.copy(name = "فلسفه")
+            track == Track.HUMANITIES && id == "arabic" -> book.copy(name = "عربی تخصصی")
+            id == "literature" -> book.copy(name = "فارسی")
+            id == "religion" -> book.copy(name = "دین و زندگی")
+            id == "english" -> book.copy(name = "زبان انگلیسی")
+            id == "discrete" -> book.copy(name = "ریاضیات گسسته")
+            id == "biology" -> book.copy(name = "زیست‌شناسی")
+            else -> book
+        }
     }
 
     /** Name of a subject id the table no longer (or does not yet) holds, e.g. a block from before the subjects table. */

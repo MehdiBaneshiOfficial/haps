@@ -23,6 +23,21 @@ class SubjectsTest {
         }
     }
 
+    @Test fun defaultsIncludeTrackSpecificAndCommonBooks() {
+        val math = Subjects.defaults(Track.MATH).map { it.id }.toSet()
+        val science = Subjects.defaults(Track.SCIENCE).map { it.id }.toSet()
+        val humanities = Subjects.defaults(Track.HUMANITIES).map { it.id }.toSet()
+        assertTrue(math.containsAll(listOf("calculus", "probability", "discrete", "lab")))
+        assertTrue(science.containsAll(listOf("biology", "geology", "lab")))
+        assertTrue(humanities.containsAll(listOf("literary_sciences", "logic", "philosophy")))
+        assertTrue("biology" !in math)
+        assertTrue("calculus" !in science)
+        assertTrue("lab" !in humanities)
+        assertTrue(math.intersect(science).intersect(humanities).containsAll(
+            listOf("writing", "environment", "defense", "health", "family", "english_workbook"),
+        ))
+    }
+
     @Test fun oldHardCodedIdsStillResolve() {
         for (id in listOf("math", "physics", "chemistry", "biology", "literature", "arabic", "religion", "english")) {
             assertTrue(Subjects.legacyName(id) != null)

@@ -8,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,13 +20,11 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.haps.app.ui.components.HapsInput
-import com.haps.app.ui.components.Phoenix
-import com.haps.app.ui.components.PhoenixMood
-import com.haps.app.ui.components.clay
 import com.haps.app.ui.theme.Clay
 import com.haps.app.util.fa
 import androidx.compose.runtime.*
@@ -39,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haps.app.domain.RecallGrade
 import com.haps.app.online.OnlineStore
 import org.json.JSONObject
-import java.time.LocalDate
 
 internal fun sharingPreferences(context: Context) =
     context.getSharedPreferences("group_sharing_" + OnlineStore.userId, Context.MODE_PRIVATE)
@@ -51,16 +47,41 @@ private fun Pick(text: String, selected: Boolean, modifier: Modifier = Modifier,
     val c = Clay.c
     Text(
         text, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else c.tx, maxLines = 1,
-        textAlign = TextAlign.Center,
+        textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
         modifier = modifier.clip(RoundedCornerShape(14.dp))
             .background(if (selected) c.ac else c.tint).clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     )
 }
 
+private enum class StudyField { GRADE, SUBJECT, CHAPTER, QUESTIONS, RECALL }
+
 @Composable
-private fun Label(text: String) =
-    Text(text, style = MaterialTheme.typography.titleSmall, color = Clay.c.tx)
+private fun StudyFieldRow(
+    label: String,
+    value: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = Clay.c
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.tint)
+                .clickable(onClick = onToggle).heightIn(min = 44.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = c.tx)
+            Text(value, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                color = c.sub, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (expanded) "⌃" else "⌄", color = c.ac)
+        }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
 
 private object PersianDigits : VisualTransformation {
     override fun filter(text: AnnotatedString) =
@@ -82,9 +103,19 @@ internal fun StudySessionForm(vm: MainViewModel) {
         var count by rememberSaveable { mutableIntStateOf(0) }
         var kind by rememberSaveable { mutableStateOf("test") }
         var recall by rememberSaveable { mutableStateOf<String?>(null) }
-        var addingSubject by remember { mutableStateOf(false) }
-        var addingChapter by remember { mutableStateOf(false) }
-        var draft by remember { mutableStateOf("") }
+        var field by rememberSaveable { mutableStateOf<StudyField?>(null) }
+        var adding by rememberSaveable { mutableStateOf(false) }
+        var draft by rememberSaveable { mutableStateOf("") }
+        fun open(next: StudyField?) {
+            field = next
+            adding = false
+            draft = ""
+        }
+        fun toggle(target: StudyField) = open(if (field == target) null else target)
+        fun selectChapter(name: String) {
+            if (chapter != name) recall = null
+            chapter = name
+        }
         var chaptersVersion by remember { mutableIntStateOf(0) }
         val prefs = remember { ctx.getSharedPreferences("study_chapters", Context.MODE_PRIVATE) }
         val chapterKey = "$grade|$subject"
@@ -97,113 +128,117 @@ internal fun StudySessionForm(vm: MainViewModel) {
         ) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
-                    .padding(horizontal = 20.dp).padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Phoenix(PhoenixMood.ACHIEVEMENT, Modifier.size(60.dp))
-                    Column {
-                        Text("آفرین! زمانت ثبت شد", style = MaterialTheme.typography.titleLarge, color = c.tx)
-                        Text("چی خوندی؟ فقط گزینه‌ها رو لمس کن", style = MaterialTheme.typography.labelMedium, color = c.sub)
-                    }
-                }
-
-                Label("پایه")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GRADES.forEach { g -> Pick(g, grade == g, Modifier.weight(1f)) { grade = if (grade == g) "" else g } }
-                }
-
-                Label("درس")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    subjects.forEach { sub ->
-                        Pick(sub.name, subject == sub.name) {
-                            if (subject != sub.name) { subject = sub.name; chapter = "" } else subject = ""
-                        }
-                    }
-                    Pick("＋ درس", false) { addingSubject = !addingSubject; addingChapter = false; draft = "" }
-                }
-                AnimatedVisibility(addingSubject) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HapsInput(draft, { draft = it.take(40) }, "اسم درس", modifier = Modifier.weight(1f))
-                        Pick("افزودن", true) {
-                            val name = draft.trim()
-                            if (name.isNotEmpty()) {
-                                if (subjects.none { it.name == name }) vm.addSubject(name)
-                                subject = name; chapter = ""; draft = ""; addingSubject = false
+                Text("جزئیات مطالعه", style = MaterialTheme.typography.titleMedium, color = c.tx)
+                StudyFieldRow("پایه", grade, field == StudyField.GRADE, { toggle(StudyField.GRADE) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GRADES.forEach { option ->
+                            Pick(option, grade == option, Modifier.weight(1f)) {
+                                grade = if (grade == option) "" else option
+                                selectChapter("")
+                                open(null)
                             }
                         }
                     }
                 }
-
-                AnimatedVisibility(subject.isNotBlank()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Label("فصل یا مبحث")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (1..9).map { "فصل " + it.fa() }.plus(myChapters).forEach { name ->
-                                Pick(name, chapter == name) { chapter = if (chapter == name) "" else name }
+                StudyFieldRow("درس", subject, field == StudyField.SUBJECT, { toggle(StudyField.SUBJECT) }) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        subjects.forEach { option ->
+                            Pick(option.name, subject == option.name) {
+                                subject = if (subject == option.name) "" else option.name
+                                selectChapter("")
+                                open(null)
                             }
-                            Pick("＋ فصل", false) { addingChapter = !addingChapter; addingSubject = false; draft = "" }
                         }
-                        AnimatedVisibility(addingChapter) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HapsInput(draft, { draft = it.take(60) }, "اسم فصل یا مبحث", modifier = Modifier.weight(1f))
-                                Pick("افزودن", true) {
-                                    val name = draft.trim()
-                                    if (name.isNotEmpty()) {
-                                        prefs.edit().putStringSet(chapterKey, prefs.getStringSet(chapterKey, emptySet())!!.toSet() + name).apply()
-                                        chaptersVersion++; chapter = name; draft = ""; addingChapter = false
-                                    }
+                        Pick("＋ درس", false) { adding = !adding; draft = "" }
+                    }
+                    if (adding) {
+                        NameInput(draft, { draft = it.take(40) }, "اسم درس") { name ->
+                            if (subjects.none { it.name == name }) vm.addSubject(name)
+                            if (subject != name) selectChapter("")
+                            subject = name
+                            open(null)
+                        }
+                    }
+                }
+                if (subject.isNotBlank()) {
+                    StudyFieldRow("فصل یا مبحث", chapter, field == StudyField.CHAPTER, { toggle(StudyField.CHAPTER) }) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            myChapters.forEach { name ->
+                                Pick(name, chapter == name) {
+                                    selectChapter(if (chapter == name) "" else name)
+                                    open(null)
                                 }
                             }
+                            Pick("＋ فصل یا مبحث", false) { adding = !adding; draft = "" }
+                        }
+                        if (adding) {
+                            NameInput(draft, { draft = it.take(60) }, "اسم فصل یا مبحث") { name ->
+                                prefs.edit().putStringSet(chapterKey, myChapters.toSet() + name).apply()
+                                chaptersVersion++
+                                selectChapter(name)
+                                open(null)
+                            }
                         }
                     }
                 }
 
-                Label("تعداد سؤال حل‌شده")
-                // همیشه چپ به راست: منفی سمت چپ، مثبت سمت راست
-                androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        Modifier.fillMaxWidth().clay(22.dp, 4.dp).padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StepButton("−", enabled = count > 0) { count = (count - 1).coerceAtLeast(0) }
-                        BasicTextField(
-                            value = count.toString(),
-                            onValueChange = { t -> count = t.filter(Char::isDigit).take(4).toIntOrNull() ?: 0 },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.headlineMedium.copy(color = c.tx, textAlign = TextAlign.Center),
-                            cursorBrush = SolidColor(c.ac), visualTransformation = PersianDigits,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                        )
-                        StepButton("+", enabled = count < 9999) { count = (count + 1).coerceAtMost(9999) }
+                val questionKind = if (kind == "test") "تست" else "سؤال تشریحی"
+                StudyFieldRow(
+                    "سؤال حل‌شده", if (count > 0) "${count.fa()} $questionKind" else "",
+                    field == StudyField.QUESTIONS, { toggle(StudyField.QUESTIONS) },
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { count-- }, enabled = count > 0) { Text("−") }
+                            BasicTextField(
+                                value = if (count > 0) count.toString() else "",
+                                onValueChange = { count = it.filter(Char::isDigit).take(4).toIntOrNull() ?: 0 },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.titleLarge.copy(color = c.tx, textAlign = TextAlign.Center),
+                                cursorBrush = SolidColor(c.ac), visualTransformation = PersianDigits,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.tint).padding(10.dp),
+                                decorationBox = { input ->
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        if (count == 0) Text("۰", color = c.sub)
+                                        input()
+                                    }
+                                },
+                            )
+                            TextButton(onClick = { count++ }, enabled = count < 9999) { Text("+") }
+                        }
                     }
-                }
-                AnimatedVisibility(count > 0) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Label("این ${count.fa()} تا چی بودن؟")
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (count > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Pick("تست", kind == "test", Modifier.weight(1f)) { kind = "test" }
                             Pick("سؤال تشریحی", kind == "written", Modifier.weight(1f)) { kind = "written" }
                         }
                     }
                 }
 
-                AnimatedVisibility(chapter.isNotBlank()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Label("این مبحث چطور بود؟ بر اساس‌اش مرور می‌چینم")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (chapter.isNotBlank()) {
+                    val recallLabel = RecallGrade.entries.firstOrNull { it.name == recall }?.label.orEmpty()
+                    StudyFieldRow("این مبحث چطور بود؟", recallLabel, field == StudyField.RECALL, { toggle(StudyField.RECALL) }) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             RecallGrade.entries.forEach { option ->
-                                Pick(option.label, recall == option.name) { recall = if (recall == option.name) null else option.name }
+                                Pick(option.label, recall == option.name) {
+                                    recall = if (recall == option.name) null else option.name
+                                    open(null)
+                                }
                             }
                         }
                     }
                 }
 
-                Box(Modifier.fillMaxWidth().height(62.dp)) {
-                    Box(Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).background(c.acEdge))
-                    Box(
-                        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(c.ac).clickable {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = close) { Text("رد کردن", color = c.sub) }
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.ac, contentColor = Color.White),
+                        onClick = {
                             val result = JSONObject().put("grade", grade).put("subject", subject.trim())
                                 .put("chapter", chapter.trim())
                                 .put("tests", if (count > 0 && kind == "test") count else null)
@@ -217,21 +252,17 @@ internal fun StudySessionForm(vm: MainViewModel) {
                             }
                             close()
                         },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("ثبت", style = MaterialTheme.typography.titleMedium, color = Color.White) }
+                    ) { Text("ثبت جزئیات") }
                 }
-                TextButton(onClick = close, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("رد کردن", color = c.sub) }
             }
         }
     }
 }
 
 @Composable
-private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val c = Clay.c
-    Box(
-        Modifier.size(56.dp).clip(CircleShape).background(if (enabled) c.ac else c.tint)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, style = MaterialTheme.typography.headlineMedium, color = if (enabled) Color.White else c.sub) }
+private fun NameInput(draft: String, onChange: (String) -> Unit, hint: String, onAdd: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        HapsInput(draft, onChange, hint, modifier = Modifier.weight(1f))
+        TextButton(onClick = { onAdd(draft.trim()) }, enabled = draft.isNotBlank()) { Text("افزودن") }
+    }
 }

@@ -48,7 +48,7 @@ import com.haps.app.guard.GuardStatus
 import com.haps.app.guard.MentorActivity
 import com.haps.app.guard.Routines
 import com.haps.app.guard.Sleep
-import com.haps.app.guard.SiteBlockService
+import com.haps.app.guard.BlockedSites
 import com.haps.app.guard.StudyActivity
 import com.haps.app.ui.components.Phoenix
 import com.haps.app.ui.components.PhoenixMood
@@ -87,7 +87,7 @@ fun HomeMenu() {
     val score = Regex("(\\d+) از").find(Brain.score(ctx))?.groupValues?.get(1)?.toIntOrNull()
     val routines = Routines.all(ctx)
     val sleep = Sleep.tonight(ctx)
-    val sites = SiteBlockService.custom(ctx).size
+    val sites = BlockedSites.custom(ctx).size
     fun go(cls: Class<*>, section: String? = null) { open = false; ctx.open(cls, section) }
 
     ModalBottomSheet(onDismissRequest = { open = false }, containerColor = c.bg) {
@@ -110,7 +110,7 @@ fun HomeMenu() {
                 Column(Modifier.weight(1f)) {
                     Text("نگهبان تمرکز", style = MaterialTheme.typography.titleMedium, color = if (on) Color.White else c.tx)
                     Text(
-                        if (on) "روشن و مراقب است" else if (perms >= 2) "خاموش · یک لمس تا روشن شدن" else "برای شروع، مجوزها را بده",
+                        if (on) "روشن و مراقب است" else if (FocusLock.ready(ctx)) "خاموش · یک لمس تا روشن شدن" else "برای شروع، مجوزها را بده",
                         style = MaterialTheme.typography.labelMedium, color = if (on) Color.White.copy(alpha = 0.9f) else c.sub,
                     )
                 }
@@ -143,13 +143,13 @@ fun HomeMenu() {
                 ),
                 listOf(
                     Triple("🚫", "سایت‌های ممنوعه", if (sites == 0) "فهرست خودت خالی است" else "${sites.fa()} سایت بسته") to { go(GuardActivity::class.java, "sites") },
-                    Triple("🔑", "مجوزها", "${perms.fa()} از ${4.fa()} داده شده") to { go(GuardActivity::class.java, "permissions") },
+                    Triple("🔑", "مجوزها", "${perms.fa()} از ${3.fa()} داده شده") to { go(GuardActivity::class.java, "permissions") },
                 ),
             )
             tiles.forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEachIndexed { i, (t, action) ->
-                        val hot = (r == 0 && i == 1 && locked) || (r == 2 && i == 1 && perms < 2)
+                        val hot = (r == 0 && i == 1 && locked) || (r == 2 && i == 1 && !FocusLock.ready(ctx))
                         Tile(t.first, t.second, t.third, hot, Modifier.weight(1f), action)
                     }
                 }
@@ -175,7 +175,7 @@ fun FocusDock() {
         Routines.all(ctx).sortedBy { it.start }.let { l -> l.firstOrNull { it.start >= nowMin } ?: l.firstOrNull() }
     }
     // سرویسی که قبلاً روشن بوده (بعد از ریستارت گوشی یا بسته شدن برنامه) دوباره بالا می‌آید
-    LaunchedEffect(tick) { if (on && FocusLock.ready(ctx)) runCatching { ctx.startForegroundService(Intent(ctx, com.haps.app.guard.GuardService::class.java)) } }
+    LaunchedEffect(tick) { GuardStatus.sync(ctx) }
 
     @Composable
     fun Pill(text: String, active: Boolean, onClick: () -> Unit) {

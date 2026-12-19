@@ -240,7 +240,7 @@ private fun DayBody(vm: MainViewModel, date: LocalDate, today: LocalDate, nowHou
                     onActivityTimeChange = { a, s, e -> vm.moveActivity(a.id, s, e) },
                     onCreateRange = { s, e -> onEdit(EditorRequest(0, date, s, e)) },
                 )
-                if (p.total == 0 && showHint) {
+                if (p.total == 0 && entries.isEmpty() && showHint) {
                     Text(
                         "روی خط زمان بزن، یا نگه‌دار و بکش", style = MaterialTheme.typography.labelMedium, color = c.sub,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
