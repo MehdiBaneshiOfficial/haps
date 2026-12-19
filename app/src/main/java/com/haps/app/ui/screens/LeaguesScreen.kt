@@ -59,13 +59,20 @@ import com.haps.app.ui.theme.Clay
 import java.time.LocalDate
 
 /** [min] حداقل میانگین مطالعه‌ی روزانه در ۷ روز اخیر، به دقیقه */
-private enum class League(val title: String, val range: String, val min: Int, val icon: Int, val blurb: String) {
-    EMBER("سهراب", "زیر ۴ ساعت", 0, R.drawable.league_badge_ember, "جرقه‌ی اول؛ هر راه بزرگی از همین‌جا شروع می‌شود."),
-    FLAME("لیگ سرخ", "۴+ ساعت", 240, R.drawable.league_badge_flame, "عادت جان می‌گیرد و روزهایت پشت هم می‌آیند."),
-    WING("شاهین", "۶+ ساعت", 360, R.drawable.league_badge_wing, "تمرکزت از جمع جدا شده و بالا می‌روی."),
-    SUN("مهر", "۸+ ساعت", 480, R.drawable.league_badge_sun, "مطالعه‌ی جدی؛ کمتر کسی تا اینجا می‌رسد."),
-    PHOENIX("سیمرغ", "۱۰+ ساعت", 600, R.drawable.league_badge_phoenix, "از خاکستر خودت دوباره برمی‌خیزی."),
-    EIGHTH("خان‌هشتم", "۱۲+ ساعت", 720, R.drawable.league_badge_eighth, "این مرحله با میانگین روزانهٔ دوازده ساعت باز می‌شود.");
+private enum class League(
+    val title: String,
+    val range: String,
+    val min: Int,
+    val icon: Int,
+    val roadPosition: Float,
+    val blurb: String,
+) {
+    EMBER("سهراب", "زیر ۴ ساعت", 0, R.drawable.league_badge_ember, .5f, "جرقه‌ی اول؛ هر راه بزرگی از همین‌جا شروع می‌شود."),
+    FLAME("لیگ سرخ", "۴+ ساعت", 240, R.drawable.league_badge_flame, .74f, "عادت جان می‌گیرد و روزهایت پشت هم می‌آیند."),
+    WING("شاهین", "۶+ ساعت", 360, R.drawable.league_badge_wing, .28f, "تمرکزت از جمع جدا شده و بالا می‌روی."),
+    SUN("مهر", "۸+ ساعت", 480, R.drawable.league_badge_sun, .72f, "مطالعه‌ی جدی؛ کمتر کسی تا اینجا می‌رسد."),
+    PHOENIX("سیمرغ", "۱۰+ ساعت", 600, R.drawable.league_badge_phoenix, .5f, "از خاکستر خودت دوباره برمی‌خیزی."),
+    EIGHTH("خان‌هشتم", "۱۲+ ساعت", 720, R.drawable.league_badge_eighth, .72f, "این مرحله با میانگین روزانهٔ دوازده ساعت باز می‌شود.");
 
     val heading get() = if (title.startsWith("لیگ ")) title else "لیگ " + title
 
@@ -258,8 +265,6 @@ private fun RoadHeader(current: League, next: League?, average: Int, total: Int,
     }
 }
 
-private val RoadPositions = listOf(.5f, .74f, .28f, .72f, .5f)
-
 /** یک مرحله‌ی رودمپ: بنر لیگ، گره‌ی بزرگ، و مسیر نقطه‌چین به مرحله‌ی پایین‌تر. */
 @Composable
 private fun RoadStage(league: League, current: League, total: Int, onPick: (League) -> Unit, onCurrentY: (Float) -> Unit) {
@@ -278,7 +283,7 @@ private fun RoadStage(league: League, current: League, total: Int, onPick: (Leag
         val pulse by transition.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(
             tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "pulse")
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            val offset = (maxWidth - 112.dp).coerceAtLeast(0.dp) * (RoadPositions[index] - .5f)
+            val offset = (maxWidth - 112.dp).coerceAtLeast(0.dp) * (league.roadPosition - .5f)
             Column(Modifier.align(Alignment.TopCenter).absoluteOffset(x = offset).width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(40.dp), contentAlignment = Alignment.BottomCenter) {
                     if (isCurrent || isNext) Text(
@@ -312,7 +317,8 @@ private fun RoadStage(league: League, current: League, total: Int, onPick: (Leag
             val lower = League.entries[index - 1]
             // آستانه‌ها (میانگین روزانه، دقیقه): لیگ پایین، یک ایستگاه برای هر ساعت کامل، لیگ بالا
             val points = listOf(lower.min) + (1..(league.min / 60)).map { it * 60 }.filter { it > lower.min && it < league.min } + league.min
-            val topPos = RoadPositions[index]; val bottomPos = RoadPositions[index - 1]
+            val topPos = league.roadPosition
+            val bottomPos = lower.roadPosition
             val n = points.size
             val posList = List(n) { k ->
                 val base = bottomPos + (topPos - bottomPos) * (k / (n - 1).toFloat())
